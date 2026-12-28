@@ -1,0 +1,46 @@
+#version 460
+// Finds the finest mip of every texture that shade.comp is about to read. Walks pixels, samples and triangles exactly as shade.comp does,
+// and shares them out within a block the same way.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 2) uniform utexture2D t_vis;
+#include "geom.glsl"
+#include "lod_bound.glsl"
+void want(Globals g, uint t, vec2 dx, vec2 dy) {
+    if (t == NONE) return; uint d = g.tex_dims.v[t]; float l = lod_bound(dx, dy, vec2(d & 0xffffu, d >> 16));
+    uint m = l >= 15.0 ? 15u : l >= 0.0 ? uint(l) : 0u;                                        // NaN asks for level 0
+    if (g.need.v[t] > m) atomicMin(g.need.v[t], m);
+}
+void needs(Globals g, View w, Hit h, vec3 rdx, vec3 rdy, bool label) {
+    Material m = g.materials.v[h.t.material]; bool rgb = (g.features & (F_RGB | F_EVENT)) != 0; if (!rgb && (!label || m.cls != 1u)) return; vec3 b = bary(h, h.q), qx, qy, wp, lp; around(g, w, h, rdx, rdy, qx, qy, wp, lp);
+    vec3 n = vec3(0, 0, 1), T, B; vec2 uv, dx, dy; coords(h, m, b, qx, qy, lp, g.vertices.v[h.idx.x], g.vertices.v[h.idx.y], g.vertices.v[h.idx.z], n, uv, dx, dy, T, B);
+    if (rgb) { want(g, m.albedo, dx, dy); want(g, m.arm, dx, dy); want(g, m.normal, dx, dy);
+    bool parked = h.pair.y < g.statics && m.cls >= 13u && m.cls <= 16u; if ((m.flags & (M_NIGHT | M_EMISSIVE)) == M_NIGHT && !parked && w.ext2.z > 0.0) want(g, m.t3, dx, dy); }
+    if (!takes_decals(g, h, m.cls)) return; uvec4 cell = cell_at(g, h.o.tile, lp);
+    for (uint i = 0; i < min(cell.y, 24u); i++) { Decal d; vec3 q; if (!on_decal(g, h, lp, g.items.v[cell.x + i], d, q) || (d.marking != 0 && m.cls != 1u)) continue;
+        if (label && d.marking != 0 && (g.features & F_SEM) != 0) want(g, g.materials.v[d.material].albedo, vec2(0), vec2(0));   // the label of a road marking comes from level 0 of its alpha
+        if (!rgb) continue; vec2 ax, ay; decal_grad(d, h, qx, qy, ax, ay); want(g, g.materials.v[d.material].albedo, ax, ay); }
+}
+shared uint n_items, ids[256], items[256];
+void main() {
+#ifdef LENS
+    Globals g = pc.g; uint v = pc.b + gl_WorkGroupID.z, me = gl_LocalInvocationIndex; Eye e = g.eyes.v[v]; View w = g.views.v[v]; uvec2 at = gl_WorkGroupID.xy * 8u, l = at + gl_LocalInvocationID.xy; int ss = int(g.ss); if (me == 0u) n_items = 0u; barrier();
+    precise vec3 c, d; if (all(lessThan(l, e.size)) && lens(e, vec2(l) + 0.5, c, d) && mine(e, c)) for (int s = 0; s < ss * ss; s++) { uint id = texelFetch(t_vis, sample_at(w, aim(w, e, vec2(l) + (vec2(s % ss, s / ss) + 0.5) / float(ss))), 0).x; ids[me * 4 + s] = id; int k = 0; while (k < s && ids[me * 4 + k] != id) k++; if (k == s && id != NONE) items[atomicAdd(n_items, 1u)] = me * 4 + s; }
+#else
+    Globals g = pc.g; uvec2 vd = uvec2(g.view_w, g.view_h), blocks = (vd + 7u) / 8u, cell = gl_WorkGroupID.xy / blocks, at = gl_WorkGroupID.xy % blocks * 8u, l = at + gl_LocalInvocationID.xy; uint v = pc.a + cell.y * g.cols + cell.x, me = gl_LocalInvocationIndex; if (cell.x >= g.cols || v < pc.b || v >= pc.c) return;
+    View w = g.views.v[v]; int ss = int(g.ss); vec2 inv = 2.0 / vec2(vd); ivec2 org = ivec2(cell * vd + l) * ss; if (me == 0u) n_items = 0u; barrier();
+    if (all(lessThan(l, vd))) for (int s = 0; s < ss * ss; s++) { uint id = texelFetch(t_vis, org + ivec2(s % ss, s / ss), 0).x; ids[me * 4 + s] = id; int k = 0; while (k < s && ids[me * 4 + k] != id) k++; if (k == s && id != NONE) items[atomicAdd(n_items, 1u)] = me * 4 + s; }
+#endif
+    barrier(); uint count = n_items;
+    for (uint t = me; t < count; t += 64u) {
+        uint it = items[t], who = it / 4u; int s = int(it & 3u); ivec2 o = ivec2(s % ss, s / ss); uvec2 lp = at + uvec2(who & 7u, who >> 3);
+#ifdef LENS
+        precise vec2 n = vec2(lp) + (vec2(o) + 0.5) / float(ss); precise vec3 ray = aim(w, e, n), rdx = aim(w, e, n + vec2(1, 0)), rdy = aim(w, e, n + vec2(0, 1));
+#else
+        precise vec2 n = (vec2(lp) + (vec2(o) + 0.5) / float(ss)) * inv - 1.0; precise vec3 ray = w.fwd.xyz + n.x * w.ray_x.xyz - n.y * w.ray_y.xyz, rdx = ray + inv.x * w.ray_x.xyz, rdy = ray - inv.y * w.ray_y.xyz;
+#endif
+        Hit h = fetch(g, w, ids[it], ray);
+        if (h.ok) needs(g, w, h, rdx, rdy, s == 0);
+    }
+}

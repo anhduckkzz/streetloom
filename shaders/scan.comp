@@ -1,0 +1,29 @@
+#version 460
+// Pass 2 of 3: exclusive prefix sum over group counts. The draw order then depends only on the scene,
+// never on which GPU thread finished first, so equal-depth surfaces always resolve the same way.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 64) in;
+layout(constant_id = 0) const uint STEP = 0;
+layout(std430, set = 0, binding = 3) buffer B3 { uint index_count, instance_count, first_index; int vertex_offset; uint first_instance; } draw;
+layout(std430, set = 0, binding = 11) buffer B11 { Group groups[]; };
+layout(std430, set = 0, binding = 12) buffer B12 { uint blocks[]; };
+const uint BLOCK = 256;
+
+void main() {
+    uint total = pc.count, nb = (total + BLOCK - 1) / BLOCK, b = gl_GlobalInvocationID.x;
+    if (STEP == 1) {
+        if (b != 0) return;
+        uint sum = 0;
+        for (uint k = 0; k < nb; k++) { uint c = blocks[k]; blocks[k] = sum; sum += c; }
+        draw.instance_count = sum;
+        return;
+    }
+    if (b >= nb) return;
+    uint s = STEP == 0 ? 0 : blocks[b];
+    for (uint g = b * BLOCK; g < min((b + 1) * BLOCK, total); g++) {
+        if (STEP == 2) groups[g].offset = s;
+        s += groups[g].count;
+    }
+    if (STEP == 0) blocks[b] = s;
+}

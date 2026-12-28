@@ -1,0 +1,11 @@
+/target
+/results
+/.venv
+/.conda310
+__pycache__
+/assets
+/bin
+/maps/external
+*.egg-info
+.pytest_cache
+/dev

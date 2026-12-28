@@ -1,0 +1,52 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 5) uniform utexture2D t_vis;
+layout(set = 0, binding = 6) uniform texture2D t_depth;
+layout(std430, set = 0, binding = 7) writeonly buffer O0 { uint8_t out_rgb[]; };     // [view, h, w, 3]
+layout(std430, set = 0, binding = 8) writeonly buffer O1 { float out_depth[]; };     // metres, 0 = sky
+layout(std430, set = 0, binding = 9) writeonly buffer O2 { uint8_t out_sem[]; };
+layout(std430, set = 0, binding = 10) writeonly buffer O3 { uint out_inst[]; };
+
+float hash(uint n) { n = (n ^ 61u) ^ (n >> 16); n *= 9u; n ^= n >> 4; n *= 0x27d4eb2du; n ^= n >> 15; return float(n & 0xffffu) / 65535.0; }
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (px.x >= int(pc.atlas.x) || px.y >= int(pc.atlas.y)) return;
+    uvec2 cell = uvec2(px) / uvec2(pc.view_w, pc.view_h), l = uvec2(px) % uvec2(pc.view_w, pc.view_h);
+    uint v = cell.y * pc.cols + cell.x;
+    if (v >= pc.count) return;
+    uint idx = (v * pc.view_h + l.y) * pc.view_w + l.x;
+    View w = views[v];
+    vec2 ndc = (vec2(l) + 0.5) / vec2(pc.view_w, pc.view_h) * 2.0 - 1.0;
+    vec3 ray = w.fwd.xyz + ndc.x * w.ray_x.xyz - ndc.y * w.ray_y.xyz;
+    vec3 sky = mix(vec3(0.72, 0.80, 0.88), vec3(0.32, 0.52, 0.80), clamp(normalize(ray).z * 1.6, 0.0, 1.0));
+    uvec2 id = texelFetch(t_vis, px, 0).xy;
+    vec3 col = sky; float z = 0.0; uint cls = 11u, obj = 0u;
+    if (id.x != NONE) {
+        Instance o = instances[id.x];
+        Material m = materials[o.material];
+        z = pc.near / texelFetch(t_depth, px, 0).x;
+        cls = m.cls; obj = o.object_id;
+        uint axis = id.y >> 1;
+        vec3 nrm = normalize(vec3(o.r0[axis], o.r1[axis], o.r2[axis])) * ((id.y & 1u) != 0u ? 1.0 : -1.0);
+        vec3 p = ray * z + w.cam.xyz;                                             // tile-local position
+        vec3 base = m.params.rgb * (0.8 + 0.4 * hash(obj));
+        if ((m.flags & 1u) != 0u && abs(nrm.z) < 0.5) {                           // simple facade
+            float u = abs(nrm.x) > abs(nrm.y) ? p.y : p.x;
+            vec2 f = fract(vec2(u / 2.6, p.z / 3.2));
+            float win = step(0.25, f.x) * step(f.x, 0.75) * step(0.3, f.y) * step(f.y, 0.8);
+            base = mix(base, vec3(0.12, 0.16, 0.22), win * clamp(2.0 - z / 90.0, 0.0, 1.0));
+        }
+        float sun = max(dot(nrm, normalize(vec3(0.45, -0.55, 0.75))), 0.0);
+        col = base * (vec3(0.34, 0.38, 0.44) + sun * vec3(0.95, 0.88, 0.76));
+        col = mix(sky, col, exp(-z / 450.0));
+    }
+    uvec3 c = uvec3(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 1.6)) * 255.0 + 0.5);
+    out_rgb[idx * 3u] = uint8_t(c.r); out_rgb[idx * 3u + 1u] = uint8_t(c.g); out_rgb[idx * 3u + 2u] = uint8_t(c.b);
+    out_depth[idx] = z;
+    out_sem[idx] = uint8_t(cls);
+    out_inst[idx] = obj;
+}

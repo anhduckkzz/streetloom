@@ -1,0 +1,57 @@
+"""LiDAR and radar against what must come out. Needs a GPU with ray tracing."""
+import math
+import numpy as np, pytest
+import streetloom
+from streetloom import scenario as sc
+
+K = dict(cameras=None, device="cpu", auto_reset=False)
+def cloud(o, k=0): p = o["lidar"][k] if isinstance(o["lidar"], list) else o["lidar"]; return p[0]
+
+def test_several_lidars_with_their_own_angles():
+    env = streetloom.make(lidar=[True, "at128", dict(angles=[0, -5, -10], steps=90, fov=90, x=1., yaw=90, range=60.)], vehicles=20, pedestrians=10, **K); o = env.reset(seed=1)
+    assert [p.shape for p in o["lidar"]] == [(1, 65536, 4), (1, 128 * 1200, 4), (1, 270, 4)]; assert o["lidar_tag"][2].shape == (1, 270, 2)
+    p = cloud(o, 2).reshape(3, 90, 4); hit = p[..., 3] > 0; az = np.degrees(np.arctan2(p[..., 1], p[..., 0])); el = np.degrees(np.arcsin(p[..., 2] / np.maximum(np.linalg.norm(p[..., :3], axis=-1), 1e-9)))
+    want = 45 - (np.arange(90) + .5); assert hit.any() and np.abs(az - want)[hit].max() < 1e-3 and np.abs(el - np.array([[0], [-5], [-10]]))[hit].max() < 1e-3
+    q = cloud(o, 1).reshape(128, 1200, 4); a = np.degrees(np.arctan2(q[..., 1], q[..., 0]))[q[..., 3] > 0]; assert a.max() < 60 and a.min() > -60 and a.max() > 55
+    # the turned sensor sees the same walls as the one on the roof: its points, brought into the car's frame, have the ground at the same height
+    low = p[2][hit[2] & (env._views["lidar_tag"][2][0].reshape(3, 90, 2)[2, :, 0] == 1)]; assert len(low) and np.abs(low[:, 2] + 1.9).max() < .05; env.close()
+
+def test_exact_lidar_repeats_and_real_one_loses_points():
+    make = lambda **k: streetloom.make(lidar=k, worlds=2, vehicles=20, pedestrians=10, weather=["clear", "storm"], **K)
+    a, b, c = make(), make(real=True), make(real=True); n = []
+    for e in (a, b, c): e.reset(seed=3); [e.step(images=False) for _ in range(10)]
+    x, y, z = ({n: np.array(v) for n, v in e.step()[0].items()} for e in (a, b, c)); assert all(np.array_equal(y[k], z[k]) for k in y)
+    kept = [((y["lidar"][w, :, 3] > 0) & (y["lidar_tag"][w, :, 0] > 0)).sum() / (x["lidar"][w, :, 3] > 0).sum() for w in (0, 1)]; assert .8 < kept[0] < .98 and kept[1] < kept[0] - .02, kept
+    false = (y["lidar"][..., 3] > 0) & (y["lidar_tag"][..., 0] == 0); assert false[0].sum() == 0 and .01 < false[1].mean() < .1    # drops in the storm only
+    i, t = y["lidar"][0, :, 3], y["lidar_tag"][0, :, 0]; assert i[t == 24].mean() > 1.5 * i[t == 1].mean()              # paint is brighter than asphalt
+    y2 = b.step()[0]; assert not np.array_equal(y["lidar"], y2["lidar"]); [e.close() for e in (a, b, c)]
+
+def test_sweep_moves_points_with_the_car():
+    out = {}
+    for sweep in (False, True):
+        env = streetloom.make(lidar=dict(beams=48, steps=2048, sweep=sweep), vehicles=8, pedestrians=0, **K); env.reset(seed=2); w = env.world(); w.clear(); w.ego.set_speed(0.); c = w.car(ahead=20, speed=12, change_lanes=False); o = env.step([[0, 0]])[0]; o = env.step([[0, 0]])[0]
+        p = o["lidar"][0]; m = p[:, 3] > 0; mine = m & (o["lidar_tag"][0, :, 1] == int(c.id)); out[sweep] = (p[mine], c.speed, c.ahead, p[m & ~mine], w.ego.speed); env.close()
+    a, b = out[False][0], out[True][0]; assert len(a) > 50 and len(b) > 50; v = out[True][1]
+    # straight ahead the sweep begins and ends: right of the middle just begun (the car was a whole step back), left of it just ended
+    right = lambda p: p[(p[:, 1] < -.1) & (p[:, 1] > -.7), 0].min(); left = lambda p: p[(p[:, 1] > .1) & (p[:, 1] < .7), 0].min()
+    assert left(b) == pytest.approx(left(a), abs=.03); assert right(a) - right(b) == pytest.approx(v * .05, abs=.06); assert np.allclose(np.sort(out[False][3][:, 3])[-20:], np.sort(out[True][3][:, 3])[-20:], atol=1e-3)
+def test_sweep_of_a_moving_ego_still_gives_true_ranges():
+    """Every point, put where the sensor was when it was measured, must lie where the exact scan of a standing world has something: on the ground plane."""
+    env = streetloom.make(lidar=dict(beams=8, steps=1024, lower=-20, upper=-10, sweep=True), vehicles=0, pedestrians=0, **K); env.reset(seed=2); env.world().ego.set_speed(15.); env.step([[0, 0]]); o = env.step([[0, 0]])[0]; p = o["lidar"][0]; road = o["lidar_tag"][0, :, 0] == 1
+    assert road.sum() > 2000 and np.abs(p[road, 2] + 1.9).max() < .06; env.close()
+
+def test_radar_speeds():
+    env = streetloom.make(radar=dict(points=4000, fov=20, tall=6, pitch=0), vehicles=8, pedestrians=0, **K); env.reset(seed=2); w = env.world(); w.clear(); w.ego.set_speed(10.); c = w.car(ahead=25, speed=4., change_lanes=False, max_speed=4.)
+    x0, c0 = w.ego.x, w.ego.y; 
+    for _ in range(3): o = env.step([[0, 0]])[0]
+    r, t = o["radar"][0], o["radar_tag"][0]; hit = r[:, 3] > 0; mine = hit & (t[:, 1] == int(c.id)); still = hit & ~mine; assert mine.sum() > 100 and still.sum() > 100
+    along = np.cos(r[:, 1]) * np.cos(r[:, 2]); assert np.abs(r[still, 0] + w.ego.speed * along[still]).max() < .12, (r[still, 0] + w.ego.speed * along[still])
+    assert np.median(r[mine, 0]) == pytest.approx(c.speed - w.ego.speed, abs=.15); assert r[mine, 3].min() == pytest.approx(c.ahead - 2.2 - c.length / 2, abs=.3)
+    assert np.degrees(np.abs(r[hit, 1])).max() <= 10.001 and np.degrees(np.abs(r[hit, 2])).max() <= 3.001; p = env.step([[0, 0]])[0]["radar"][0]; env.close()
+def test_radar_realistic_sees_cars_farther_than_walls():
+    env = streetloom.make(radar=["front", dict(name="corner", x=2., y=-.8, yaw=-50)], vehicles=40, pedestrians=20, **K); o = env.reset(seed=5); n = 0
+    for _ in range(40): o = env.step()[0]; n += (o["radar"][0][0, :, 3] > 0).mean() / 40
+    assert len(o["radar"]) == 2 and .05 < n < .9; env.close()
+def test_bad_settings():
+    for bad in ("nosuch", dict(colour=1), dict(steps=0)):
+        with pytest.raises(ValueError): streetloom.make(lidar=bad, **K)

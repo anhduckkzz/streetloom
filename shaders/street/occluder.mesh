@@ -1,0 +1,21 @@
+#version 460
+// Solid building bodies, drawn first into an empty depth buffer; what lies wholly behind them is not drawn at all (see hzb.comp, occlude.glsl).
+// Each box is a little smaller than the body in the picture, so rounding can never hide something that should be seen.
+#extension GL_EXT_mesh_shader : require
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 8) in;
+layout(triangles, max_vertices = 8, max_primitives = 12) out;
+out gl_MeshPerVertexEXT { vec4 gl_Position; float gl_ClipDistance[4]; } gl_MeshVerticesEXT[];
+const uvec3 TRI[12] = uvec3[](uvec3(0, 1, 3), uvec3(0, 3, 2), uvec3(4, 5, 7), uvec3(4, 7, 6), uvec3(0, 1, 5), uvec3(0, 5, 4), uvec3(2, 3, 7), uvec3(2, 7, 6), uvec3(0, 2, 6), uvec3(0, 6, 4), uvec3(1, 3, 7), uvec3(1, 7, 5));
+void main() {
+    Globals g = pc.g; View w = g.views.v[pc.a + gl_WorkGroupID.y]; Instance o = g.instances.v[g.solids.v[gl_WorkGroupID.x]]; Mesh m = g.meshes.v[o.mesh]; bool ortho = w.ext.x > 0;
+    vec3 off = tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz, c = xform(o, m.sphere.xyz) + off; float r = m.sphere.w * max_scale(o);
+    bool ok = ortho || (length(c) - r < w.fwd.w && dot(w.fwd.xyz, c) > -r); for (int k = 0; k < 4; k++) ok = ok && dot(w.planes[k].xyz, c) + w.planes[k].w > -r;   // as in inst_cull.comp: only bodies that are drawn
+    SetMeshOutputsEXT(ok ? 8 : 0, ok ? 12 : 0); if (!ok) return;
+    uint l = gl_LocalInvocationIndex; vec3 size = vec3(length(vec3(o.r0.x, o.r1.x, o.r2.x)), length(vec3(o.r0.y, o.r1.y, o.r2.y)), length(vec3(o.r0.z, o.r1.z, o.r2.z))) * m.ext.xyz, u = vec3(l & 1u, l >> 1 & 1u, l >> 2);
+    vec3 p = xform(o, m.lo.xyz + m.ext.xyz * mix(0.02 / size, 1.0 - 0.02 / size, u)) + off; vec4 h = w.vp * vec4(p, 1.0); vec2 at = ortho ? g.shadow_atlas : g.atlas;
+    gl_MeshVerticesEXT[l].gl_ClipDistance[0] = h.w + h.x; gl_MeshVerticesEXT[l].gl_ClipDistance[1] = h.w - h.x; gl_MeshVerticesEXT[l].gl_ClipDistance[2] = h.w + h.y; gl_MeshVerticesEXT[l].gl_ClipDistance[3] = h.w - h.y;
+    gl_MeshVerticesEXT[l].gl_Position = vec4(h.xy * w.rect.zw / at + h.w * ((2.0 * w.rect.xy + w.rect.zw) / at - 1.0), h.zw);
+    for (uint q = l; q < 12; q += 8) gl_PrimitiveTriangleIndicesEXT[q] = TRI[q];
+}

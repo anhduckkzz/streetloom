@@ -1,0 +1,25 @@
+[package]
+name = "streetloom"
+version = "0.1.0"
+edition = "2021"
+description = "Driving simulator that needs little video memory, for reinforcement learning, planning and perception"
+license = "MIT"
+publish = false
+
+[lib]
+name = "streetloom"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "streetloom-viewer"
+path = "src/viewer/main.rs"
+
+[dependencies]
+ash = { version = "0.38", default-features = false, features = ["loaded", "debug", "std"] }
+bytemuck = { version = "1", features = ["derive"] }
+memmap2 = "0.9.12"
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = "thin"

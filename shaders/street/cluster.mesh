@@ -1,0 +1,23 @@
+#version 460
+// One workgroup per visible cluster. a: 0 opaque, 1 alpha-tested.
+#extension GL_EXT_mesh_shader : require
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 64) in;
+layout(triangles, max_vertices = 64, max_primitives = 124) out;
+out gl_MeshPerVertexEXT { vec4 gl_Position; float gl_ClipDistance[4]; } gl_MeshVerticesEXT[];
+layout(location = 0) out vec2 uv[];
+layout(location = 1) perprimitiveEXT flat out uvec2 prim[];        // visibility id, material
+void main() {
+    Globals g = pc.g; uint k = gl_DrawID * CHUNK + gl_WorkGroupID.y * 256 + gl_WorkGroupID.x, total = pc.a == 0 ? g.draw.v.n_opaque : g.draw.v.n_masked, l = gl_LocalInvocationIndex;
+    if (k >= total) { SetMeshOutputsEXT(0, 0); return; }
+    uint slot = k + (pc.a == 0 ? 0 : g.draw.v.n_opaque); uvec2 c = g.clusters.v[slot]; uvec2 e = g.inst.v[c.x]; View w = g.views.v[e.x]; Instance o = g.instances.v[e.y]; Mesh m = g.meshes.v[o.mesh]; Meshlet t = g.meshlets.v[c.y];
+    uint nv = t.counts & 0xffu, nt = t.counts >> 8; SetMeshOutputsEXT(nv, nt);
+    if (l < nv) {
+        Vertex v = g.vertices.v[t.verts + l]; vec3 at = vpos(v, m); if (turns(t) && e.y >= g.statics) at = turned(t, o.seed, at); vec3 p = xform(o, at) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; vec4 h = w.vp * vec4(p, 1.0);
+        gl_MeshVerticesEXT[l].gl_ClipDistance[0] = h.w + h.x; gl_MeshVerticesEXT[l].gl_ClipDistance[1] = h.w - h.x; gl_MeshVerticesEXT[l].gl_ClipDistance[2] = h.w + h.y; gl_MeshVerticesEXT[l].gl_ClipDistance[3] = h.w - h.y;
+        vec2 size = w.ext.x > 0 ? g.shadow_atlas : g.atlas; gl_MeshVerticesEXT[l].gl_Position = vec4(h.xy * w.rect.zw / size + h.w * ((2.0 * w.rect.xy + w.rect.zw) / size - 1.0), h.zw);
+        uv[l] = vuv(v, t);
+    }
+    for (uint q = l; q < nt; q += 64) { uint i = g.tris.v[t.tris + q]; gl_PrimitiveTriangleIndicesEXT[q] = uvec3(i & 255u, i >> 8 & 255u, i >> 16 & 255u); prim[q] = uvec2(slot << 7 | q, t.material); }
+}

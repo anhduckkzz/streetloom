@@ -1,0 +1,11 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 128) in;
+void main() {
+    Globals g = pc.g; bool dyn = pc.c != 0; uint gs = (g.statics + 127) / 128, gv = gs + (g.dyn_per_world + 127) / 128, k = gl_WorkGroupID.y * gv + (dyn ? gs : 0) + gl_WorkGroupID.x, l = gl_LocalInvocationIndex, w = l >> 5, bit = l & 31u;
+    uvec4 m = g.groups.v[k].mask; if ((m[w] >> bit & 1u) == 0) return;
+    uint slot = g.inst_offsets.v[k] + bitCount(m[w] & ((1u << bit) - 1u)); for (uint j = 0; j < w; j++) slot += bitCount(m[j]);
+    uint v = pc.a + gl_WorkGroupID.y;
+    if (slot < g.cap_inst) g.inst.v[slot] = uvec2(v, (dyn ? g.statics + uint(g.views.v[v].cam_tile.z) * g.dyn_per_world : 0) + gl_GlobalInvocationID.x);
+}

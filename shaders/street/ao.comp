@@ -1,0 +1,31 @@
+#version 460
+// Half-resolution horizon-based ambient occlusion on the depth atlas.
+// Everything is `precise`: which neighbour gives the normal and which pixel a sample lands on hang on the last bits, so a different order of
+// operations shows up as several steps of colour. The driver has been seen to change between such versions while a program runs.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 3) uniform texture2D t_depth;
+layout(set = 0, binding = 5, r8) uniform writeonly image2D o_ao;
+vec3 at(Globals g, View w, ivec2 org, ivec2 dim, ivec2 q) {
+    q = clamp(q, ivec2(0), dim - 1); float d = texelFetch(t_depth, org + q, 0).x; precise vec2 n = (vec2(q) + 0.5) / vec2(dim) * 2.0 - 1.0;
+    precise vec3 p = (w.fwd.xyz + n.x * w.ray_x.xyz - n.y * w.ray_y.xyz) * (g.near / max(d, 1e-7)); return p;
+}
+void main() {
+    Globals g = pc.g; ivec2 px = ivec2(gl_GlobalInvocationID.xy) * 2, dim = ivec2(g.view_w, g.view_h) * int(g.ss); uvec2 cell = uvec2(px / dim); uint v = pc.a + cell.y * g.cols + cell.x;
+    if (any(greaterThanEqual(px, ivec2(g.atlas))) || cell.x >= g.cols || v < pc.b || v >= pc.c) return;
+    View w = g.views.v[v]; ivec2 org = ivec2(cell) * dim, l = px - org; float d = texelFetch(t_depth, px, 0).x, ao = 1.0;
+    if (d > 0.0 && g.near / d < 150.0) {
+        precise float z = g.near / d; precise vec3 p = at(g, w, org, dim, l), px1 = at(g, w, org, dim, l + ivec2(1, 0)) - p, px0 = p - at(g, w, org, dim, l - ivec2(1, 0)), py1 = at(g, w, org, dim, l + ivec2(0, 1)) - p, py0 = p - at(g, w, org, dim, l - ivec2(0, 1));
+        precise float lx0 = dot(px0, px0), lx1 = dot(px1, px1), ly0 = dot(py0, py0), ly1 = dot(py1, py1); vec3 a1 = ly0 < ly1 ? py0 : py1, a2 = lx0 < lx1 ? px0 : px1;
+        precise vec3 c = a1.yzx * a2.zxy - a1.zxy * a2.yzx, n = c * inversesqrt(dot(c, c)); precise float side = dot(n, p); if (side > 0) n = -n;
+        const float R = 1.6; precise float rp = clamp(R * w.cam.w * float(g.ss) / z, 4.0, 220.0); uvec2 b = gl_GlobalInvocationID.xy & 3u; precise float j = float((b.x * 5u + b.y * 11u + b.x * b.y * 7u) & 15u) / 16.0, sum = 0.0;
+        for (int a = 0; a < 6; a++) {
+            precise float th = (float(a) + j) * 1.0471976; precise vec2 dir = vec2(cos(th), sin(th)); precise float h = 0.0;
+            for (int s = 0; s < 4; s++) { precise float f = (float(s) + fract(j * 3.7 + 0.35)) / 4.0; precise vec2 step = dir * rp * f * f + sign(dir) * 1.0; precise vec3 q = at(g, w, org, dim, l + ivec2(step)) - p; precise float len = sqrt(dot(q, q)); h = max(h, (dot(q, n) / max(len, 1e-4) - 0.08) * clamp(1.0 - len * len / (R * R), 0.0, 1.0)); }
+            sum += h;
+        }
+        ao = pow(clamp(1.0 - sum / 6.0 * 1.25, 0.0, 1.0), 1.4);
+    }
+    imageStore(o_ao, px / 2, vec4(ao));
+}

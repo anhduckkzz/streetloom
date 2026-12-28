@@ -1,0 +1,291 @@
+#version 460
+// Shades each output pixel once per distinct triangle it contains, then writes RGB and exact ground truth.
+// Threads of a GPU run in step, so a few pixels with four triangles would make all others wait. Each block of 8 x 8 pixels therefore lists its
+// pairs of pixel and triangle, shares them out evenly, and adds up the colours at the end. Blocks never span two views.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler smp;
+layout(set = 0, binding = 1) uniform texture2D tex[];
+layout(set = 0, binding = 2) uniform utexture2D t_vis;
+layout(set = 0, binding = 3) uniform texture2D t_depth;
+layout(set = 0, binding = 4) uniform texture2D t_shadow;
+layout(set = 0, binding = 6) uniform texture2D t_ao;
+#include "geom.glsl"
+// Variants: LENS builds pictures of wide lenses, METER only measures how bright a view is, on one pixel of 64. Both look at scattered samples.
+#if defined(LENS) || defined(METER)
+#define SCATTER
+#endif
+#ifdef RAYS
+#include "rays.glsl"
+#endif
+const vec3 PLASTER[8] = vec3[](vec3(.62, .55, .44), vec3(.70, .66, .58), vec3(.50, .30, .21), vec3(.56, .43, .28), vec3(.44, .46, .46), vec3(.66, .50, .38), vec3(.36, .40, .44), vec3(.72, .70, .66));
+const vec3 PAINT[8] = vec3[](vec3(.60, .61, .62), vec3(.02, .021, .024), vec3(.34, .02, .018), vec3(.02, .05, .16), vec3(.72, .72, .70), vec3(.12, .125, .13), vec3(.05, .09, .07), vec3(.25, .26, .28));
+
+const vec3 CLOTH[8] = vec3[](vec3(.55, .55, .53), vec3(.03, .045, .11), vec3(.30, .035, .03), vec3(.05, .13, .07), vec3(.022, .022, .025), vec3(.42, .25, .035), vec3(.13, .24, .42), vec3(.11, .11, .12));
+float vnoise(vec2 p) { ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h; for (int k = 0; k < 4; k++) h[k] = float(hash(uint((i.x + (k & 1)) & 1023) * 1973u + uint((i.y + (k >> 1)) & 1023) * 9277u) & 1023u) / 1023.0; return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+vec3 sky(Globals g, View w, vec3 d, float lod) { vec2 u = vec2(atan(d.y, d.x) / 6.2831853, acos(clamp(d.z, -1.0, 1.0)) / 3.14159265); return textureLod(sampler2D(tex[uint(g.env.v[uint(w.ext.z)].sun_dir.w)], smp), vec2(fract(u.x + 1.0), clamp(u.y, 0.004, 0.996)), lod).rgb; }
+// What a car mirrors: the sky, and along the horizon the fronts of a street that are not really there, but keep their place as the car drives by.
+vec3 irradiance(Env e, vec3 n);
+vec3 around_car(Globals g, View w, Env e, vec3 d, float lod, vec2 at) {
+    vec3 s = sky(g, w, d, lod); if (d.z > 0.62 || d.z < -0.02) return s; vec2 u = normalize(d.xy + 1e-6), p = u * 3.3 + at * 0.045; float h = 0.06 + 0.44 * vnoise(p + 200.0), k = smoothstep(h + 0.03 + 0.02 * lod, h - 0.03 - 0.02 * lod, d.z) * smoothstep(-0.02, 0.01, d.z); if (k <= 0.0) return s;
+    vec3 wall = mix(vec3(.30, .25, .20), vec3(.22, .23, .24), vnoise(p * 2.0 + 77.0)); float pane = lod < 1.5 ? 0.75 + 0.25 * step(0.35, fract(d.z * 22.0)) : 0.9; vec3 n = vec3(-u, 0); return mix(s, wall * pane * (irradiance(e, n) * 0.8 + e.sun_col.rgb * max(dot(e.sun_dir.xyz, n), 0.0) / 3.14159265), k * 0.85);
+}
+// Through a car's window: seats, dashboard, and out again on the other side. p, d: place and direction in the car's own axes; s: where the first backs stand, how high, how many rows, half the width.
+float slab(vec3 p, vec3 i, vec3 c, vec3 r) { vec3 a = (c - p) * i, b = abs(i) * r, lo = a - b, hi = a + b; float n = max(max(lo.x, lo.y), lo.z); return n < min(min(hi.x, hi.y), hi.z) && n > 0.0 ? n : 1e9; }
+vec3 cabin(vec3 p, vec3 d, vec4 s, vec3 light, vec3 beyond) {
+    vec3 i = 1.0 / (d + vec3(equal(d, vec3(0))) * 1e-6); float t = slab(p, i, vec3(s.x + 1.05, 0, s.y - 0.62), vec3(0.24, s.w, 0.30)), y = 0.46 * s.w; vec3 c = vec3(.030);
+    for (float k = 0.0; k < s.z; k++) for (int e = -1; e <= 1; e += 2) { vec3 o = vec3(s.x - 0.86 * k, float(e) * y, 0); float a = min(slab(p, i, o + vec3(0, 0, s.y - 0.52), vec3(0.06, 0.25, 0.34)), slab(p, i, o + vec3(-0.02, 0, s.y - 0.08), vec3(0.045, 0.13, 0.085))); if (a < t) { t = a; c = vec3(.050, .048, .046); } }
+    float side = ((d.y > 0.0 ? s.w : -s.w) - p.y) * i.y, low = (0.45 - p.z) * i.z; if (d.z < 0.0 && low < t) { t = low; c = vec3(.022); } if (side > 0.0 && side < t) { float z = p.z + d.z * side; if (z > s.y - 0.24) return beyond; c = vec3(.028); t = side; }
+    float end = ((d.x > 0.0 ? s.x + 1.5 : s.x - 0.86 * s.z - 0.1) - p.x) * i.x, top = (s.y + (s.z > 5.0 ? 1.4 : 0.30) - p.z) * i.z; if (end > 0.0 && end < t) { if (p.z + d.z * end > s.y - 0.24) t = 1e9; else { c = vec3(.024); t = end; } } if (d.z > 0.0 && top > 0.0 && top < min(t, end)) { t = top; c = vec3(.045); }
+    if (t > 1e8) return beyond; return c * light * (0.35 + 0.65 * clamp((p.z + d.z * t - s.y + 0.7) * 1.4, 0.0, 1.0));
+}
+vec3 irradiance(Env e, vec3 n) {
+    return max(e.sh[0].rgb * .282095 + .488603 * (e.sh[1].rgb * n.y + e.sh[2].rgb * n.z + e.sh[3].rgb * n.x) + 1.092548 * (e.sh[4].rgb * n.x * n.y + e.sh[5].rgb * n.y * n.z + e.sh[7].rgb * n.x * n.z) + e.sh[6].rgb * .315392 * (3.0 * n.z * n.z - 1.0) + e.sh[8].rgb * .546274 * (n.x * n.x - n.y * n.y), vec3(0));
+}
+#ifdef RAYS
+uint cover = 15u; vec2 centre = vec2(0);                                                    // quarters of the pixel the triangle covers, and where in the pixel the surface point is
+// Up to four rays, spread over the covered part of the pixel (ex, ey: its size on the surface) and over the sun's disc.
+float shadow(Globals g, View w, vec3 wp, vec3 n, float ndl, vec3 ex, vec3 ey, float z) {
+    if ((g.features & F_SHADOW) == 0) return 1.0; vec3 d = g.env.v[uint(w.ext.z)].sun_dir.xyz, t = normalize(cross(d, abs(d.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0))), b = cross(d, t); float lit = 0.0, count = 0.0;
+    vec3 p = wp + vec3(vec2(w.cam_tile.xy) * TILE, 0) + n * (0.025 + 0.0012 * z); float reach = 0.02 * z + 0.05; ex *= min(1.0, reach / max(length(ex), 1e-6)); ey *= min(1.0, reach / max(length(ey), 1e-6));
+    for (int k = 0; k < 4; k++) if ((cover >> k & 1u) != 0u) { vec2 o = vec2[](vec2(-.125, -.375), vec2(.375, -.125), vec2(-.375, .125), vec2(.125, .375))[k]; lit += in_shade(g, Lidar(g.rays), p + ex * (o.x - centre.x) + ey * (o.y - centre.y), normalize(d + (t * o.y + b * o.x) * 0.0105), uint(w.cam_tile.z)) ? 0.0 : 1.0; count += 1.0; }
+    return lit / count;
+}
+#else
+float shadow(Globals g, View w, vec3 wp, vec3 n, float ndl, vec3 ex, vec3 ey, float z) {      // wp: relative to the camera's tile
+    if ((g.features & F_SHADOW) == 0) return 1.0;
+    for (uint c = 0; c < 4; c++) {
+        View s = g.views.v[g.views_cam + uint(w.cam_tile.z) * 4 + c]; vec3 p = wp + tile_offset(g, uint(w.cam_tile.x) | uint(w.cam_tile.y) << 16, s.cam_tile.xy) - s.cam.xyz; float texel = 2.0 * g.shadow_half[c] / g.shadow_res; vec3 q = p + n * texel * (1.2 + 2.0 * (1.0 - ndl)); vec4 h = s.vp * vec4(q, 1.0); if (max(abs(h.x), abs(h.y)) > 0.97) continue;
+        vec2 uv = (h.xy * 0.5 + 0.5) * g.shadow_res - 0.5; ivec2 b = ivec2(floor(uv)), org = ivec2(s.rect.xy); vec2 f = fract(uv); float ref = h.z + 0.6 * texel / s.ext.y, sum = 0.0;
+        vec4 wx = vec4(1.0 - f.x, 1.0, 1.0, f.x), wy = vec4(1.0 - f.y, 1.0, 1.0, f.y); vec2 size = vec2(textureSize(t_shadow, 0));    // never near the border: see 0.97 above
+        for (int y = 0; y < 4; y += 2) for (int x = 0; x < 4; x += 2) { vec4 d = textureGather(sampler2D(t_shadow, smp), vec2(org + b + ivec2(x, y)) / size), lit = vec4(lessThanEqual(d, vec4(ref))); sum += (lit.w * wx[x] + lit.z * wx[x + 1]) * wy[y] + (lit.x * wx[x] + lit.y * wx[x + 1]) * wy[y + 1]; }
+        return sum / 9.0;
+    }
+    return 1.0;
+}
+#endif
+#ifdef SCATTER
+ivec2 ao_px; ivec4 ao_rect;                                                               // the sample in the atlas, and its view
+float ao_at(Globals g, float z) {
+    if ((g.features & 2u) == 0) return 1.0; float s = 0.0, t = 1e-4; ivec2 lo = ao_rect.xy / 2, hi = lo + ao_rect.zw / 2 - 1;
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { ivec2 q = clamp(ao_px / 2 - 1 + ivec2(x, y), lo, hi); float d = texelFetch(t_depth, q * 2, 0).x, k = max(1.0 - abs((d <= 0.0 ? 1e30 : g.near / d) - z) / (0.03 * z + 0.08), 0.0); s += k * texelFetch(t_ao, q, 0).x; t += k; }
+    return t < 0.01 ? 1.0 : s / t;
+}
+#else
+shared vec2 around_block[121]; ivec2 ao_px;                                                // depth and occlusion in and around the block, at half the sample resolution; ao_px: the sample within the block
+void load_ao(Globals g, View w, ivec2 base) {
+    int n = 4 * int(g.ss) + 3; ivec2 lo = ivec2(w.rect.xy) / 2, hi = lo + ivec2(w.rect.zw) / 2 - 1; for (int i = int(gl_LocalInvocationIndex); i < n * n; i += 64) { ivec2 q = clamp(base / 2 - 1 + ivec2(i % n, i / n), lo, hi); float d = texelFetch(t_depth, q * 2, 0).x; around_block[i] = vec2(d <= 0.0 ? 1e30 : g.near / d, texelFetch(t_ao, q, 0).x); }
+}
+float ao_at(Globals g, float z) {
+    if ((g.features & 2u) == 0) return 1.0; float s = 0.0, t = 1e-4; int n = 4 * int(g.ss) + 3; ivec2 b = ao_px / 2;
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec2 a = around_block[(b.y + y) * n + b.x + x]; float k = max(1.0 - abs(a.x - z) / (0.03 * z + 0.08), 0.0); s += k * a.y; t += k; }
+    return t < 0.01 ? 1.0 : s / t;
+}
+#endif
+vec3 spec(vec3 n, vec3 v, vec3 l, float a, vec3 f0) {
+    vec3 h = normalize(v + l); float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 1e-3), nh = max(dot(n, h), 0.0), a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0;
+    float vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-4); return (f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * (a2 / (3.14159265 * d * d) * vis * nl);
+}
+vec3 env_brdf(vec3 f0, float r, float nv) { vec4 c0 = vec4(-1, -.0275, -.572, .022), c1 = vec4(1, .0425, 1.04, -.04), q = r * c0 + c1; float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; vec2 ab = vec2(-1.04, 1.04) * a + q.zw; return f0 * ab.x + ab.y; }
+
+vec3 lamp(Light L, vec3 at, vec3 n, vec3 v, vec3 diff, float a, vec3 f0, bool two) {      // at: light position relative to the surface point
+    float d2 = dot(at, at), k = d2 / (L.radius * L.radius); if (k >= 1.0) return vec3(0); vec3 l = at / sqrt(d2); float c = dot(-l, L.dir); if (c <= L.cone) return vec3(0);
+    float w = (1.0 - k * k); w = w * w / (d2 + 0.2 + 0.0035 * L.radius * L.radius) * smoothstep(L.cone, L.cone + 0.22, c); float nl = dot(n, l); if (two) nl = abs(nl) * 0.7 + 0.2; if (nl <= 0.0) return vec3(0); return L.color * w * (diff / 3.14159265 * nl + (two ? vec3(0) : min(spec(n, v, l, max(a, 0.02), f0), vec3(4))));
+}
+bool blocked(Globals g, View w, vec3 p, vec3 d) {                                          // does a mirror ray hit something on screen?
+    float t = 0.6; for (int i = 0; i < 14; i++) { t *= 1.42; vec3 q = p + d * t; float z = dot(q, w.fwd.xyz); if (z < 0.2) return false; vec2 n = vec2(dot(q, w.ray_x.xyz) / dot(w.ray_x.xyz, w.ray_x.xyz), -dot(q, w.ray_y.xyz) / dot(w.ray_y.xyz, w.ray_y.xyz)) / z; if (any(greaterThan(abs(n), vec2(0.999)))) return false; float s = g.near / max(texelFetch(t_depth, ivec2(w.rect.xy + (n * 0.5 + 0.5) * w.rect.zw), 0).x, 1e-7); if (s < z && z - s < 0.35 * t + 2.0) return true; }
+    return false;
+}
+
+uint reach_mask;
+vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
+    Material m = g.materials.v[h.t.material]; Env E = g.env.v[uint(w.ext.z)]; float wet = w.ext.w, night = w.ext2.z; vec3 b = bary(h, h.q), view = normalize(-h.q), fn = normalize(h.fn);
+    vec3 qx, qy, wp, lp; around(g, w, h, rdx, rdy, qx, qy, wp, lp); Vertex v0 = g.vertices.v[h.idx.x], v1 = g.vertices.v[h.idx.y], v2 = g.vertices.v[h.idx.z];
+    vec3 no = vnormal(v0) * b.x + vnormal(v1) * b.y + vnormal(v2) * b.z, n; bool moves = h.pair.y >= g.statics; if (moves && turns(h.t)) no = turning(h.t, h.o.seed) * no; n = normalize(vec3(dot(h.o.r0.xyz, no), dot(h.o.r1.xyz, no), dot(h.o.r2.xyz, no))); vec2 uv, dx, dy; vec3 T, B;
+    coords(h, m, b, qx, qy, lp, v0, v1, v2, n, uv, dx, dy, T, B);
+    bool two = (m.flags & M_TWO_SIDED) != 0; if (!two && dot(n, view) < 0.0) n = normalize(n - view * (dot(n, view) * 1.02));
+    vec4 al = vec4(1); vec3 arm = vec3(1); if (m.albedo != NONE) al = textureGrad(sampler2D(tex[nonuniformEXT(m.albedo)], smp), uv, dx, dy); if (m.arm != NONE) arm = textureGrad(sampler2D(tex[nonuniformEXT(m.arm)], smp), uv, dx, dy).rgb;
+    vec3 base = al.rgb * m.tint.rgb; vec3 ng = n; bool leafy = two && m.cls == 9u;
+    if (m.normal != NONE && dot(T, T) > 1e-12 && dot(B, B) > 1e-12) { vec2 t = textureGrad(sampler2D(tex[nonuniformEXT(m.normal)], smp), uv, dx, dy).xy * 2.0 - 1.0; T = normalize(T - n * dot(n, T)); B = normalize(B - n * dot(n, B)); n = normalize(T * t.x * m.nscale + B * t.y * m.nscale + n * sqrt(max(1.0 - dot(t, t), 0.05))); }
+    uint oh = hash(moves ? h.o.seed & 1023u : h.o.seed); bool vehicle = m.cls >= 14u && m.cls <= 16u; vec2 abs_xy = lp.xy + vec2(h.o.tile & 0xffffu, h.o.tile >> 16) * TILE; vec2 q2 = mod(abs_xy, 1024.0);
+    if ((m.flags & M_PAINT) != 0 && m.tint.r == m.tint.g && (m.flags & M_TINT) != 0 || (m.flags & (M_PAINT | M_TINT)) == M_PAINT && g.side == 0) base = PAINT[oh & 7u]; else if ((m.flags & (M_TINT | M_PAINT)) == M_TINT) base = PLASTER[oh & 7u] * clamp(dot(base, vec3(.3, .6, .1)) / 0.21, 0.4, 1.7);
+    if ((m.flags & M_MACRO) != 0) { base *= 0.72 + 0.34 * vnoise(q2 * 0.23) + 0.22 * vnoise(q2 * 1.7); if (m.cls == 24u) base = mix(vec3(.09), base, clamp(vnoise(q2 * 9.0) * 1.3 + 0.35, 0.0, 1.0)); }
+    if (leafy) base *= 0.8 + 0.4 * float(oh & 255u) / 255.0; else if (m.cls == 12u && m.albedo != NONE) { uint k = hash(oh + h.t.material * 7u); base = CLOTH[k & 7u] * clamp(dot(al.rgb, vec3(.3, .6, .1)) * 4.0, 0.45, 1.6); }
+    float rough = clamp(arm.g * m.rough, 0.045, 1.0), metal = clamp(arm.b * m.metal, 0.0, 1.0); if ((m.flags & M_PAINT) != 0 && (0xaeu >> (oh & 7u) & 1u) != 0) metal = 0.35; uvec4 cell = uvec4(0); if (night > 0.0 || takes_decals(g, h, m.cls)) cell = cell_at(g, h.o.tile, lp);
+    if (takes_decals(g, h, m.cls)) for (uint i = 0; i < min(cell.y, 24u); i++) { Decal d; vec3 q; if (!on_decal(g, h, lp, g.items.v[cell.x + i], d, q) || (d.marking != 0 && m.cls != 1u)) continue; Material dm = g.materials.v[d.material];
+        vec2 ax, ay; decal_grad(d, h, qx, qy, ax, ay); vec4 c = textureGrad(sampler2D(tex[nonuniformEXT(dm.albedo)], smp), vec2(q.x + 0.5, 0.5 - q.y), ax, ay); base = mix(base, c.rgb * dm.tint.rgb, c.a); rough = mix(rough, dm.rough, c.a); }
+    float puddle = 0.0; if (wet > 0.0 && (m.flags & M_GLASS) == 0) { float up = clamp(fn.z, 0.0, 1.0); base *= mix(1.0, 0.62, wet * (0.35 + 0.65 * up) * (1.0 - metal)); rough = mix(rough, min(rough, 0.34), wet * (0.3 + 0.7 * up)); if (fn.z > 0.9 && h.pair.y < g.statics && (m.cls <= 2u || m.cls == 24u)) { puddle = smoothstep(0.56, 0.64, vnoise(q2 * 0.31) * 0.7 + vnoise(q2 * 1.3) * 0.3) * wet; n = normalize(mix(n, fn, max(puddle, 0.5 * wet))); rough = mix(rough, 0.05, puddle); base *= 1.0 - 0.45 * puddle; } }
+    float ao = ao_at(g, h.z), ndl = dot(n, E.sun_dir.xyz), gdl = dot(two ? n : ng, E.sun_dir.xyz); bool sunny = E.sun_col.g > 0.03;
+    float sh = sunny && (g.features & F_NO_SUN) == 0 && (ndl > 0.0 || two) ? shadow(g, w, wp, two ? view : ng, clamp(gdl, 0.0, 1.0), qx - h.q, qy - h.q, h.z) : 0.0;
+    vec3 f0 = max(mix(vec3(0.04), base, metal), vec3(0.04)), diff = base * (1.0 - 0.75 * metal); float nv = max(dot(n, view), 1e-3); if ((m.flags & M_GLASS) != 0) f0 = vec3(0.07);
+    float occ = ao * max(arm.r, 0.3); vec3 bounce = occ + base * occ * (1.0 - occ) * 0.6;                                    // light lost to occlusion partly returns
+    vec3 c = diff * irradiance(E, n) * bounce * 1.2, sun = E.sun_col.rgb * sh;
+    if (two) c += diff * sun * (0.55 * max(ndl, 0.0) + 0.45 * max(-ndl, 0.0) + 0.18) / 3.14159265; else c += (diff / 3.14159265 * max(ndl, 0.0) + spec(n, view, E.sun_dir.xyz, rough * rough, f0)) * sun;
+    vec3 rf = reflect(-view, n); if (!two) { float so = clamp(pow(nv + occ, exp2(-16.0 * rough - 1.0)) - 1.0 + occ, 0.0, 1.0); if (wet > 0.0 && rough < 0.36 && fn.z > 0.9 && blocked(g, w, h.q, normalize(vec3(rf.xy, max(rf.z, 0.02))))) so *= 0.22; c += (vehicle ? around_car(g, w, E, rf, rough * 7.0, q2) : sky(g, w, rf, rough * 7.0)) * env_brdf(f0, rough, nv) * so * mix(0.55, 1.0, clamp(rf.z * 2.5, 0.0, 1.0)); }
+    if ((m.flags & M_PAINT) != 0) { vec3 cf = reflect(-view, ng); c = c * 0.9 + around_car(g, w, E, cf, 0.4, q2) * env_brdf(vec3(.04), .06, max(dot(ng, view), 1e-3)) * ao * mix(0.5, 1.0, clamp(cf.z * 2.5, 0.0, 1.0)) + spec(ng, view, E.sun_dir.xyz, 0.006, vec3(.04)) * sun; }
+    if (m.lamp == 9u) { mat3 a = mat3(h.o.r0.xyz, h.o.r1.xyz, h.o.r2.xyz); vec3 p = a * vec3(0); p = (lp - vec3(h.o.r0.w, h.o.r1.w, h.o.r2.w)) * transpose(a); vec3 d = -view * transpose(a), far = around_car(g, w, E, -view, 3.0, q2); if (view.z > 0.02) far = irradiance(E, vec3(0, 0, 1)) * 0.10; c += cabin(p, d, h.t.uv, irradiance(E, vec3(0, 0, 1)) + E.sun_col.rgb * 0.12, far * 0.6) * 0.62 * (1.0 - pow(1.0 - nv, 4.0)); }
+    if (night > 0.0) { vec3 add = vec3(0); float a = rough * rough;
+        for (uint i = 0; i < min(cell.w, 24u); i++) { Light L = g.lights.v[g.items.v[cell.z + i]]; add += lamp(L, L.pos + tile_offset(g, L.tile, w.cam_tile.xy) - wp, n, view, diff, a, f0, two); }
+        for (uint k = reach_mask; k != 0u; k &= k - 1u) { uint i = uint(findLSB(k)); if (i >= g.n_moving) break; Light L = g.moving.v[uint(w.cam_tile.z) * g.n_moving + i]; add += lamp(L, L.pos + tile_offset(g, L.tile, w.cam_tile.xy) - wp, n, view, diff, a, f0, two); }
+        c += add * night * (0.35 + 0.65 * ao); }
+    bool parked = h.pair.y < g.statics && m.cls >= 13u && m.cls <= 16u; float on = (m.flags & M_NIGHT) != 0 ? parked ? 0.0 : night : 1.0;
+    if (m.lamp > 0u && m.lamp < 6u && moves) { bool blink = fract(w.ext2.w * 1.4) < 0.55; float lit = m.lamp == 1u ? max(night, 0.10) : m.lamp == 2u ? max((h.o.seed >> 25 & 1u) != 0 ? 1.0 : 0.0, 0.30 * night) : m.lamp == 3u ? float(h.o.seed >> 26 & 1u) * float(blink) : m.lamp == 4u ? float(h.o.seed >> 27 & 1u) * float(blink) : 0.0; c += m.tint.rgb * m.emit * lit; }
+    if ((m.flags & M_EMISSIVE) != 0) c += m.tint.rgb * m.emit * on; else if ((m.flags & M_NIGHT) != 0 && on > 0.0) c += m.t3 != NONE ? textureGrad(sampler2D(tex[nonuniformEXT(m.t3)], smp), uv, dx, dy).rgb * m.emit * on : base * 0.5 * on;
+    if (night > 0.0 && (m.flags & M_GLASS) != 0 && m.cls == 3u) { uint r = hash(h.pair.y); if ((r & 255u) < 90u) c += vec3(1.0, 0.70, 0.38) * (0.12 + 0.5 * float(r >> 8 & 255u) / 255.0) * night; }
+    return c;
+}
+float streaks(vec3 d, float t) {                                                          // falling rain in three depth layers
+    float az = atan(d.y, d.x), el = d.z / max(length(d.xy), 0.05), s = 0.0; for (int k = 0; k < 3; k++) { float f = 70.0 * float(k + 1); vec2 p = vec2(az * f + el * 1.5, el * 2.2 * float(k + 1) + t * (7.0 - float(k))); ivec2 i = ivec2(floor(p.x), 0); float r = float(hash(uint(i.x + 4096) * 31u + uint(k)) & 1023u) / 1023.0; float y = fract(p.y + r * 7.0); float on = float(hash(uint(i.x + 4096) * 57u + uint(floor(p.y + r * 7.0) + 512.0) * 131u) & 255u) / 255.0; s += on > 0.72 ? smoothstep(0.5, 0.2, abs(fract(p.x) - 0.5) * 2.4) * smoothstep(0.0, 0.1, y) * smoothstep(0.28, 0.2, y) / float(k + 2) : 0.0; } return s;
+}
+vec3 display(vec3 c, float e) { c *= e; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, greaterThan(c, vec3(0.0031308))); }
+
+// Film: the camera's own tone. `c` is light times exposure, 1 is about white.
+vec3 srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, greaterThan(c, vec3(0.0031308))); }
+vec3 develop(Eye e, vec3 c) {
+    c = max(c * e.white.rgb, vec3(0)); switch (e.curve) {
+        case 0u: c = srgb((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14)); break;                                                          // film
+        case 1u: c = srgb(c); break;                                                                                                                  // linear light, clipped
+        case 2u: { float p = max(c.r, max(c.g, c.b)); if (p > 0.7) { float q = 1.0 - 0.09 / (p + 0.09 - 0.7 + 0.21); q = 0.7 + 0.3 * (1.0 - 0.3 / (p - 0.7 + 0.3)); c = mix(c * q / p, vec3(q), 1.0 - 1.0 / (0.15 * (p - q) + 1.0)); } c = srgb(c); break; }   // neutral: untouched up to 0.7, then a soft shoulder that keeps the hue
+        case 3u: c = clamp((log2(max(c, vec3(1e-5))) + 9.0) / 12.0, 0.0, 1.0); break;                                                                 // log: 12 stops, evenly spaced
+        default: c = clamp(c, 0.0, 1.0); break;                                                                                                       // raw: no curve at all
+    }
+    c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, e.saturation); return clamp((c - 0.5) * e.contrast + 0.5, 0.0, 1.0);
+}
+float brightness(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+float exposure(Globals g, View w, Eye e) { return (e.flags & E_AUTO) != 0 ? g.meters.v[e.cam].gain * e.ev : g.env.v[uint(w.ext.z)].sh[0].w * e.ev; }
+uint luck; float chance() { luck = hash(luck * 747796405u + 2891336453u); return (float(luck >> 8) + 0.5) / 16777216.0; }
+float bell() { float a = chance(), b = chance(); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
+// The light that arrives along a ray, haze included. `far`: how far it has come.
+vec3 seen(Globals g, View w, Hit h, vec3 ray, vec3 rdx, vec3 rdy) {
+    vec3 dir = normalize(ray), haze = sky(g, w, normalize(vec3(dir.xy, 0.06)), 5.0); float fog = w.ext2.x + 1.0 / 1400.0;
+#ifdef LENS
+    float far = length(h.q);
+#else
+    float far = h.z;
+#endif
+    if (h.ok) { vec3 c = surface(g, w, h, rdx, rdy); return mix(haze, c, exp(-far * fog)); } return mix(haze, sky(g, w, dir, 0.0), exp(-min(w.ext2.x * 350.0 / max(dir.z + 0.08, 0.02), 30.0)));
+}
+#ifdef METER
+void main() {                                                                              // each thread takes one pixel out of 8 x 8
+    Globals g = pc.g; int ss = int(g.ss);
+#ifdef LENS
+    uint v = pc.b + gl_WorkGroupID.z; Eye e = g.eyes.v[v]; View w = g.views.v[v]; uvec2 l = gl_GlobalInvocationID.xy * 8u + 4u; precise vec3 c, d; if (e.face != 0u || any(greaterThanEqual(l, e.size)) || !lens(e, vec2(l) + 0.5, c, d) || !mine(e, c)) return;
+    precise vec2 n = vec2(l) + 0.5 / float(ss); precise vec3 ray = aim(w, e, n), rdx = aim(w, e, n + vec2(1, 0)), rdy = aim(w, e, n + vec2(0, 1)); ivec2 org = sample_at(w, ray);
+#else
+    uvec2 vd = uvec2(g.view_w, g.view_h), blocks = (vd + 63u) / 64u, cell = gl_WorkGroupID.xy / blocks, l = (gl_WorkGroupID.xy % blocks * 8u + gl_LocalInvocationID.xy) * 8u + 4u; uint v = pc.a + cell.y * g.cols + cell.x; if (cell.x >= g.cols || v < pc.b || v >= pc.c || any(greaterThanEqual(l, vd))) return;
+    Eye e = g.eyes.v[v]; View w = g.views.v[v]; vec2 inv = 2.0 / vec2(vd); ivec2 org = ivec2(cell * vd + l) * ss; precise vec2 n = (vec2(l) + 0.5 / float(ss)) * inv - 1.0; precise vec3 ray = w.fwd.xyz + n.x * w.ray_x.xyz - n.y * w.ray_y.xyz, rdx = ray + inv.x * w.ray_x.xyz, rdy = ray - inv.y * w.ray_y.xyz;
+#endif
+    if ((e.flags & E_AUTO) == 0) return; reach_mask = w.ext2.z > 0.0 ? (1u << g.n_moving) - 1u : 0u; ao_px = org; ao_rect = ivec4(w.rect);
+    float b = brightness(seen(g, w, fetch(g, w, texelFetch(t_vis, org, 0).x, ray), ray, rdx, rdy)); atomicAdd(g.meters.v[e.cam].bins[uint(clamp((log2(max(b, 1e-9)) + 16.0) * 2.0, 0.0, 63.0))], 1u);
+}
+#else
+// What was there one step ago, relative to where the camera is now, and in the camera's axes of then. `p`: relative to the camera now. Wheels move with their car here: their spin is left out.
+vec3 then(Globals g, View w, Eye e, Hit h) {
+    if (!h.ok) return h.q; vec3 p = h.q; if (h.pair.y >= g.statics) { vec3 b = bary(h, h.q); vec4 l = vec4(vpos(g.vertices.v[h.idx.x], h.m) * b.x + vpos(g.vertices.v[h.idx.y], h.m) * b.y + vpos(g.vertices.v[h.idx.z], h.m) * b.z, 1); if (turns(h.t)) l.xyz = turned(h.t, h.o.seed, l.xyz); Rows o = g.before.v[h.pair.y - g.statics]; p = vec3(dot(o.r0, l), dot(o.r1, l), dot(o.r2, l)) + tile_offset(g, h.o.tile, w.cam_tile.xy) - w.cam.xyz; }
+    return p + vec3(e.old_right.w, e.old_up.w, e.old_fwd.w);
+}
+vec2 land(Eye e, vec3 p) {                                                                  // where a point fell in the picture then
+    vec3 c = vec3(dot(p, e.old_right.xyz), -dot(p, e.old_up.xyz), dot(p, e.old_fwd.xyz));
+#ifdef LENS
+    Table t = Table(e.lens); float s = length(c.xy), x = min(atan(s, c.z) * e.span.z, float(TABLE - 1)); uint i = min(uint(x), TABLE - 2); float r = mix(t.v[TABLE + i], t.v[TABLE + i + 1], x - float(i)); return e.k.zw + e.k.xy * c.xy * (s > 1e-9 ? r / s : 0.0);
+#else
+    return e.k.zw + e.k.xy * c.xy / max(c.z, 0.02);
+#endif
+}
+// Events between the last picture and this one, as if the light had changed evenly: how many, up or down, and when the first and the last happened.
+uint events(Globals g, Eye e, uint i, float light) {
+    float now = log(light + 0.001); if ((e.flags & E_FRESH) != 0) { g.film.v[i] = vec2(now); return 0u; }
+    vec2 s = g.film.v[i]; float up = e.event.x, down = e.event.y; if (e.event.z > 0.0) { luck = hash((i - e.first) * 2654435761u ^ e.cam * 40503u); up = max(up * (1.0 + e.event.z * bell()), 0.01); down = max(down * (1.0 + e.event.z * bell()), 0.01); }
+    float step = now > s.x ? up : -down, n = min(floor((now - s.x) / step), 127.0); if (n < 1.0) { g.film.v[i].y = now; return 0u; }
+    float span = now - s.y; vec2 t = clamp((s.x + step * vec2(1.0, n) - s.y) / (abs(span) < 1e-6 ? 1e-6 : span), 0.0, 1.0); g.film.v[i] = vec2(now - s.x >= 127.0 * abs(step) || s.x - now >= 127.0 * abs(step) ? now : s.x + step * n, now);
+    uvec2 q = uvec2(ceil(t * 254.0)) + 1u; int k = step > 0.0 ? int(n) : -int(n); return uint(k) & 255u | min(q.x, 255u) << 8 | min(q.y, 255u) << 16;
+}
+shared uint zmin, zmax, reach, firsts[8], ids[256], items[256]; shared vec3 colors[256], lights[256];
+// Which headlights can reach anything seen in this block? Keeps too many rather than too few. `at`: the block's corner in the view.
+void find_headlights(Globals g, View w, uvec2 at, vec2 vd, ivec2 org, bool inside) {
+    int ss = int(g.ss); float lo = 1e30, hi = 0.0; if (inside) for (int s = 0; s < ss * ss; s++) { float d = texelFetch(t_depth, org + ivec2(s % ss, s / ss), 0).x; if (d > 0.0) { lo = min(lo, g.near / d); hi = max(hi, g.near / d); } }
+    atomicMin(zmin, floatBitsToUint(lo)); atomicMax(zmax, floatBitsToUint(hi)); barrier(); uint i = gl_LocalInvocationIndex;
+    if (i < g.n_moving) { Light L = g.moving.v[uint(w.cam_tile.z) * g.n_moving + i]; vec3 p = L.pos + tile_offset(g, L.tile, w.cam_tile.xy) - w.cam.xyz; float z = dot(p, w.fwd.xyz), R = L.radius + 0.1, xx = dot(w.ray_x.xyz, w.ray_x.xyz), yy = dot(w.ray_y.xyz, w.ray_y.xyz), x = dot(p, w.ray_x.xyz) / xx, y = -dot(p, w.ray_y.xyz) / yy;
+        vec2 l = vec2(at) / vd * 2.0 - 1.01, h = vec2(at + 8u) / vd * 2.0 - 0.99; bool hit = z > uintBitsToFloat(zmin) * 0.99 - R && z < uintBitsToFloat(zmax) * 1.01 + R;
+        hit = hit && x - l.x * z > -R * sqrt(1.0 / xx + l.x * l.x) && x - h.x * z < R * sqrt(1.0 / xx + h.x * h.x) && y - l.y * z > -R * sqrt(1.0 / yy + l.y * l.y) && y - h.y * z < R * sqrt(1.0 / yy + h.y * h.y); if (hit) atomicOr(reach, 1u << i); }
+    barrier(); reach_mask = reach;
+}
+
+void main() {
+#ifdef LENS
+    Globals g = pc.g; uint v = pc.b + gl_WorkGroupID.z, me = gl_LocalInvocationIndex; Eye e = g.eyes.v[v]; View w = g.views.v[v]; uvec2 vd = e.size, at = gl_WorkGroupID.xy * 8u, l = at + gl_LocalInvocationID.xy; int ss = int(g.ss); vec3 sum = vec3(0), lin = vec3(0), rc;
+    precise vec3 cr, wr; bool visible = lens(e, vec2(l) + 0.5, cr, wr), own = all(lessThan(l, vd)) && mine(e, cr), inside = own && visible, dark = own && !visible; rc = wr;
+#else
+    Globals g = pc.g; uvec2 vd = uvec2(g.view_w, g.view_h), blocks = (vd + 7u) / 8u, cell = gl_WorkGroupID.xy / blocks, at = gl_WorkGroupID.xy % blocks * 8u, l = at + gl_LocalInvocationID.xy; uint v = pc.a + cell.y * g.cols + cell.x, me = gl_LocalInvocationIndex; if (cell.x >= g.cols || v < pc.b || v >= pc.c) return;
+    View w = g.views.v[v]; Eye e = g.eyes.v[v]; int ss = int(g.ss); vec2 inv = 2.0 / vec2(vd); ivec2 corner = ivec2(cell * vd) * ss, org = corner + ivec2(l) * ss; bool inside = all(lessThan(l, vd)); vec3 sum = vec3(0), lin = vec3(0);
+    vec2 c0 = (vec2(l) + 0.5) * inv - 1.0; vec3 rc = w.fwd.xyz + c0.x * w.ray_x.xyz - c0.y * w.ray_y.xyz;
+#endif
+    bool rgb = (g.features & (F_RGB | F_EVENT)) != 0; uint i = e.first + l.y * vd.x + l.x; float gain = exposure(g, w, e); vec2 off = (vec2(l) + 0.5 - 0.5 * vec2(vd)) / (0.5 * float(vd.x)); float fall = 1.0 / pow(1.0 + e.vignette * dot(off, off), 2.0); bool keep = (e.flags & E_NOISE) != 0 || (g.features & F_EVENT) != 0;
+    if (rgb) {
+        for (uint k = me; k < 8u; k += 64u) firsts[k] = 0u; if (me == 0u) { zmin = floatBitsToUint(1e30); zmax = 0u; reach = 0u; } barrier();
+#ifdef LENS
+        reach_mask = w.ext2.z > 0.0 ? (1u << g.n_moving) - 1u : 0u;
+#else
+        if ((g.features & F_AO) != 0) load_ao(g, w, corner + ivec2(at) * ss);
+        if (w.ext2.z > 0.0 && g.n_moving > 0) find_headlights(g, w, at, vec2(vd), org, inside); else reach_mask = 0u;
+#endif
+        // A pair's place in the list must not depend on which thread came first: texture units give slightly different last bits to a pixel depending on its neighbours.
+        uint slot[4], first[4]; if (inside) for (int s = 0; s < ss * ss; s++) {
+#ifdef LENS
+            uint id = texelFetch(t_vis, sample_at(w, aim(w, e, vec2(l) + (vec2(s % ss, s / ss) + 0.5) / float(ss))), 0).x;
+#else
+            uint id = texelFetch(t_vis, org + ivec2(s % ss, s / ss), 0).x;
+#endif
+            ids[me * 4 + s] = id; int k = 0; while (k < s && ids[me * 4 + k] != id) k++; first[s] = uint(k); if (k == s) atomicOr(firsts[s * 2 + int(me >> 5)], 1u << (me & 31u)); }
+        barrier(); uint start[8], n = 0u; for (int k = 0; k < 8; k++) { start[k] = n; n += bitCount(firsts[k]); }
+        if (inside) for (int s = 0; s < ss * ss; s++) { if (first[s] < uint(s)) { slot[s] = slot[first[s]]; continue; } int k = s * 2 + int(me >> 5); slot[s] = start[k] + bitCount(firsts[k] & ((1u << (me & 31u)) - 1u)); items[slot[s]] = me * 4 + s; }
+        barrier();
+        for (uint t = me; t < n; t += 64u) {
+            uint it = items[t], who = it / 4u, id = ids[it]; int s = int(it & 3u); ivec2 o = ivec2(s % ss, s / ss); uvec2 lp = at + uvec2(who & 7u, who >> 3); 
+#ifdef LENS
+            precise vec2 n = vec2(lp) + (vec2(o) + 0.5) / float(ss); precise vec3 ray = aim(w, e, n), rdx = aim(w, e, n + vec2(1, 0)), rdy = aim(w, e, n + vec2(0, 1)); ao_px = sample_at(w, ray); ao_rect = ivec4(w.rect);
+#else
+            ao_px = ivec2(lp - at) * ss + o; precise vec2 n = (vec2(lp) + (vec2(o) + 0.5) / float(ss)) * inv - 1.0; precise vec3 ray = w.fwd.xyz + n.x * w.ray_x.xyz - n.y * w.ray_y.xyz, rdx = ray + inv.x * w.ray_x.xyz, rdy = ray - inv.y * w.ray_y.xyz;
+#endif
+            Hit h = fetch(g, w, id, ray); vec3 c;
+#ifdef RAYS
+            if (ss == 2) { cover = 0u; for (int j = s; j < 4; j++) if (ids[who * 4u + j] == id) cover |= 1u << j; centre = (vec2(o) + 0.5) / 2.0 - 0.5; }
+#endif
+            c = seen(g, w, h, ray, rdx, rdy); vec2 f = (vec2(lp) + 0.5 - 0.5 * vec2(vd)) / (0.5 * float(vd.x)); colors[t] = (e.flags & E_TONE) == 0 ? display(c, gain) : develop(e, c * (gain / pow(1.0 + e.vignette * dot(f, f), 2.0))); if (keep) lights[t] = min(c, vec3(1e4));
+        }
+        barrier(); if (inside) for (int s = 0; s < ss * ss; s++) { sum += colors[slot[s]]; if (keep) lin += lights[slot[s]]; }
+    }
+#ifdef LENS
+    if (dark) { if ((g.features & F_RGB) != 0) for (uint k = 0; k < 3; k++) g.o_rgb.v[i * 3u + k] = uint8_t(0); if ((g.features & F_DEPTH) != 0) g.o_depth.v[i] = 0.0; if ((g.features & F_SEM) != 0) g.o_sem.v[i] = uint8_t(0); if ((g.features & F_INST) != 0) g.o_inst.v[i] = 0u; if ((g.features & F_NORMAL) != 0) for (uint k = 0; k < 3; k++) g.o_normal.v[i * 3u + k] = int8_t(0); if ((g.features & F_FLOW) != 0) g.o_flow.v[i] = vec2(0); if ((g.features & F_EVENT) != 0) g.o_event.v[i] = 0u; }
+#endif
+    if (!inside) return;
+    if (rgb) {
+    sum /= float(ss * ss); if (w.ext2.y > 0.0) sum = mix(sum, vec3(w.ext2.z > 0.5 ? 0.35 : 0.8), clamp(streaks(normalize(rc), w.ext2.w) * 0.34 * w.ext2.y, 0.0, 0.5)); lin /= float(ss * ss);
+    if ((e.flags & E_NOISE) != 0) { vec3 q = lin * gain * fall; float iso = gain / 0.85; luck = hash(e.seed ^ hash((i - e.first) * 2654435761u)); vec3 r = sqrt(max(q, vec3(0)) * (e.shot * e.shot * iso) + e.read * e.read * iso * iso) * vec3(bell(), bell(), bell());   // photons arrive by chance; the sensor itself adds a little
+        sum = clamp(sum + ((e.flags & E_TONE) == 0 ? display(q + r, 1.0) - display(q, 1.0) : develop(e, q + r) - develop(e, q)), 0.0, 1.0); }
+    if ((g.features & F_EVENT) != 0 && (e.flags & E_DONE) == 0) g.o_event.v[i] = events(g, e, i, brightness(lin) * g.env.v[uint(w.ext.z)].sh[0].w);
+    if ((g.features & F_RGB) != 0) { uvec3 c = uvec3(sum * 255.0 + 0.5); g.o_rgb.v[i * 3u] = uint8_t(c.r); g.o_rgb.v[i * 3u + 1u] = uint8_t(c.g); g.o_rgb.v[i * 3u + 2u] = uint8_t(c.b); }
+    }
+    // Ground truth: the triangle in the first sample, intersected exactly at that sample's position.
+#ifdef LENS
+    vec3 ray0 = aim(w, e, vec2(l) + 0.5 / float(ss)); ivec2 org = sample_at(w, ray0);
+#else
+    vec2 n0 = (vec2(l) + 0.5 / float(ss)) * inv - 1.0; vec3 ray0 = w.fwd.xyz + n0.x * w.ray_x.xyz - n0.y * w.ray_y.xyz;
+#endif
+    Hit h = fetch(g, w, texelFetch(t_vis, org, 0).x, ray0);
+    uint cls = h.ok ? g.materials.v[h.t.material].cls : 11u;
+    if (cls == 1u && (g.features & F_SEM) != 0 && takes_decals(g, h, cls)) { vec3 lp = h.q + w.cam.xyz - tile_offset(g, h.o.tile, w.cam_tile.xy); uvec4 cell = cell_at(g, h.o.tile, lp); for (uint k = 0; k < min(cell.y, 24u); k++) { Decal d; vec3 q; if (on_decal(g, h, lp, g.items.v[cell.x + k], d, q) && d.marking != 0 && textureLod(sampler2D(tex[nonuniformEXT(g.materials.v[d.material].albedo)], smp), vec2(q.x + 0.5, 0.5 - q.y), 0.0).a > 0.5) cls = 24u; } }
+#ifdef LENS
+    float deep = length(ray0);                                                              // a wide lens has no common depth axis: distance from the camera
+#else
+    const float deep = 1.0;
+#endif
+    if ((g.features & F_DEPTH) != 0) g.o_depth.v[i] = !h.ok ? 0.0 : (h.z > g.near ? h.z : g.near / max(texelFetch(t_depth, org, 0).x, 1e-7)) * deep;   // a triangle seen exactly edge-on has no intersection: take the drawn depth
+    if ((g.features & F_SEM) != 0) g.o_sem.v[i] = uint8_t(cls); if ((g.features & F_INST) != 0) g.o_inst.v[i] = h.ok ? h.o.object_id : 0u;
+    if ((g.features & F_BOX) != 0 && h.ok && (cls == 7u || cls == 8u || cls >= 12u && cls <= 19u)) { uint k = h.pair.y >= g.statics ? (h.pair.y - g.statics) % g.dyn_per_world : g.labels.v[h.pair.y]; if (k != NONE) { k = (e.cam * g.n_labels + k) * 5u; atomicMax(g.boxes.v[k], 65535u - l.x); atomicMax(g.boxes.v[k + 1u], 65535u - l.y); atomicMax(g.boxes.v[k + 2u], l.x + 1u); atomicMax(g.boxes.v[k + 3u], l.y + 1u); atomicAdd(g.boxes.v[k + 4u], 1u); } }
+    if ((g.features & F_NORMAL) != 0) { vec3 n = vec3(0); if (h.ok) { vec3 b = bary(h, h.q), fn = normalize(h.fn), to = normalize(h.q); if ((g.materials.v[h.t.material].flags & M_WORLD_UV) != 0) n = fn; else { n = vnormal(g.vertices.v[h.idx.x]) * b.x + vnormal(g.vertices.v[h.idx.y]) * b.y + vnormal(g.vertices.v[h.idx.z]) * b.z; n = normalize(vec3(dot(h.o.r0.xyz, n), dot(h.o.r1.xyz, n), dot(h.o.r2.xyz, n))); } if (dot(n, to) > 0.0) n = dot(fn, to) > 0.0 && dot(n, fn) > 0.0 ? -n : normalize(n - to * dot(n, to)); }
+        n = vec3(dot(n, e.right.xyz), -dot(n, e.up.xyz), dot(n, e.fwd.xyz)); for (uint k = 0; k < 3; k++) g.o_normal.v[i * 3u + k] = int8_t(clamp(round(n[k] * 127.0), -127.0, 127.0)); }
+    if ((g.features & F_FLOW) != 0) { if (!h.ok) h.q = ray0; g.o_flow.v[i] = vec2(l) + 0.5 / float(ss) - land(e, then(g, w, e, h)); }
+}
+#endif

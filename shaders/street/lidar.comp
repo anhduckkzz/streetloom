@@ -1,0 +1,70 @@
+#version 460
+// LiDAR and radar: one ray per measurement against the static city and the moving actors.
+#extension GL_GOOGLE_include_directive : require
+#define NO_PC
+#include "common.glsl"
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform sampler smp;
+layout(set = 0, binding = 1) uniform texture2D tex[];
+#include "rays.glsl"
+const uint MATERIAL = 1u, AIR = 2u, SWEEP = 4u; const float PI = 3.14159265;
+struct Spot { vec4 r0, r1, r2, origin, moving, q0, q1, q2; vec3 air; uint seed; };          // axes, origins; q: axes one step ago, w = way since then; air: extinction per metre, rain, wetness
+layout(buffer_reference, scalar) readonly buffer Spots { Spot v[]; };
+layout(buffer_reference, scalar) readonly buffer Angles { float v[]; };
+struct Sensor { Spots spots; Angles beams; uint kind, rays, steps, first; float start, fov, tall, range, noise, drop, reach; uint traits; };
+layout(buffer_reference, scalar) readonly buffer Sensors { Sensor v[]; };
+layout(push_constant, scalar) uniform PC { Globals g; Lidar l; uint k, pad; } pc;
+struct Found { float t; uint inst, mat; vec3 local; };                                      // mat: as in Mats; local: the point on the object
+void trace(Globals g, Lidar l, uvec2 as, uint mask, vec3 o, vec3 d, inout Found f) {
+    rayQueryEXT q; rayQueryInitializeEXT(q, accelerationStructureEXT(as), gl_RayFlagsNoneEXT, mask, o, 0.05, d, f.t);
+    while (rayQueryProceedEXT(q)) if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT && solid(g, l, rayQueryGetIntersectionInstanceCustomIndexEXT(q, false), rayQueryGetIntersectionGeometryIndexEXT(q, false), rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false))) rayQueryConfirmIntersectionEXT(q);
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT) { f.t = rayQueryGetIntersectionTEXT(q, true); f.inst = rayQueryGetIntersectionInstanceCustomIndexEXT(q, true); uint geo = rayQueryGetIntersectionGeometryIndexEXT(q, true), k = base_of(g, l, f.inst, geo) + rayQueryGetIntersectionPrimitiveIndexEXT(q, true); f.mat = geo == 0 ? l.mats.v[k] : l.prims.v[k].x; f.local = rayQueryGetIntersectionObjectRayOriginEXT(q, true) + rayQueryGetIntersectionObjectRayDirectionEXT(q, true) * f.t; }
+}
+uint luck; float chance() { luck = hash(luck * 747796405u + 2891336453u); return (float(luck >> 8) + 0.5) / 16777216.0; }
+float normal() { float a = chance(), b = chance(); return sqrt(-2.0 * log(a)) * cos(2.0 * PI * b); }
+vec3 facing(Instance o, uint m) {                                                             // of the triangle, in the world
+    vec2 p = vec2(ivec2(m >> 12 & 1023u, m >> 22 & 1023u) - 511) / 511.0; vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y)); float t = max(-n.z, 0.0); n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0)));
+    vec3 s = o.r0.xyz * o.r0.xyz + o.r1.xyz * o.r1.xyz + o.r2.xyz * o.r2.xyz; n /= max(s, vec3(1e-12)); return normalize(vec3(dot(o.r0.xyz, n), dot(o.r1.xyz, n), dot(o.r2.xyz, n)));
+}
+// Share of near infrared light (905 nm) that each kind of surface throws back. Rough values: roads 0.1 to 0.2, plants bright, glass nearly invisible, signs far more than white.
+float shine(Material m, uint seed, float wet) {
+    if ((m.flags & M_GLASS) != 0) return 0.03; float r;
+    switch (m.cls) { case 1u: r = 0.17; break; case 2u: r = 0.32; break; case 3u: r = 0.38; break; case 8u: r = 1.6; break; case 9u: r = 0.5; break; case 10u: case 22u: r = 0.35; break; case 12u: case 13u: r = 0.4; break; case 24u: r = 0.75; break; case 7u: r = 0.25; break; default: r = 0.35; }
+    if (m.cls >= 14u && m.cls <= 19u) r = (m.flags & M_PAINT) != 0 ? float[](0.5, 0.05, 0.3, 0.12, 0.7, 0.18, 0.12, 0.3)[hash(seed) & 7u] : 0.1;
+    return m.cls <= 2u || m.cls == 10u || m.cls == 24u ? r * (1.0 - 0.6 * wet) : r * (1.0 - 0.15 * wet);
+}
+// How strongly each kind of surface echoes a radar: metal most, the ground seen at a grazing angle hardly at all.
+float echo(Material m, float c) { if (m.cls >= 14u && m.cls <= 19u) return 1.0; switch (m.cls) { case 5u: case 6u: case 7u: case 8u: case 28u: return 0.8; case 12u: case 13u: return 0.45; case 3u: case 4u: return 0.25 + 0.5 * c; case 9u: return 0.15; case 1u: case 2u: case 10u: case 24u: return 0.5 * c * c; default: return 0.3; } }
+void main() {
+    Globals g = pc.g; Lidar l = pc.l; Sensor s = Sensors(l.sensors).v[pc.k]; uint i = gl_GlobalInvocationID.x, w = gl_WorkGroupID.y; if (i >= s.rays) return;
+    Spot p = s.spots.v[w]; uint k = s.first + w * s.rays + i; luck = hash(i * 2654435761u ^ hash(p.seed ^ pc.k * 0x9e3779b9u)); bool radar = s.kind == 1u, sweep = (s.traits & SWEEP) != 0; float az, el, now = 1.0;
+    if (radar) { float r = chance(), a = 2.0 * PI * chance(); az = 0.5 * s.fov * r * cos(a); el = 0.5 * s.tall * r * sin(a); }
+    else { float c = (float(i % s.steps) + 0.5) / float(s.steps); az = c * s.fov - s.start; el = s.beams.v[i / s.steps]; if (sweep) now = c; }   // clockwise
+    vec3 u = vec3(cos(el) * cos(az), -cos(el) * sin(az), sin(el)), d = vec3(dot(p.r0.xyz, u), dot(p.r1.xyz, u), dot(p.r2.xyz, u)), way = vec3(p.q0.w, p.q1.w, p.q2.w), o = p.origin.xyz, om = p.moving.xyz;
+    if (sweep) { d = normalize(mix(vec3(dot(p.q0.xyz, u), dot(p.q1.xyz, u), dot(p.q2.xyz, u)), d, now)); o -= way * (1.0 - now); om -= way * (1.0 - now); }
+    Found f = Found(s.range, NONE, 0, vec3(0)); trace(g, l, l.still, OTHERS, o, d, f);
+    if (l.size > 0.0) {                                                   // near the seam of a repeating city, look from the other side as well
+        const float EDGE = 40.0; vec2 a = o.xy, b = a + d.xy * f.t; ivec2 to = ivec2(greaterThan(max(a, b), vec2(l.size - EDGE))) - ivec2(lessThan(min(a, b), vec2(EDGE)));
+        if (to.x != 0) trace(g, l, l.still, OTHERS, o - vec3(float(to.x) * l.size, 0, 0), d, f); if (to.y != 0) trace(g, l, l.still, OTHERS, o - vec3(0, float(to.y) * l.size, 0), d, f);
+        if (to.x != 0 && to.y != 0) trace(g, l, l.still, OTHERS, o - vec3(vec2(to) * l.size, 0), d, f);
+    }
+    uint slice = min(uint(now * l.slices), uint(l.slices) - 1u); trace(g, l, l.moving, sweep ? SLICE << slice : OTHERS, om, d, f);
+    float rain = (s.traits & AIR) != 0 ? p.air.y : 0.0, murk = (s.traits & AIR) != 0 ? p.air.x : 0.0; bool hit = f.inst != NONE; float t = f.t, strength = 0.0, speed = 0.0; uvec2 tag = uvec2(0);
+    if (hit) {
+        Instance q = g.instances.v[f.inst]; Material m = g.materials.v[f.mat & 0xfffu]; vec3 n = facing(q, f.mat); float c = abs(dot(n, d)); tag = uvec2(m.cls, q.object_id);
+        vec3 move = vec3(0); if (f.inst >= g.statics && uint64_t(g.before) != 0ul) { Rows b = g.before.v[f.inst - g.statics]; vec4 h = vec4(f.local, 1); move = xform(q, f.local) - vec3(dot(b.r0, h), dot(b.r1, h), dot(b.r2, h)); }
+        if (sweep && f.inst >= g.statics) { float late = now - (float(slice) + 0.5) / l.slices, most = length(move) * abs(late) * 4.0; t = clamp(t + late * dot(move, n) / (dot(d, n) < 0.0 ? min(dot(d, n), -0.02) : max(dot(d, n), 0.02)), t - most, t + most); }
+        speed = dot(move - way, d) / l.dt;
+        if (radar) { strength = 1.0; if ((s.traits & MATERIAL) != 0) { float e = echo(m, c), x = e * pow(s.reach / max(t, 1.0), 2.0); strength = min(e, 1.0); hit = chance() < 1.0 - exp(-0.7 * x * x); } }
+        else if ((s.traits & MATERIAL) != 0) {
+            float r = shine(m, f.inst >= g.statics ? q.seed & 1023u : q.seed, p.air.z) * (m.cls == 8u ? 0.6 + 0.4 * c : 0.15 + 0.85 * c), left = exp(-2.0 * murk * t), x = r * 10.0 * left * pow(s.reach / max(t, 1.0), 2.0); strength = clamp(r * left, 0.004, 1.0); hit = chance() < 1.0 - exp(-0.6931 * x * x);   // x: signal over the weakest that is noticed half the time
+        } else { strength = exp(-0.004 * t); if (murk > 0.0) { float left = exp(-2.0 * murk * t); strength *= left; hit = chance() < left * (2.0 - left); } }
+        if (s.drop > 0.0 && chance() < s.drop) hit = false;
+    }
+    if (!radar && rain + murk > 0.0) {                                    // drops and fog close to the sensor send some light back themselves
+        float near = 0.6 - log(chance()) * mix(4.0, 9.0, chance()); if (chance() < 0.025 * rain + min(2.5 * murk, 0.08) && near < t) { hit = true; t = near; tag = uvec2(0); strength = 0.02 + 0.06 * chance(); }
+    }
+    if (!hit) { l.points.v[k] = vec4(0); l.tags.v[k] = uvec2(0); return; }
+    if (s.noise > 0.0) { t = max(t + s.noise * normal(), 0.05); if (radar) { az += 0.0052 * normal(); el += 0.0052 * normal(); speed += 0.1 * normal(); } }
+    l.points.v[k] = radar ? vec4(speed, -az, el, t) : vec4(u * t, strength); l.tags.v[k] = tag;
+}

@@ -1,0 +1,10 @@
+#version 460
+// The exposure of each camera that sets it by itself: from the brightness of this picture alone, without its darkest and brightest parts.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    Globals g = pc.g; Eye e = g.eyes.v[pc.b + gl_WorkGroupID.x]; if (e.face != 0u || (e.flags & E_AUTO) == 0) return; Meters m = g.meters; uint n = 0; for (int i = 0; i < 64; i++) n += m.v[e.cam].bins[i]; if (n == 0u) { m.v[e.cam].gain = 0.85; return; }
+    float lo = 0.1 * float(n), hi = 0.95 * float(n), at = 0.0, sum = 0.0, count = 0.0; for (int i = 0; i < 64; i++) { float c = float(m.v[e.cam].bins[i]), k = max(min(at + c, hi) - max(at, lo), 0.0); at += c; sum += k * ((float(i) + 0.5) / 2.0 - 16.0); count += k; }
+    m.v[e.cam].gain = clamp(0.2 * exp2(-0.8 * sum / count), 0.03, 24.0);                        // not all the way: a night stays darker than a day
+}

@@ -1,0 +1,23 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "find.glsl"
+layout(local_size_x = 128) in;
+void put(Globals g, uvec4 m, uint base, uvec2 e) {
+    uint l = gl_LocalInvocationIndex, w = l >> 5, bit = l & 31u; if ((m[w] >> bit & 1u) == 0) return;
+    uint slot = base + bitCount(m[w] & ((1u << bit) - 1u)); for (uint j = 0; j < w; j++) slot += bitCount(m[j]);
+    if (slot < g.cap_vis) g.clusters.v[slot] = e;
+}
+void main() {
+    Globals g = pc.g; uint n = min(g.args.v[1].n, g.cap_cl), k = gl_GlobalInvocationID.x, q = gl_WorkGroupID.x, gn = (n + 127) / 128;
+    uvec4 a = g.cl_masks_o.v[q], b = g.cl_masks_m.v[q];
+    if (q == gn - 1 && gl_LocalInvocationIndex == 0) {             // the last group knows both totals
+        uint no = g.cl_counts.v[gn], y = uint(bitCount(b.x) + bitCount(b.y) + bitCount(b.z) + bitCount(b.w)), nm = g.cl_counts.v[2 * gn - 1] + y - no;
+        g.draw.v.n_opaque = no; g.draw.v.n_masked = nm;
+        if (no + nm > g.cap_vis) no = nm = 0;                      // too many: draw nothing, the CPU splits the batch and starts again
+        for (uint j = 0; j < 2 * CHUNKS; j++) { uint t = j < CHUNKS ? no : nm, b = (j % CHUNKS) * CHUNK, m = t > b ? min(t - b, CHUNK) : 0; g.draw.v.cmd[j] = uvec3(min(m, 256), (m + 255) / 256, 1); }
+    }
+    if (k >= n) return;
+    uint i = owner(g, k); uvec2 e = uvec2(i, g.lod_first.v[i] + k - g.cl_offsets.v[i]);
+    put(g, a, g.cl_counts.v[q], e); put(g, b, g.cl_counts.v[gn + q], e);
+}

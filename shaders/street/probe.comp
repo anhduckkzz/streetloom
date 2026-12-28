@@ -1,0 +1,22 @@
+#version 460
+// Level k of the test texture holds the value k, so a filtered read returns the level of detail the hardware chose.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_scalar_block_layout : require
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform sampler2D tex;
+layout(set = 0, binding = 1, scalar) buffer Out { uint total, bad, over1, over2, worst_bad, worst_over, bad_dx[2], bad_dy[2], shift_bad, shift_worst; } o;
+layout(set = 0, binding = 2) uniform sampler2D small;   // the same texture without its three finest levels
+layout(push_constant) uniform PC { uint seed; } pc;
+#include "lod_bound.glsl"
+uint st; uint rnd() { st = st * 747796405u + 2891336453u; uint w = ((st >> ((st >> 28) + 4u)) ^ st) * 277803737u; return (w >> 22) ^ w; } float f() { return float(rnd() >> 8) / 16777216.0; }
+void main() {
+    st = gl_GlobalInvocationID.x * 1973u + pc.seed * 26699u; rnd(); vec2 size = vec2(textureSize(tex, 0));
+    for (int k = 0; k < 16; k++) {
+        float len = exp2(f() * 11.0 - 0.5), ratio = exp2(-f() * f() * 6.0), a = f() * 6.2831853, b = f() < 0.5 ? a + 1.5707963 : f() * 6.2831853;
+        vec2 dx = vec2(cos(a), sin(a)) * len / size, dy = vec2(cos(b), sin(b)) * len * ratio / size; if (f() < 0.5) { vec2 t = dx; dx = dy; dy = t; }
+        float real = textureGrad(tex, vec2(f(), f()), dx, dy).r, mine = clamp(floor(lod_bound(dx, dy, size)), 0.0, 11.0), gap = real - mine;   // must not be negative
+        atomicAdd(o.total, 1u); if (gap < 0.0) { atomicAdd(o.bad, 1u); atomicMax(o.worst_bad, uint(-gap * 1000.0)); o.bad_dx = uint[2](floatBitsToUint(dx.x), floatBitsToUint(dx.y)); o.bad_dy = uint[2](floatBitsToUint(dy.x), floatBitsToUint(dy.y)); }
+        if (real >= 3.0) { float d = abs(textureGrad(small, vec2(0.37, 0.61), dx, dy).r - textureGrad(tex, vec2(0.37, 0.61), dx, dy).r); if (d != 0.0) { atomicAdd(o.shift_bad, 1u); atomicMax(o.shift_worst, uint(d * 1e6)); } }
+        if (gap >= 1.0) atomicAdd(o.over1, 1u); if (gap >= 2.0) atomicAdd(o.over2, 1u); atomicMax(o.worst_over, uint(max(gap, 0.0) * 1000.0));
+    }
+}

@@ -1,0 +1,119 @@
+//! What a vehicle's body does beyond following its lane: it leans and dives on its springs, and when it hits something both are pushed, turned and slide to rest.
+use super::*;
+
+const G: f64 = 9.81; /// Between two vehicles, and between tyres that no longer roll and the road (times the grip of the road).
+const SCRAPE: f64 = 0.5; const LOCKED: f64 = 0.8;
+
+/// The body on its springs: angles in radians and how fast they change. `was`: speed east and north one step ago.
+#[derive(Clone, Copy, Debug, Default)] pub struct Sway { /** Nose up. */ pub pitch: f64, /** Left side up. */ pub roll: f64, dp: f64, dr: f64, was: Option<[f64; 2]>, /** Metres the wheels have rolled, the angle of the front ones, and the heading before. */ rolled: f64, lock: f64, head: Option<f64> }
+impl Sway {
+    /// The wheels: they roll with the car and point where it turns. `lock`: the angle of the front ones if it is known.
+    pub(super) fn roll(&mut self, v: f64, yaw: f64, base: f64, lock: Option<f64>, dt: f64) {
+        self.rolled = (self.rolled + v * dt).rem_euclid(1e4); let turn = wrap(yaw - self.head.replace(yaw).unwrap_or(yaw), TAU) / dt;
+        if let Some(a) = lock { self.lock = a } else if v > 0.5 { let to = (base * turn / v).atan().clamp(-0.65, 0.65); self.lock += (to - self.lock) * (dt / 0.12).min(1.0) }
+    }
+    /// What the picture shows of a car, in the seed of its instance: 10 bits paint, 8 how far the wheels have turned, 7 the angle of the front ones, then brake, left and right lamps. See `turned` in common.glsl.
+    pub(super) fn look(&self, seed: u32, k: &Kind, lamps: u32) -> u32 { let spin = (self.rolled / k.wheels[0] * 256.0 / TAU) as u64 as u32 & 255; let lock = (self.lock / 0.0125).round().clamp(-63.0, 63.0) as i32 as u32 & 127; seed & 1023 | spin << 10 | lock << 18 | (lamps & 7) << 25 }
+    /// Cars lean 4.5 degrees and dive 2.5 degrees per g and swing 1.5 times a second, long vehicles 5.5, 1.5 and 1. Both die out in about two swings.
+    pub(super) fn step(&mut self, vel: [f64; 2], yaw: f64, heavy: bool, dt: f64) {
+        let was = self.was.replace(vel).unwrap_or(vel); let (sn, c) = yaw.sin_cos(); let (ax, ay) = ((vel[0] - was[0]) / dt, (vel[1] - was[1]) / dt); let (ahead, left) = ((ax * c + ay * sn).clamp(-12.0, 12.0), (ay * c - ax * sn).clamp(-12.0, 12.0));
+        let (lean, dive, hz) = if heavy { (5.5, 1.5, 1.0) } else { (4.5, 2.5, 1.5) }; let (lean, dive, w) = (f64::to_radians(lean) / G * left, f64::to_radians(dive) / G * ahead, TAU * hz); let n = (dt / 0.005).ceil().max(1.0); let h = dt / n;
+        for _ in 0..n as usize { self.dp += (w * w * (dive - self.pitch) - 0.7 * w * self.dp) * h; self.pitch += self.dp * h; self.dr += (w * w * (lean - self.roll) - 0.7 * w * self.dr) * h; self.roll += self.dr * h }
+        if [self.pitch, self.roll, self.dp, self.dr].iter().all(|v| v.abs() < 1e-5) { (self.pitch, self.roll, self.dp, self.dr) = (0.0, 0.0, 0.0, 0.0) }
+    }
+}
+
+/// Something that can be pushed: its box, speed east and north, turning speed, and one over its mass and its inertia (0: a wall).
+#[derive(Clone, Copy, Debug)] pub struct Body { pub o: Obb, pub vel: [f64; 2], pub spin: f64, pub light: f64, pub loose: f64 }
+impl Body {
+    pub fn new(o: Obb, vel: [f64; 2], spin: f64, mass: f64) -> Body { let (l, w) = (2.0 * o.hx, 2.0 * o.hy); Body { o, vel, spin, light: 1.0 / mass, loose: 1.0 / (0.85 * mass * (l * l + w * w) / 12.0) } }
+    pub fn wall(o: Obb) -> Body { Body { o, vel: [0.0; 2], spin: 0.0, light: 0.0, loose: 0.0 } }
+    fn moved(&self, t: f64) -> Obb { Obb { x: self.o.x + self.vel[0] * t, y: self.o.y + self.vel[1] * t, yaw: self.o.yaw + self.spin * t, ..self.o } }
+    fn at(&self, r: [f64; 2]) -> [f64; 2] { [self.vel[0] - self.spin * r[1], self.vel[1] + self.spin * r[0]] }
+    fn push(&mut self, r: [f64; 2], j: [f64; 2]) { self.vel[0] += j[0] * self.light; self.vel[1] += j[1] * self.light; self.spin += (r[0] * j[1] - r[1] * j[0]) * self.loose }
+    /// Slides on four braked wheels. True once it stands.
+    pub fn rub(&mut self, grip: f64, dt: f64) -> bool {
+        let n = 10; let h = dt / n as f64; let (l, w) = (0.6 * self.o.hx, 0.85 * self.o.hy);
+        for _ in 0..n { let (sn, c) = self.o.yaw.sin_cos(); let (mut f, mut t) = ([0.0; 2], 0.0); for (a, b) in [(l, w), (l, -w), (-l, w), (-l, -w)] { let r = [c * a - sn * b, sn * a + c * b]; let v = self.at(r); let k = -0.25 * LOCKED * grip * G / v[0].hypot(v[1]).max(0.2); f = [f[0] + k * v[0], f[1] + k * v[1]]; t += r[0] * k * v[1] - r[1] * k * v[0] }
+            self.vel = [self.vel[0] + f[0] * h, self.vel[1] + f[1] * h]; self.spin += t * self.loose / self.light * h; self.o = self.moved(h) }
+        let rest = self.vel[0].hypot(self.vel[1]) < 0.05 && self.spin.abs() < 0.05; if rest { (self.vel, self.spin) = ([0.0; 2], 0.0) } rest
+    }
+}
+fn corners(o: &Obb) -> [[f64; 2]; 4] { let (sn, c) = o.yaw.sin_cos(); [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)].map(|(a, b)| [c * a * o.hx - sn * b * o.hy, sn * a * o.hx + c * b * o.hy]) }
+/// Lets two bodies that overlap after a step of `dt` hit each other where they first touched. Gives how much the speed of the first changed, m/s; None if they do not touch.
+pub fn collide(a: &mut Body, b: &mut Body, dt: f64, size: f64) -> Option<f64> {
+    if !overlap(&a.o, &b.o, size) { return None }
+    // Back to the moment before they touched.
+    if !overlap(&a.moved(-dt), &b.moved(-dt), size) { let (mut lo, mut hi) = (0.0, dt); for _ in 0..10 { let t = 0.5 * (lo + hi); if overlap(&a.moved(-t), &b.moved(-t), size) { lo = t } else { hi = t } } (a.o, b.o) = (a.moved(-hi), b.moved(-hi)) }
+    // The side on which they are furthest apart, or least inside each other.
+    let d = [wrap(b.o.x - a.o.x, size), wrap(b.o.y - a.o.y, size)]; let axes = |o: &Obb| { let (s, c) = o.yaw.sin_cos(); [[c, s], [-s, c]] }; let reach = |o: &Obb, n: [f64; 2]| { let u = axes(o); (u[0][0] * n[0] + u[0][1] * n[1]).abs() * o.hx + (u[1][0] * n[0] + u[1][1] * n[1]).abs() * o.hy };
+    let (mut n, mut gap) = ([1.0, 0.0], f64::MIN); for u in axes(&a.o).into_iter().chain(axes(&b.o)) { let p = d[0] * u[0] + d[1] * u[1]; let g = p.abs() - reach(&a.o, u) - reach(&b.o, u); if g > gap + 1e-9 { gap = g; n = if p < 0.0 { [-u[0], -u[1]] } else { u } } }
+    if gap < 0.01 { let k = (0.01 - gap) / (a.light + b.light).max(1e-12); (a.o.x, a.o.y) = (a.o.x - n[0] * k * a.light, a.o.y - n[1] * k * a.light); (b.o.x, b.o.y) = (b.o.x + n[0] * k * b.light, b.o.y + n[1] * k * b.light) }
+    // Where: the middle of the corners that touch, from the centre of the first.
+    let d = [wrap(b.o.x - a.o.x, size), wrap(b.o.y - a.o.y, size)]; let inside = |o: &Obb, p: [f64; 2]| { let (s, c) = o.yaw.sin_cos(); (p[0] * c + p[1] * s).abs() < o.hx + 0.1 && (p[1] * c - p[0] * s).abs() < o.hy + 0.1 }; let mut p = vec![];
+    for q in corners(&a.o) { if inside(&b.o, [q[0] - d[0], q[1] - d[1]]) { p.push(q) } } for q in corners(&b.o) { let q = [q[0] + d[0], q[1] + d[1]]; if inside(&a.o, q) { p.push(q) } }
+    if p.is_empty() { p.push(*corners(&a.o).iter().max_by(|x, y| (x[0] * n[0] + x[1] * n[1]).total_cmp(&(y[0] * n[0] + y[1] * n[1]))).unwrap()) } let k = 1.0 / p.len() as f64; let ra = [p.iter().map(|q| q[0]).sum::<f64>() * k, p.iter().map(|q| q[1]).sum::<f64>() * k]; let rb = [ra[0] - d[0], ra[1] - d[1]];
+    let speed = |a: &Body, b: &Body, u: [f64; 2]| { let (p, q) = (a.at(ra), b.at(rb)); (q[0] - p[0]) * u[0] + (q[1] - p[1]) * u[1] }; let gives = |u: [f64; 2]| { let (x, y) = (ra[0] * u[1] - ra[1] * u[0], rb[0] * u[1] - rb[1] * u[0]); a.light + b.light + x * x * a.loose + y * y * b.loose };
+    let t = [-n[1], n[0]]; let (kn, kt) = (gives(n), gives(t)); let old = a.vel; let vn = speed(a, b, n); if vn >= 0.0 { return Some(0.0) }
+    // Sheet metal springs back little: 0.4 of the speed when parking, 0.1 on the road.
+    let back = 0.1 + 0.3 * (vn / 4.0).exp(); let (mut jn, mut jt) = (0.0, 0.0);
+    for _ in 0..12 { let j = (jn - (speed(a, b, n) + back * vn) / kn).max(0.0); let e = [(j - jn) * n[0], (j - jn) * n[1]]; jn = j; a.push(ra, [-e[0], -e[1]]); b.push(rb, e); let j = (jt - speed(a, b, t) / kt).clamp(-SCRAPE * jn, SCRAPE * jn); let e = [(j - jt) * t[0], (j - jt) * t[1]]; jt = j; a.push(ra, [-e[0], -e[1]]); b.push(rb, e) }
+    Some((a.vel[0] - old[0]).hypot(a.vel[1] - old[1]))
+}
+
+impl Kind { /// Kilograms, from its size: 115 kg per cubic metre fits cars, vans, trucks and buses within a fifth.
+    pub fn mass(&self) -> f64 { 115.0 * self.l * self.w * self.h } }
+impl Town {
+    fn car_body(&self, c: &Car) -> Body { let o = self.car_obb(c); let (sn, cs) = o.yaw.sin_cos(); let d = c.drift.unwrap_or([c.v * cs, c.v * sn, 0.0]); Body::new(o, [d[0], d[1]], d[2], self.kind(c).mass()) }
+    /// Takes a car that was hit off its lane. Its driver stops.
+    fn knock(&self, c: &mut Car, b: &Body) { let p = self.car_pose(c); c.free = Some(Pose { x: b.o.x, y: b.o.y, yaw: b.o.yaw, ..p }); (c.drift, c.wreck, c.go) = (Some([b.vel[0], b.vel[1], b.spin]), true, false); (c.swap, c.ask) = (None, None); c.v = (b.vel[0] * b.o.yaw.cos() + b.vel[1] * b.o.yaw.sin()).max(0.0) }
+    /// One step of a car that slides after a crash.
+    pub(super) fn drift(&self, w: &World, c: &mut Car, dt: f64) {
+        let mut b = self.car_body(c); let z = b.o.z; let rest = b.rub(self.grip(w, b.o.x, b.o.y), dt); for o in &self.tiles[tile(b.o.x, b.o.y, self.side)] { collide(&mut b, &mut Body::wall(*o), dt, self.size); } b.o.z = self.floor(b.o.x, b.o.y, z); let v0 = c.v; self.knock(c, &b); c.free.as_mut().unwrap().z = b.o.z; c.acc = (c.v - v0) / dt; if rest { c.drift = None; c.v = 0.0 }
+    }
+    /// Cars that ignore others can run into them, and whoever was hit can slide into the next.
+    pub(super) fn crashes(&self, w: &mut World, dt: f64) {
+        for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || c.wreck && c.drift.is_none() || c.will.ignore[2] <= 0.0 && c.free.is_none() { continue }
+            for j in 0..w.cars.len() { let (c, d) = (&w.cars[i], &w.cars[j]); if i == j || d.hidden || c.free.is_some() && d.free.is_some() && c.drift.is_none() && d.drift.is_none() { continue } let o = self.car_obb(c); let p = self.car_obb(d); if wrap(o.x - p.x, self.size).abs() > 20.0 || !overlap(&o, &p, self.size) { continue }
+                let (mut a, mut b) = (self.car_body(c), self.car_body(d)); if collide(&mut a, &mut b, dt, self.size).is_some() { self.knock(&mut w.cars[i], &a); self.knock(&mut w.cars[j], &b) } } }
+    }
+    fn ego_body(&self, g: &Ego) -> Body { let k = self.cast.cars[0]; let (sn, c) = g.yaw.sin_cos(); let d = g.crash.unwrap_or([g.v * c - g.vy * sn, g.v * sn + g.vy * c, g.spin]); Body::new(Obb { x: g.x, y: g.y, z: g.z, yaw: g.yaw, hx: k.l * 0.5, hy: k.w * 0.5 }, [d[0], d[1]], d[2], tyres::MASS) }
+    fn set_ego(g: &mut Ego, b: &Body) { let (sn, c) = b.o.yaw.sin_cos(); (g.x, g.y, g.yaw) = (b.o.x, b.o.y, b.o.yaw); (g.v, g.vy, g.spin) = ((b.vel[0] * c + b.vel[1] * sn).max(0.0), b.vel[1] * c - b.vel[0] * sn, b.spin) }
+    /// The ego slides after a crash, whoever drives.
+    pub(super) fn skid(&self, w: &mut World, dt: f64) { let mut b = self.ego_body(&w.ego); let rest = b.rub(self.grip(w, b.o.x, b.o.y), dt); let g = &mut w.ego; let v0 = g.v; Self::set_ego(g, &b); g.acc = (g.v - v0) / dt; g.steer *= 0.9; g.crash = if rest { None } else { Some([b.vel[0], b.vel[1], b.spin]) } }
+    /// The ego against cars and what stands beside the road. `any`: against every car, else only those that do not drive like the others.
+    pub(super) fn bump(&self, w: &mut World, any: bool, dt: f64) -> u32 {
+        let (mut f, mut hard, mut met) = (0, 0.0f64, false); let mut a = self.ego_body(&w.ego);
+        for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || !overlap(&a.o, &self.car_obb(c), self.size) { continue } f |= HIT_CAR; if !any && c.will.ignore[2] <= 0.0 && c.free.is_none() { continue } let mut b = self.car_body(c); if let Some(v) = collide(&mut a, &mut b, dt, self.size) { hard = hard.max(v); met = true; self.knock(&mut w.cars[i], &b) } }
+        if any { for o in &self.tiles[tile(a.o.x, a.o.y, self.side)] { if let Some(v) = collide(&mut a, &mut Body::wall(*o), dt, self.size) { f |= HIT_STATIC; hard = hard.max(v); met = true } } }
+        if met { let g = &mut w.ego; Self::set_ego(g, &a); g.dent = true; if hard > 0.5 || g.crash.is_some() { g.crash = Some([a.vel[0], a.vel[1], a.spin]); g.swap = None; g.ask = None } } f
+    }
+    /// Lets all bodies swing on their springs.
+    pub(super) fn swing(&self, w: &mut World, dt: f64) {
+        let b = self.ego_body(&w.ego); w.ego.sway.step(b.vel, b.o.yaw, false, dt); let lock = (w.ego.steer * 0.61).clamp(-0.65, 0.65); w.ego.sway.roll(w.ego.v, b.o.yaw, 2.8, Some(lock), dt);
+        for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden { continue } let yaw = self.car_pose(c).yaw; let (v, base) = (c.v, self.kind(c).wheels[1]); w.cars[i].sway.roll(v, yaw, base, None, dt); let c = &w.cars[i]; if c.free.is_some() && c.drift.is_none() && !c.wreck { continue } let v = c.drift.map_or([c.v * yaw.cos(), c.v * yaw.sin()], |d| [d[0], d[1]]); let heavy = self.kind(c).heavy; w.cars[i].sway.step(v, yaw, heavy, dt) }
+    }
+    /// Where a car's body is seen, swinging.
+    pub(super) fn seen(&self, c: &Car) -> Pose { let p = self.car_pose(c); Pose { slope: p.slope + c.sway.pitch, bank: p.bank + c.sway.roll, ..p } }
+}
+impl Ego { /// Slope and bank of the body, which swings on its springs.
+    pub fn tilt(&self) -> (f64, f64) { (self.slope + self.sway.pitch, self.bank + self.sway.roll) } }
+
+#[cfg(test)] mod tests {
+    use super::*;
+    fn body(x: f64, y: f64, yaw: f64, v: f64, m: f64) -> Body { Body::new(Obb { x, y, z: 0.0, yaw, hx: 2.3, hy: 0.92 }, [v * yaw.cos(), v * yaw.sin()], 0.0, m) }
+    fn total(b: &[Body; 2]) -> ([f64; 3], f64) { let mut p = [0.0; 3]; let mut e = 0.0; for b in b { let (m, i) = (1.0 / b.light, 1.0 / b.loose); p[0] += m * b.vel[0]; p[1] += m * b.vel[1]; p[2] += m * (b.o.x * b.vel[1] - b.o.y * b.vel[0]) + i * b.spin; e += 0.5 * m * (b.vel[0].powi(2) + b.vel[1].powi(2)) + 0.5 * i * b.spin.powi(2) } (p, e) }
+    /// Momentum and turning momentum stay, energy is only lost, from every side and speed.
+    #[test] fn crashes_keep_momentum() { let mut r = Rng::new(3); let mut n = 0; for _ in 0..20000 { let mut b = [body(500.0, 500.0, r.range(-3.0, 3.0), r.range(0.0, 30.0), r.range(900.0, 2000.0)), body(500.0 + r.range(-4.0, 4.0), 500.0 + r.range(-4.0, 4.0), r.range(-3.0, 3.0), r.range(0.0, 30.0), r.range(900.0, 12000.0))]; let [a, c] = &mut b; if !overlap(&a.o, &c.o, 1024.0) || overlap(&a.moved(-0.05), &c.moved(-0.05), 1024.0) { continue }
+            let mut probe = [*a, *c]; let Some(_) = collide(a, c, 0.05, 1024.0) else { continue }; probe[0].o = b[0].o; probe[1].o = b[1].o; let ((p, e), (q, f)) = (total(&probe), total(&b)); n += 1; for k in 0..3 { assert!((p[k] - q[k]).abs() < 1e-6 * (p[k].abs() + 1e6), "{p:?} {q:?}") } assert!(f <= e * (1.0 + 1e-9), "energy {e} to {f}"); assert!(!overlap(&b[0].o, &b[1].o, 1024.0)) } println!("{n} crashes"); assert!(n > 500) }
+    /// A rear-end crash at 15 m/s into an equal car that stands: 0.55 and 0.45 of the speed with a bounce of 0.1.
+    #[test] fn one_car_pushes_another() { let (mut a, mut b) = (body(500.0, 500.0, 0.0, 15.0, 1500.0), body(504.5, 500.0, 0.0, 0.0, 1500.0)); let v = collide(&mut a, &mut b, 0.05, 1024.0).unwrap(); println!("{:?} {:?} change {v:.2}", a.vel, b.vel); assert!((b.vel[0] - 15.0 * 0.5 * 1.107).abs() < 0.05 && (a.vel[0] + b.vel[0] - 15.0).abs() < 1e-6 && a.spin.abs() < 1e-9); let x = b.o.x; let mut t = 0; while !b.rub(1.0, 0.05) { t += 1 } let ideal = 8.3f64.powi(2) / (2.0 * LOCKED * G); println!("slides {:.2} m in {:.2} s, {ideal:.2} expected", b.o.x - x, t as f64 * 0.05); assert!((b.o.x - x - ideal).abs() < 0.15) }
+    /// Hit at one corner, a car turns.
+    #[test] fn a_hit_beside_the_middle_turns() { let (mut a, mut b) = (body(500.0, 501.2, 0.0, 15.0, 1500.0), body(504.5, 500.0, 0.0, 0.0, 1500.0)); collide(&mut a, &mut b, 0.05, 1024.0).unwrap(); println!("spin {:.2} {:.2}", a.spin, b.spin); assert!(b.spin.abs() > 0.5) }
+    #[test] fn a_wall_stops() { let mut a = body(500.0, 500.0, 0.0, 15.0, 1500.0); let mut w = Body::wall(Obb { x: 502.6, y: 500.0, z: 0.0, yaw: 0.0, hx: 0.5, hy: 5.0 }); collide(&mut a, &mut w, 0.05, 1024.0).unwrap(); println!("{:?}", a.vel); assert!(a.vel[0] < -1.4 && a.vel[0] > -2.0 && w.vel == [0.0; 2]) }
+    /// Braking at 0.5 g the nose goes down 1.25 degrees, in a left bend at 0.5 g the left side rises 2.25 degrees.
+    #[test] fn bodies_lean() { let mut s = Sway::default(); let mut v = 40.0; for _ in 0..80 { v -= 0.5 * G * 0.05; s.step([v, 0.0], 0.0, false, 0.05) } println!("{:.2} degrees", s.pitch.to_degrees()); assert!((s.pitch.to_degrees() + 1.25).abs() < 0.05 && s.roll == 0.0); let mut s = Sway::default(); for i in 0..80 { let y = i as f64 * 0.05 * 0.5 * G / 10.0; s.step([10.0 * y.cos(), 10.0 * y.sin()], y, false, 0.05) } println!("{:.2} degrees", s.roll.to_degrees()); assert!((s.roll.to_degrees() - 2.25).abs() < 0.1) }
+    /// The ego runs into a car that stands, driven or on its own: both move, come to rest, and nothing overlaps.
+    #[test] fn the_ego_crashes() { for drives in [false, true] { let mut s = super::super::tests::plain(5); let w = &mut s.worlds[0]; w.cars.clear(); w.peds.clear(); let g = &w.ego; let (path, at) = (g.plan[0], g.s + 7.0); w.ego.v = 14.0; let c = Car { path, s: at, next: NONE, free: Some(Pose { slope: 0.0, bank: 0.0, ..s.town.path(path).pose(at) }), ..s.town.blank_car() }; s.worlds[0].cars.push(c); let x = s.town.car_obb(&s.worlds[0].cars[0]); let mut hit = 0;
+            for _ in 0..100 { if drives { s.step(Some(&[0.0, 0.0])) } else { s.step(None) } hit |= s.worlds[0].flags } let w = &s.worlds[0]; let y = s.town.car_obb(&w.cars[0]); let far = wrap(y.x - x.x, s.town.size).hypot(wrap(y.y - x.y, s.town.size)); println!("pushed {far:.1} m, ego {:.2} m/s", w.ego.v); assert!(hit & HIT_CAR != 0 && far > 1.0 && far < 8.0 && w.cars[0].v == 0.0 && w.cars[0].wreck && w.ego.v < 0.1); assert!(!overlap(&s.town.ego_obb(w), &y, s.town.size)) } }
+}

@@ -1,0 +1,15 @@
+#version 460
+// The farthest depth in each 8 x 8 block of the solid bodies' depth, then in each 2 x 2 of the level before. a: level, b: 1 = shadow map.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 3) uniform texture2D t_depth;
+layout(set = 0, binding = 4) uniform texture2D t_shadow;
+void main() {
+    Globals g = pc.g; ivec2 full = ivec2(pc.b != 0 ? g.shadow_atlas : g.atlas), size = (full + 7) / 8, q = ivec2(gl_GlobalInvocationID.xy), prev = size; uint at = 0, from = 0;
+    for (uint k = 0; k < pc.a; k++) { from = at; prev = size; at += uint(size.x * size.y); size = (size + 1) / 2; }
+    if (any(greaterThanEqual(q, size))) return; float z = 1e9;
+    if (pc.a == 0) { for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { ivec2 p = min(q * 8 + ivec2(x, y), full - 1); z = min(z, pc.b != 0 ? texelFetch(t_shadow, p, 0).x : texelFetch(t_depth, p, 0).x); } }
+    else for (int k = 0; k < 4; k++) { ivec2 p = min(q * 2 + ivec2(k & 1, k >> 1), prev - 1); z = min(z, g.hzb.v[from + uint(p.y * prev.x + p.x)]); }
+    g.hzb.v[at + uint(q.y * size.x + q.x)] = z;
+}

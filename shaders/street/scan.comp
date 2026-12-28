@@ -1,0 +1,27 @@
+#version 460
+// Exclusive prefix sum in a fixed order, so results never depend on thread timing.
+// a: 0 instances, 1 clusters per instance, 2 cluster groups. b: element count, or NONE to read it from args[a - 1].
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 64) in;
+layout(constant_id = 0) const uint STEP = 0;
+const uint BLOCK = 256;
+void main() {
+    Globals g = pc.g; Counts v = pc.a == 0 ? g.inst_offsets : pc.a == 1 ? g.cl_offsets : g.cl_counts;
+    uint n = pc.b;
+    if (pc.a == 1) n = min(g.args.v[0].n, g.cap_inst);
+    if (pc.a == 2) n = 2 * ((min(g.args.v[1].n, g.cap_cl) + 127) / 128);
+    uint nb = (n + BLOCK - 1) / BLOCK, b = gl_GlobalInvocationID.x;
+    if (STEP == 1) {
+        if (b != 0) return;
+        uint s = 0; for (uint k = 0; k < nb; k++) { uint c = g.blocks.v[k]; g.blocks.v[k] = s; s += c; }
+        if (pc.a == 2) return;                                     // draw.comp needs the split, not the total
+        uint cap = pc.a == 0 ? g.cap_inst : g.cap_cl, m = min(s, cap), next = pc.a == 0 ? m : 2 * ((m + 127) / 128), per = pc.a == 0 ? 64 : 128;
+        g.args.v[pc.a] = Args(s, uvec3((m + per - 1) / per, 1, 1), uvec3((next + BLOCK * 64 - 1) / (BLOCK * 64), 1, 1), 0);
+        return;
+    }
+    if (b >= nb) return;
+    uint s = STEP == 0 ? 0 : g.blocks.v[b];
+    for (uint k = b * BLOCK; k < min((b + 1) * BLOCK, n); k++) { uint c = v.v[k]; if (STEP == 2) v.v[k] = s; s += c; }
+    if (STEP == 0) g.blocks.v[b] = s;
+}

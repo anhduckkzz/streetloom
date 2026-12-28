@@ -1,0 +1,30 @@
+#version 460
+// Frustum, distance and size test for (view, instance) pairs. a: first view, b: view count, c: 0 static / 1 dynamic.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "occlude.glsl"
+layout(local_size_x = 128) in;
+shared uint bits[4];
+void main() {
+    if (gl_LocalInvocationIndex < 4) bits[gl_LocalInvocationIndex] = 0;
+    barrier();
+    Globals g = pc.g; bool dyn = pc.c != 0;
+    uint count = dyn ? g.dyn_per_world : g.statics, i = gl_GlobalInvocationID.x;
+    if (i < count) {
+        View w = g.views.v[pc.a + gl_WorkGroupID.y];
+        Instance o = g.instances.v[(dyn ? g.statics + uint(w.cam_tile.z) * g.dyn_per_world : 0) + i];
+        Mesh m = g.meshes.v[o.mesh];
+        vec3 c = xform(o, m.sphere.xyz) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; float r = m.sphere.w * max_scale(o), d = length(c); bool ortho = w.ext.x > 0;
+        bool ok = !(dyn && i == 0 && !ortho && (g.features & F_HIDE_EGO) != 0) && (ortho || (d - r < w.fwd.w && dot(w.fwd.xyz, c) > -r));
+        for (int k = 0; k < 4; k++) ok = ok && dot(w.planes[k].xyz, c) + w.planes[k].w > -r;
+        ok = ok && 2.0 * r * w.cam.w > g.small_px * (ortho ? 1.0 : d);
+        ok = ok && !(ortho && 1.0 / w.cam.w > m.ext.w * max_scale(o));   // cam.w: texels per metre
+        ok = ok && !box_behind(g, w, o, m, tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz);
+        uint l = gl_LocalInvocationIndex; if (ok) atomicOr(bits[l >> 5], 1u << (l & 31u));
+    }
+    barrier();
+    if (gl_LocalInvocationIndex == 0) {
+        uvec4 m = uvec4(bits[0], bits[1], bits[2], bits[3]); ivec4 n = bitCount(m); uint gs = (g.statics + 127) / 128, gv = gs + (g.dyn_per_world + 127) / 128, k = gl_WorkGroupID.y * gv + (dyn ? gs : 0) + gl_WorkGroupID.x;
+        g.groups.v[k].mask = m; g.inst_offsets.v[k] = uint(n.x + n.y + n.z + n.w);
+    }
+}
