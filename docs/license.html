@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licence and credits | Streetloom docs</title>
+<meta name="description" content="MIT for everything made for this project, and where the rest comes from.">
+<meta property="og:title" content="Licence and credits">
+<meta property="og:description" content="MIT for everything made for this project, and where the rest comes from.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="license.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html" aria-current=page>Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="license.md">Copy page</button></div>
+    <h1>Licence and credits</h1>
+    <p class="about">MIT for everything made for this project, and where the rest comes from.</p>
+    <article><p>Streetloom is under the <a href="https://github.com/anhduckkzz/streetloom/blob/main/LICENSE" rel="noopener">MIT licence</a>. You may use it in commercial work, change it and pass it on, as long as the licence text stays with it. Data that you make with it belongs to you.</p>
+<h2 id="what-it-is-made-of">What it is made of</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Source</th>
+<th>Licence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Surfaces, plants, props</td>
+<td>Poly Haven, ambientCG</td>
+<td>CC0</td>
+</tr>
+<tr>
+<td>People</td>
+<td>made with data of MakeHuman</td>
+<td>CC0</td>
+</tr>
+<tr>
+<td>Shapes of most vehicles</td>
+<td>free models from mint.gg and Blend Swap, listed in <code>THIRD_PARTY.md</code></td>
+<td>CC0</td>
+</tr>
+<tr>
+<td>Other vehicles, signs, lights</td>
+<td>made by tools in the repository; shop names are invented</td>
+<td>MIT</td>
+</tr>
+<tr>
+<td>Networks of <code>neural</code></td>
+<td>HyPER-GAN, downloaded on request</td>
+<td>MIT</td>
+</tr>
+<tr>
+<td>Rust libraries</td>
+<td>listed in <code>THIRD_PARTY.md</code></td>
+<td>MIT, Apache 2.0 and similar</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="maps">Maps</h2>
+<p>Maps that you convert from OpenStreetMap contain data of its contributors, under the <a href="https://www.openstreetmap.org/copyright" rel="noopener">Open Database Licence</a>. Name the source, and share such maps under the same licence.</p>
+<h2 id="names-of-others">Names of others</h2>
+<p>nuScenes, Waymo, Argoverse, KITTI and other names belong to their owners. They are used to say which sensor layout or file format is meant. None of these datasets is included.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="changelog.html"><small>Previous</small>Changelog</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="license.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#what-it-is-made-of">What it is made of</a></li><li class="d2"><a href="#maps">Maps</a></li><li class="d2"><a href="#names-of-others">Names of others</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration files | Streetloom docs</title>
+<meta name="description" content="A whole run in one file: what to simulate, how long, and what to write. Easy to keep, compare and share.">
+<meta property="og:title" content="Configuration files">
+<meta property="og:description" content="A whole run in one file: what to simulate, how long, and what to write. Easy to keep, compare and share.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="configuration.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html" aria-current=page>Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Connect</p><button class="copy-page" type="button" data-md="configuration.md">Copy page</button></div>
+    <h1>Configuration files</h1>
+    <p class="about">A whole run in one file: what to simulate, how long, and what to write. Easy to keep, compare and share.</p>
+    <article><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>init<span class="w"> </span>run.toml<span class="w">          </span><span class="c1"># writes the example below</span>
+streetloom<span class="w"> </span>run<span class="w"> </span>run.toml</code></pre></figure>
+
+<figure class="code"><figcaption>run.toml</figcaption><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="c1"># streetloom run run.toml</span>
+<span class="n">plugins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span><span class="w">                      </span><span class="c1"># modules to load first, such as &quot;my_package.scenarios&quot;</span>
+
+<span class="k">[env]</span><span class="w">                             </span><span class="c1"># everything that streetloom.make() takes</span>
+<span class="n">map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;region&quot;</span><span class="w">                    </span><span class="c1"># &quot;city&quot;, &quot;region&quot;, &quot;hills&quot;, or the path of an .xodr or .osm file</span>
+<span class="n">weather</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;random&quot;</span><span class="w">                </span><span class="c1"># or &quot;clear&quot;, &quot;rain&quot;, &quot;night&quot;, ...</span>
+<span class="n">scenario</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;cut_in&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;child_runs_out&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;pile_up&quot;</span><span class="p">]</span><span class="w">   </span><span class="c1"># one of them at every start; &quot;all&quot; for every one that there is</span>
+<span class="n">worlds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">cameras</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;front&quot;</span><span class="w">                 </span><span class="c1"># or &quot;surround&quot;, or rig = &quot;nuscenes&quot; instead, or a list of tables, see below</span>
+<span class="n">width</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1280</span>
+<span class="n">height</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">720</span>
+<span class="n">outputs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;depth&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;semantic&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;instance&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;boxes&quot;</span><span class="p">]</span>
+<span class="n">device</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;cpu&quot;</span><span class="w">                    </span><span class="c1"># &quot;cuda&quot; leaves the pictures on the GPU as PyTorch tensors</span>
+<span class="c1"># lidar = &quot;os1_128&quot;</span>
+<span class="c1"># neural = &quot;natural&quot;</span>
+
+<span class="c1"># [[env.cameras]]                 # one table for each camera, instead of the line above</span>
+<span class="c1"># x = 1.2</span>
+<span class="c1"># yaw = 0</span>
+<span class="c1"># fov = 90</span>
+
+<span class="k">[run]</span>
+<span class="n">seed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="c1"># steps = 2000                    # how long to drive without [dataset]</span>
+<span class="c1"># policy = &quot;my_package:drive&quot;     # gets the observations, returns the actions; the built-in driver drives without it</span>
+
+<span class="k">[dataset]</span>
+<span class="n">folder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;out&quot;</span>
+<span class="n">formats</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;coco&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;yolo&quot;</span><span class="p">]</span>
+<span class="n">frames</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="w">                      </span><span class="c1"># for each world</span>
+<span class="n">every</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="w">                        </span><span class="c1"># steps between two frames</span>
+<span class="n">scene</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">20</span><span class="w">                        </span><span class="c1"># frames until a new scene starts</span></code></pre></figure>
+
+<p>TOML, JSON and YAML all work, by the ending of the file.</p>
+<h2 id="the-parts">The parts</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plugins</code></td>
+<td>modules to load first, so that their <a href="plugins.html">names</a> can be used</td>
+</tr>
+<tr>
+<td><code>[env]</code></td>
+<td>everything that <a href="settings.html"><code>make</code></a> takes, with the same names</td>
+</tr>
+<tr>
+<td><code>[run]</code></td>
+<td><code>seed</code>, <code>steps</code>, and <code>policy</code> as <code>module:function</code></td>
+</tr>
+<tr>
+<td><code>[dataset]</code></td>
+<td><code>folder</code>, <code>formats</code>, <code>frames</code> for each world, <code>every</code>, <code>scene</code>, <code>val</code>, and the other settings of a <a href="datasets.html">dataset</a>. Leave this part out to only drive</td>
+</tr>
+</tbody>
+</table></div>
+<p>Unknown settings are refused, with the nearest name that exists:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>[env]: unknown setting &#39;wether&#39;; did you mean &#39;weather&#39;? Choose from ...</code></pre></figure>
+
+<h2 id="change-single-values">Change single values</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>run<span class="w"> </span>run.toml<span class="w"> </span>--set<span class="w"> </span>env.weather<span class="o">=</span>night<span class="w"> </span>--set<span class="w"> </span>env.worlds<span class="o">=</span><span class="m">8</span><span class="w"> </span>--set<span class="w"> </span><span class="s1">&#39;env.scenario=[&quot;cut_in&quot;,&quot;pile_up&quot;]&#39;</span></code></pre></figure>
+
+<p>What follows <code>=</code> is read as JSON if it can be, else as text.</p>
+<h2 id="your-own-driver">Your own driver</h2>
+<p><code>policy</code> names a function that gets the observations and returns the actions:</p>
+<figure class="code"><figcaption>my_package.py</figcaption><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">drive</span><span class="p">(</span><span class="n">obs</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">obs</span><span class="p">[</span><span class="s2">&quot;ego&quot;</span><span class="p">]),</span> <span class="mf">.2</span><span class="p">),</span> <span class="o">-</span><span class="n">obs</span><span class="p">[</span><span class="s2">&quot;ego&quot;</span><span class="p">][:,</span> <span class="mi">7</span><span class="p">]],</span> <span class="mi">1</span><span class="p">)</span></code></pre></figure>
+
+<figure class="code"><figcaption>run.toml</figcaption><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="k">[run]</span>
+<span class="n">policy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;my_package:drive&quot;</span></code></pre></figure>
+
+<h2 id="from-python">From Python</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">c</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">load</span><span class="p">({</span><span class="s2">&quot;env&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;cameras&quot;</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">&quot;device&quot;</span><span class="p">:</span> <span class="s2">&quot;cpu&quot;</span><span class="p">},</span> <span class="s2">&quot;run&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;steps&quot;</span><span class="p">:</span> <span class="mi">50</span><span class="p">}},</span> <span class="p">{</span><span class="s2">&quot;env.worlds&quot;</span><span class="p">:</span> <span class="mi">4</span><span class="p">})</span>
+<span class="n">summary</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">say</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">summary</span><span class="p">)</span>                                    <span class="c1"># steps, crashes, red lights, metres</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">make</span><span class="p">()</span>                                    <span class="c1"># or only the environment</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p><code>load</code> takes the path of a file or a dict. <code>c.to_dict()</code> gives everything back, for your experiment tracker.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="cli.html"><small>Previous</small>Command line</a><a class="next" href="remote.html"><small>Next</small>Remote simulator</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="configuration.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#the-parts">The parts</a></li><li class="d2"><a href="#change-single-values">Change single values</a></li><li class="d2"><a href="#your-own-driver">Your own driver</a></li><li class="d2"><a href="#from-python">From Python</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

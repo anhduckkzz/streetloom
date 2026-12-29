@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reinforcement learning | Streetloom docs</title>
+<meta name="description" content="Many worlds at once, Gymnasium environments, rewards, and tensors that never leave the GPU.">
+<meta property="og:title" content="Reinforcement learning">
+<meta property="og:description" content="Many worlds at once, Gymnasium environments, rewards, and tensors that never leave the GPU.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="reinforcement-learning.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html" aria-current=page>Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Drivers</p><button class="copy-page" type="button" data-md="reinforcement-learning.md">Copy page</button></div>
+    <h1>Reinforcement learning</h1>
+    <p class="about">Many worlds at once, Gymnasium environments, rewards, and tensors that never leave the GPU.</p>
+    <article><h2 id="gymnasium">Gymnasium</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;.[gym]&quot;</span><span class="w">    </span><span class="c1"># in the folder you cloned</span></code></pre></figure>
+
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">gymnasium</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom.gym</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">gymnasium</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="s2">&quot;streetloom/Drive-v0&quot;</span><span class="p">)</span>                       <span class="c1"># one world, vectors only</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">action_space</span><span class="o">.</span><span class="n">sample</span><span class="p">())</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+<span class="n">envs</span> <span class="o">=</span> <span class="n">gymnasium</span><span class="o">.</span><span class="n">make_vec</span><span class="p">(</span><span class="s2">&quot;streetloom/Drive-v0&quot;</span><span class="p">,</span> <span class="n">num_envs</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>     <span class="c1"># 64 worlds in one simulator</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">envs</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">envs</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>Every setting of <a href="settings.html"><code>make</code></a> can be passed on: <code>gymnasium.make("streetloom/Drive-v0", cameras="front", width=128, height=72, outputs=("rgb",))</code>.</p>
+<p><code>VectorEnv</code> steps all worlds in one call. Do not wrap it in processes: one simulator with 64 worlds is far cheaper than 64 simulators.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>autoreset_mode</code></th>
+<th>What happens to a finished world</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NextStep</code></td>
+<td>starts again on the following step, whose action it ignores. Gymnasium's default</td>
+</tr>
+<tr>
+<td><code>SameStep</code></td>
+<td>starts again at once; the last observation is in <code>info["final_obs"]</code></td>
+</tr>
+<tr>
+<td><code>Disabled</code></td>
+<td>you call <code>reset(options={"reset_mask": mask})</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="pictures-on-the-gpu">Pictures on the GPU</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">streetloom.gym</span><span class="w"> </span><span class="kn">import</span> <span class="n">VectorEnv</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">VectorEnv</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">72</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;rgb&quot;</span><span class="p">,),</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">device</span>                        <span class="c1"># cuda:0, a tensor of its own that you may keep</span></code></pre></figure>
+
+<p><code>copy=False</code> hands out the simulator's own memory, which the next step overwrites. It saves a copy when you process pictures at once.</p>
+<h2 id="reward">Reward</h2>
+<p>The default is metres of progress along the route, less 0.05 for each metre beside the middle of the lane, 20 for a crash and 5 for a red light. <code>reward="progress"</code> and <code>"comfort"</code> are other choices, and a function is a third:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">reward</span><span class="p">(</span><span class="n">ego</span><span class="p">,</span> <span class="n">flags</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;`ego`: (worlds, 15), see streetloom.EGO. `flags`: what happened, one number for each world.&quot;&quot;&quot;</span>
+    <span class="n">crash</span> <span class="o">=</span> <span class="p">(</span><span class="n">flags</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">streetloom</span><span class="o">.</span><span class="n">HIT_VEHICLE</span> <span class="o">|</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">HIT_PERSON</span> <span class="o">|</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">HIT_STATIC</span> <span class="o">|</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">OFF_ROAD</span><span class="p">))</span> <span class="o">!=</span> <span class="mi">0</span>
+    <span class="n">too_fast</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">ego</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">ego</span><span class="p">[:,</span> <span class="mi">8</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">ego</span><span class="p">[:,</span> <span class="mi">11</span><span class="p">]</span> <span class="o">-</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">too_fast</span> <span class="o">-</span> <span class="mf">20.0</span> <span class="o">*</span> <span class="n">crash</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">worlds</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">reward</span><span class="o">=</span><span class="n">reward</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">);</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">();</span> <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<h2 id="a-complete-example">A complete example</h2>
+<p><code>examples/train_ppo.py</code> learns to drive from vectors with PPO in one file of plain PyTorch, then compares itself with the hand-written driver of <code>examples/drive.py</code>, on seeds that training never saw.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>python<span class="w"> </span>examples/train_ppo.py
+python<span class="w"> </span>examples/train_ppo.py<span class="w"> </span>--eval<span class="w"> </span>policy.pt</code></pre></figure>
+
+<h2 id="advice">Advice</h2>
+<ul>
+<li>Start with vectors and <code>tyres=False</code>, then switch on tyres, then pictures.</li>
+<li>Small pictures without shadows are fastest: 64 worlds of 128 x 72 take 23 ms on an RTX 4060 Laptop.</li>
+<li>Add <code>scenario="all"</code> once normal traffic works. Rare situations then come at every start.</li>
+<li>Keep separate seeds for evaluation: episodes are exactly repeatable, so a comparison is fair.</li>
+</ul></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="what-if.html"><small>Previous</small>What if</a><a class="next" href="find-failures.html"><small>Next</small>Find failures</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="reinforcement-learning.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#gymnasium">Gymnasium</a></li><li class="d2"><a href="#pictures-on-the-gpu">Pictures on the GPU</a></li><li class="d2"><a href="#reward">Reward</a></li><li class="d2"><a href="#a-complete-example">A complete example</a></li><li class="d2"><a href="#advice">Advice</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

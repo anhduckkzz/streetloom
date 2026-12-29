@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observations | Streetloom docs</title>
+<meta name="description" content="Names, shapes, types and units of everything that reset and step return.">
+<meta property="og:title" content="Observations">
+<meta property="og:description" content="Names, shapes, types and units of everything that reset and step return.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="observations.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html" aria-current=page>Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="observations.md">Copy page</button></div>
+    <h1>Observations</h1>
+    <p class="about">Names, shapes, types and units of everything that reset and step return.</p>
+    <article><p>In the shapes, W is the number of worlds, C of cameras. Everything is a numpy array with <code>device="cpu"</code> and a tensor with <code>device="cuda"</code>.</p>
+<h2 id="pictures">Pictures</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Shape</th>
+<th>Type</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rgb</code></td>
+<td>W, C, height, width, 3</td>
+<td>uint8</td>
+<td>colour</td>
+</tr>
+<tr>
+<td><code>depth</code></td>
+<td>W, C, height, width</td>
+<td>float32</td>
+<td>metres along the axis of the camera; with a wide lens, the distance from it. 0 is sky</td>
+</tr>
+<tr>
+<td><code>semantic</code></td>
+<td>W, C, height, width</td>
+<td>uint8</td>
+<td><a href="#classes">class</a></td>
+</tr>
+<tr>
+<td><code>instance</code></td>
+<td>W, C, height, width</td>
+<td>int32</td>
+<td>number of the object, 0 is sky</td>
+</tr>
+<tr>
+<td><code>normal</code></td>
+<td>W, C, height, width, 3</td>
+<td>int8</td>
+<td>direction of the surface: right, down, away from the camera; 127 is 1</td>
+</tr>
+<tr>
+<td><code>flow</code></td>
+<td>W, C, height, width, 2</td>
+<td>float32</td>
+<td>pixels moved right and down since the last step</td>
+</tr>
+<tr>
+<td><code>events</code></td>
+<td>W, C, height, width</td>
+<td>int8</td>
+<td>brightness events since the last picture, above 0 is brighter</td>
+</tr>
+<tr>
+<td><code>event_times</code></td>
+<td>W, C, height, width, 2</td>
+<td>uint8</td>
+<td>first and last of them, 1 to 255 over the step</td>
+</tr>
+<tr>
+<td><code>boxes</code></td>
+<td>W, C, <code>max_boxes</code>, 20</td>
+<td>float32</td>
+<td>what the camera sees, nearest first, see <a href="#boxes">boxes</a></td>
+</tr>
+<tr>
+<td><code>neural</code></td>
+<td>as <code>rgb</code></td>
+<td>uint8</td>
+<td>repainted by a <a href="neural-rendering.html">network</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>With cameras of different sizes each of these is a list with one array <code>(W, height, width, ...)</code> for each camera.</p>
+<h2 id="range-sensors-and-voxels">Range sensors and voxels</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Shape</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lidar</code></td>
+<td>W, rays, 4</td>
+<td>forward, left, up in metres, intensity; intensity 0 is no return</td>
+</tr>
+<tr>
+<td><code>lidar_tag</code></td>
+<td>W, rays, 2</td>
+<td>class, instance</td>
+</tr>
+<tr>
+<td><code>radar</code></td>
+<td>W, points, 4</td>
+<td>velocity away from the radar in m/s, azimuth to the left and altitude in radians, distance; 0 is no return</td>
+</tr>
+<tr>
+<td><code>radar_tag</code></td>
+<td>W, points, 2</td>
+<td>class, instance</td>
+</tr>
+<tr>
+<td><code>voxel</code></td>
+<td>W, x, y, z</td>
+<td>class of each cube, 0 is nothing</td>
+</tr>
+<tr>
+<td><code>voxel_instance</code></td>
+<td>W, x, y, z</td>
+<td>number of the object</td>
+</tr>
+</tbody>
+</table></div>
+<p>Several LiDARs or radars give lists.</p>
+<h2 id="vectors">Vectors</h2>
+<p><code>ego</code> is <code>(W, 15)</code>, with the columns of <code>streetloom.EGO</code>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Name</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0, 1</td>
+<td><code>x</code>, <code>y</code></td>
+<td>metres on the map</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>yaw</code></td>
+<td>radians</td>
+</tr>
+<tr>
+<td>3, 4</td>
+<td><code>speed</code>, <code>acceleration</code></td>
+<td>m/s, m/s²</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>steer</code></td>
+<td>share of full steering</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>lateral</code></td>
+<td>metres left of the middle of the lane</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>heading_error</code></td>
+<td>radians against the lane</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>speed_limit</code></td>
+<td>m/s</td>
+</tr>
+<tr>
+<td>9, 10</td>
+<td><code>light</code>, <code>stop_distance</code></td>
+<td>0 none, 1 green, 2 yellow, 3 red; metres to the stop line</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>progress</code></td>
+<td>metres along the route in this step</td>
+</tr>
+<tr>
+<td>12, 13</td>
+<td><code>yaw_rate</code>, <code>side_speed</code></td>
+<td>rad/s, m/s</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>grip</code></td>
+<td>1 is dry asphalt</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>route</code> is <code>(W, 20, 2)</code>: the next points of the route, forward and left of the car.</p>
+<p><code>objects</code> is <code>(W, 32, 8)</code>: the nearest vehicles and people, nearest first, in the frame of the car: <code>kind</code> (1 vehicle, 2 person), <code>x</code>, <code>y</code>, <code>yaw</code>, <code>speed</code>, <code>length</code>, <code>width</code>, <code>valid</code>.</p>
+<h2 id="boxes">Boxes</h2>
+<p>The columns of <code>streetloom.BOX</code>: <code>id</code>, <code>class</code>, the box round the visible pixels (<code>x0</code>, <code>y0</code>, <code>x1</code>, <code>y1</code>), the number of <code>pixels</code>, the box round the whole object (<code>full_x0</code> to <code>full_y1</code>), then in the frame of the car <code>x</code>, <code>y</code>, <code>z</code> of the centre, <code>length</code>, <code>width</code>, <code>height</code>, <code>yaw</code>, <code>speed</code> and <code>distance</code>. Unused rows are 0.</p>
+<h2 id="classes">Classes</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Class</th>
+<th>Number</th>
+<th>Class</th>
+<th>Number</th>
+<th>Class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>road</td>
+<td>8</td>
+<td>sign</td>
+<td>16</td>
+<td>bus</td>
+</tr>
+<tr>
+<td>2</td>
+<td>pavement</td>
+<td>9</td>
+<td>vegetation</td>
+<td>19</td>
+<td>bicycle</td>
+</tr>
+<tr>
+<td>3</td>
+<td>building</td>
+<td>10</td>
+<td>terrain</td>
+<td>20</td>
+<td>street furniture</td>
+</tr>
+<tr>
+<td>4</td>
+<td>wall</td>
+<td>11</td>
+<td>sky</td>
+<td>21</td>
+<td>boat</td>
+</tr>
+<tr>
+<td>5</td>
+<td>fence, railing</td>
+<td>12</td>
+<td>person</td>
+<td>23</td>
+<td>water</td>
+</tr>
+<tr>
+<td>6</td>
+<td>pole</td>
+<td>13</td>
+<td>rider</td>
+<td>24</td>
+<td>road line</td>
+</tr>
+<tr>
+<td>7</td>
+<td>traffic light</td>
+<td>14</td>
+<td>car</td>
+<td>26</td>
+<td>bridge</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>15</td>
+<td>truck</td>
+<td>28</td>
+<td>crash barrier</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="flags">Flags</h2>
+<p><code>info["flags"]</code> is a sum for each world:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Value</th>
+<th>Ends the episode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HIT_VEHICLE</code></td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>HIT_PERSON</code></td>
+<td>2</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>HIT_STATIC</code></td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>OFF_ROAD</code></td>
+<td>8</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>RED_LIGHT</code></td>
+<td>16</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>OFF_ROUTE</code></td>
+<td>32</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>TRIP_END</code></td>
+<td>64</td>
+<td>as <code>truncated</code>: the road ends here</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="k">with</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">env</span><span class="p">:</span>
+    <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="o">*</span><span class="n">_</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+    <span class="n">crashed_into_car</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="s2">&quot;flags&quot;</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">HIT_VEHICLE</span> <span class="o">!=</span> <span class="mi">0</span></code></pre></figure></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="api.html"><small>Previous</small>API reference</a><a class="next" href="settings.html"><small>Next</small>Settings</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="observations.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#pictures">Pictures</a></li><li class="d2"><a href="#range-sensors-and-voxels">Range sensors and voxels</a></li><li class="d2"><a href="#vectors">Vectors</a></li><li class="d2"><a href="#boxes">Boxes</a></li><li class="d2"><a href="#classes">Classes</a></li><li class="d2"><a href="#flags">Flags</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

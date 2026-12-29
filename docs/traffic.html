@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic and people | Streetloom docs</title>
+<meta name="description" content="What the others do on their own, and how to change it.">
+<meta property="og:title" content="Traffic and people">
+<meta property="og:description" content="What the others do on their own, and how to change it.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="traffic.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html" aria-current=page>Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">World</p><button class="copy-page" type="button" data-md="traffic.md">Copy page</button></div>
+    <h1>Traffic and people</h1>
+    <p class="about">What the others do on their own, and how to change it.</p>
+    <article><p><code>vehicles</code> and <code>pedestrians</code> set how many there are in each world, 60 of each by default. Traffic stays near your car: what falls more than about 300 m behind is moved closer.</p>
+<h2 id="vehicles">Vehicles</h2>
+<p>Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.</p>
+<p>The kinds that you can place are listed under <code>vehicles</code> in <code>streetloom.plugins.catalog()</code>.</p>
+<h2 id="people">People</h2>
+<p>People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles tip over and throw their rider off.</p>
+<h2 id="change-how-one-drives">Change how one drives</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">vehicles</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">pedestrians</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">world</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">world</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+
+<span class="n">car</span> <span class="o">=</span> <span class="n">world</span><span class="o">.</span><span class="n">car</span><span class="p">(</span><span class="n">ahead</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">lane</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="n">car</span><span class="o">.</span><span class="n">tune</span><span class="p">(</span><span class="n">max_speed</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">gap</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">ignore_lights</span><span class="o">=</span><span class="mf">0.3</span><span class="p">)</span>     <span class="c1"># slow, careful, and runs three of ten red lights</span>
+<span class="n">car</span><span class="o">.</span><span class="n">change_lane</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>                                    <span class="c1"># to the left as soon as there is room</span>
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">40</span><span class="p">):</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">car</span><span class="o">.</span><span class="n">ahead</span><span class="p">,</span> <span class="n">car</span><span class="o">.</span><span class="n">left</span><span class="p">,</span> <span class="n">car</span><span class="o">.</span><span class="n">speed</span><span class="p">)</span>
+
+<span class="n">bold</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">world</span><span class="o">.</span><span class="n">cars</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">distance</span><span class="p">)[:</span><span class="mi">5</span><span class="p">]</span>
+<span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">bold</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">tune</span><span class="p">(</span><span class="n">gap</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">briskness</span><span class="o">=</span><span class="mf">1.3</span><span class="p">)</span>         <span class="c1"># the five nearest are in a hurry</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>tune</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_speed</code>, <code>briskness</code></td>
+<td>m/s, and the share of the speed limit it drives</td>
+</tr>
+<tr>
+<td><code>braking</code></td>
+<td>how hard it slows to <code>max_speed</code>, in m/s²</td>
+</tr>
+<tr>
+<td><code>gap</code>, <code>room</code></td>
+<td>seconds to the car ahead, and metres kept when standing</td>
+</tr>
+<tr>
+<td><code>offset</code></td>
+<td>metres left of the middle of the lane</td>
+</tr>
+<tr>
+<td><code>ignore_lights</code>, <code>ignore_signs</code>, <code>ignore_cars</code>, <code>ignore_people</code></td>
+<td>chance from 0 to 1, drawn again in every lane</td>
+</tr>
+<tr>
+<td><code>change_lanes</code></td>
+<td>whether it changes lanes on its own</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="collisions">Collisions</h2>
+<p>Vehicles push each other by their mass, and slide and spin until friction stops them. Bodies do not dent and cars do not roll over.</p>
+<h2 id="what-is-simplified">What is simplified</h2>
+<p>People do not avoid each other. Traffic keeps to its lanes until it is hit; only your own car has a model of tyres and engine. On real maps with very dense junctions, cars still brush each other now and then. <a href="limits.html">Limits</a> has the rest.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="maps.html"><small>Previous</small>Maps</a><a class="next" href="scenarios.html"><small>Next</small>Scenarios</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="traffic.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#vehicles">Vehicles</a></li><li class="d2"><a href="#people">People</a></li><li class="d2"><a href="#change-how-one-drives">Change how one drives</a></li><li class="d2"><a href="#collisions">Collisions</a></li><li class="d2"><a href="#what-is-simplified">What is simplified</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installation | Streetloom docs</title>
+<meta name="description" content="One build and one download. No separate engine and no display server.">
+<meta property="og:title" content="Installation">
+<meta property="og:description" content="One build and one download. No separate engine and no display server.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="installation.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html" aria-current=page>Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Get started</p><button class="copy-page" type="button" data-md="installation.md">Copy page</button></div>
+    <h1>Installation</h1>
+    <p class="about">One build and one download. No separate engine and no display server.</p>
+    <article><div class="steps"><section><h3 id="build-and-install-the-package">Build and install the package</h3>
+<p>Streetloom is not on PyPI yet, so build it once from source. You need <a href="https://rustup.rs" rel="noopener">Rust</a>.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/anhduckkzz/streetloom
+<span class="nb">cd</span><span class="w"> </span>streetloom
+cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>--locked
+pip<span class="w"> </span>install<span class="w"> </span>.</code></pre></figure>
+
+<p>The package then contains the simulator itself. It runs on Windows and Linux on x86-64, needs Python 3.8 or newer and brings numpy and Pillow with it.</p></section><section><h3 id="download-the-city">Download the city</h3>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>download<span class="w"> </span>city</code></pre></figure>
+
+<p>This fetches 1.33 GB of houses, cars, people and surfaces once, checks them, and keeps them in a folder of your user account. If the connection breaks, the same command goes on where it stopped.</p></section><section><h3 id="check-that-everything-works">Check that everything works</h3>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>doctor</code></pre></figure>
+
+<p><code>doctor</code> renders a small picture, tries ray tracing and PyTorch, and says in plain words what is missing.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom 0.2.0, Python 3.13.18, Linux x86_64
+  ok    library          .../streetloom/libstreetloom.so
+  ok    city data        /root/.cache/streetloom/city.lsp
+  ok    rendering        Tesla T4, first picture after 3.1 s, ...
+  ok    ray tracing      voxels, LiDAR</code></pre></figure></section></div>
+
+<h2 id="what-you-need">What you need</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPU</td>
+<td>one that supports Vulkan mesh shaders: NVIDIA Turing (GTX 16, RTX 20, T4) or newer. Tried on an RTX 4060 Laptop and a Tesla T4</td>
+</tr>
+<tr>
+<td>Video memory</td>
+<td>0.5 GB for a single camera, 0.7 GB for six</td>
+</tr>
+<tr>
+<td>Driver</td>
+<td>an ordinary NVIDIA driver. On Linux no Vulkan packages are needed: without a loader Streetloom talks to the driver directly</td>
+</tr>
+<tr>
+<td>System</td>
+<td>64-bit Windows 10 or 11, or Linux with glibc 2.17 or newer</td>
+</tr>
+<tr>
+<td>Screen</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div>
+<aside class="box note"><strong>Note</strong><div><p>AMD and Intel cards with mesh shaders may work, but nobody has tried them yet. Without a GPU you can still use the simulation itself: <code>cameras=None</code> gives the <a href="observations.html">vector observations</a> and needs no graphics at all.</p></div></aside>
+
+<h2 id="optional-parts">Optional parts</h2>
+<p>Run these in the folder <code>streetloom</code> that you cloned.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Adds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pip install ".[gym]"</code></td>
+<td><a href="reinforcement-learning.html">Gymnasium</a> environments</td>
+</tr>
+<tr>
+<td><code>pip install ".[mcp]"</code></td>
+<td>the <a href="mcp.html">MCP server</a>, Python 3.10 or newer</td>
+</tr>
+<tr>
+<td><code>pip install ".[video]"</code></td>
+<td>videos, with PyAV</td>
+</tr>
+<tr>
+<td><code>pip install ".[config]"</code></td>
+<td>YAML files, and TOML before Python 3.11</td>
+</tr>
+<tr>
+<td><code>pip install ".[all]"</code></td>
+<td>all of these</td>
+</tr>
+</tbody>
+</table></div>
+<p>PyTorch is needed for <code>device="cuda"</code> and for <a href="neural-rendering.html">neural rendering</a>. It is not installed for you, because the right build depends on your card: follow <a href="https://pytorch.org/get-started/locally/" rel="noopener">pytorch.org</a>. The packages for ONNX, TensorRT and OpenVINO are listed under <a href="model-formats.html">model formats</a>.</p>
+<h2 id="where-files-are-kept">Where files are kept</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>STREETLOOM_HOME</code></td>
+<td>the folder for downloads. Unless set: <code>%LOCALAPPDATA%\streetloom</code> on Windows, <code>~/.cache/streetloom</code> elsewhere</td>
+</tr>
+<tr>
+<td><code>STREETLOOM_PACK</code></td>
+<td>the path of a <code>city.lsp</code> that lies somewhere else, such as a shared disk</td>
+</tr>
+<tr>
+<td><code>STREETLOOM_LIB</code></td>
+<td>another build of the library, for work on the engine</td>
+</tr>
+<tr>
+<td><code>STREETLOOM_PLUGINS</code></td>
+<td><a href="plugins.html">plugin</a> modules to load, separated by commas</td>
+</tr>
+<tr>
+<td><code>STREETLOOM_DATA</code></td>
+<td>the folder in which the <a href="mcp.html">MCP server</a> writes datasets</td>
+</tr>
+<tr>
+<td><code>STREETLOOM_TOKEN</code></td>
+<td>the token of the <a href="remote.html">server</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="working-on-the-source">Working on the source</h2>
+<p>The shaders are compiled already; only if you change them do you also need the Vulkan SDK. Install with <code>pip install -e ".[all]"</code>, so that changes to the Python files count at once.</p>
+<p>A source checkout finds its own library in <code>target/release</code>. To make a wheel, run <code>pip wheel . --no-deps</code>.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="introduction.html"><small>Previous</small>Introduction</a><a class="next" href="quickstart.html"><small>Next</small>Quickstart</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="installation.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d3"><a href="#build-and-install-the-package">Build and install the package</a></li><li class="d3"><a href="#download-the-city">Download the city</a></li><li class="d3"><a href="#check-that-everything-works">Check that everything works</a></li><li class="d2"><a href="#what-you-need">What you need</a></li><li class="d2"><a href="#optional-parts">Optional parts</a></li><li class="d2"><a href="#where-files-are-kept">Where files are kept</a></li><li class="d2"><a href="#working-on-the-source">Working on the source</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

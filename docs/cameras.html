@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cameras | Streetloom docs</title>
+<meta name="description" content="Place, lens, exposure, noise and size, for each camera on its own.">
+<meta property="og:title" content="Cameras">
+<meta property="og:description" content="Place, lens, exposure, noise and size, for each camera on its own.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="cameras.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html" aria-current=page>Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Sensors</p><button class="copy-page" type="button" data-md="cameras.md">Copy page</button></div>
+    <h1>Cameras</h1>
+    <p class="about">Place, lens, exposure, noise and size, for each camera on its own.</p>
+    <article><h2 id="ready-made-sets">Ready-made sets</h2>
+<p><code>cameras="front"</code> is one camera behind the windscreen. <code>cameras="surround"</code> is six that see all the way round. <code>cameras=None</code> makes no pictures. <a href="rigs.html">Sensor rigs</a> have the cameras of known datasets.</p>
+<h2 id="your-own">Your own</h2>
+<p>Give a list with one dict for each camera. What you leave out has a default.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="p">[</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">1.6</span><span class="p">,</span> <span class="n">z</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span> <span class="n">fov</span><span class="o">=</span><span class="mi">60</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;left&quot;</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">yaw</span><span class="o">=</span><span class="mi">70</span><span class="p">,</span> <span class="n">fov</span><span class="o">=</span><span class="mi">100</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;fisheye&quot;</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">2.2</span><span class="p">,</span> <span class="n">z</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span> <span class="n">lens</span><span class="o">=</span><span class="s2">&quot;equidistant&quot;</span><span class="p">,</span> <span class="n">fov</span><span class="o">=</span><span class="mi">190</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">480</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">480</span><span class="p">),</span>
+<span class="p">])</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="s2">&quot;label&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">env</span><span class="o">.</span><span class="n">camera_list</span><span class="p">]</span>
+<span class="p">[</span><span class="n">picture</span><span class="o">.</span><span class="n">shape</span> <span class="k">for</span> <span class="n">picture</span> <span class="ow">in</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">]]</span>       <span class="c1"># different sizes: a list, one array for each camera</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x</code>, <code>y</code>, <code>z</code></td>
+<td>0, 0, 1.75</td>
+<td>metres forward and left of the middle of the car, and above the road</td>
+</tr>
+<tr>
+<td><code>yaw</code>, <code>pitch</code>, <code>roll</code></td>
+<td>0</td>
+<td>degrees; yaw to the left</td>
+</tr>
+<tr>
+<td><code>fov</code></td>
+<td>70</td>
+<td>horizontal field of view in degrees; 190 for fisheye lenses</td>
+</tr>
+<tr>
+<td><code>width</code>, <code>height</code></td>
+<td>those of the environment</td>
+<td>pixels</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>none</td>
+<td>a name of your own</td>
+</tr>
+</tbody>
+</table></div>
+<p>If all cameras have the same size, a picture output is one array <code>(worlds, cameras, height, width, ...)</code>. Otherwise it is a list with one entry for each camera.</p>
+<h2 id="outputs">Outputs</h2>
+<p><code>outputs</code> says which pictures are made: <code>rgb</code>, <code>depth</code>, <code>semantic</code>, <code>instance</code>, <code>normal</code>, <code>flow</code>, <code>events</code> and <code>boxes</code>. The first four are on by default. They all come from the same geometry, so they fit to the pixel. <a href="observations.html">Observations</a> has their types and units.</p>
+<figure class="shot"><img alt="Classes, as in obs[&quot;semantic&quot;]." src="../assets/img/semantic.webp" loading="lazy" /><figcaption>Classes, as in obs[&quot;semantic&quot;].</figcaption></figure>
+<figure class="shot"><img alt="Depth: near is bright." src="../assets/img/depth.webp" loading="lazy" /><figcaption>Depth: near is bright.</figcaption></figure>
+<figure class="shot"><img alt="Optical flow: the colour shows the direction, the strength how fast." src="../assets/img/flow.webp" loading="lazy" /><figcaption>Optical flow: the colour shows the direction, the strength how fast.</figcaption></figure>
+<h2 id="lenses">Lenses</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>lens</code></th>
+<th>Parameters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pinhole</code></td>
+<td><code>fov</code>, or <code>focal</code> and <code>center</code> in pixels</td>
+</tr>
+<tr>
+<td><code>radial</code></td>
+<td><code>focal</code>, <code>center</code>, <code>k</code> = k1, k2, k3</td>
+</tr>
+<tr>
+<td><code>kannala_brandt</code></td>
+<td><code>focal</code>, <code>center</code>, <code>k</code> = k1 to k4, as in OpenCV's fisheye model</td>
+</tr>
+<tr>
+<td><code>ftheta</code></td>
+<td><code>center</code>, <code>k</code>: the angle as a polynomial of the distance from the centre in pixels</td>
+</tr>
+<tr>
+<td><code>equidistant</code>, <code>equisolid</code>, <code>stereographic</code></td>
+<td><code>fov</code> or <code>focal</code></td>
+</tr>
+</tbody>
+</table></div>
+<figure class="shot"><img alt="An equidistant fisheye of 200 degrees." src="../assets/img/fisheye.webp" loading="lazy" /><figcaption>An equidistant fisheye of 200 degrees.</figcaption></figure>
+<p>With a wide lens, <code>depth</code> is the distance from the camera and not along its axis. Fisheye pictures are put together from several ordinary projections and resampled, so they are a little softer.</p>
+<p><code>streetloom.project(camera, points)</code> tells where points of the car's frame appear in a picture, for every lens:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">lens</span><span class="o">=</span><span class="s2">&quot;kannala_brandt&quot;</span><span class="p">,</span> <span class="n">focal</span><span class="o">=</span><span class="mi">300</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mf">.02</span><span class="p">,</span> <span class="mf">.003</span><span class="p">),</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">480</span><span class="p">)],</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">pixels</span><span class="p">,</span> <span class="n">visible</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">camera_list</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="p">[[</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]])</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<h2 id="exposure-and-colour">Exposure and colour</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exposure</code></td>
+<td><code>"fixed"</code></td>
+<td><code>"auto"</code> measures each picture, as a real camera does</td>
+</tr>
+<tr>
+<td><code>ev</code></td>
+<td>0</td>
+<td>brighter or darker, in stops</td>
+</tr>
+<tr>
+<td><code>tone</code></td>
+<td><code>"film"</code></td>
+<td>also <code>standard</code>, <code>vivid</code>, <code>flat</code>, <code>clipped</code>, <code>log</code>, <code>raw</code></td>
+</tr>
+<tr>
+<td><code>contrast</code>, <code>saturation</code></td>
+<td>from <code>tone</code></td>
+<td>1 is neutral</td>
+</tr>
+<tr>
+<td><code>white</code></td>
+<td>(1, 1, 1)</td>
+<td>gain of red, green and blue</td>
+</tr>
+<tr>
+<td><code>vignette</code></td>
+<td>0</td>
+<td>darker corners</td>
+</tr>
+<tr>
+<td><code>noise</code></td>
+<td>off</td>
+<td><code>True</code>, or two shares: from light and from the sensor</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="effects-of-the-lens">Effects of the lens</h2>
+<p>These change colours only. Labels, depth and boxes stay as they are.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>shutter</code></td>
+<td>seconds the shutter is open: motion blur that follows each pixel, up to 32 pixels to either side</td>
+</tr>
+<tr>
+<td><code>flare</code></td>
+<td>glare, star and reflections when the sun shines into the lens; 1 as in a common lens</td>
+</tr>
+<tr>
+<td><code>drops</code></td>
+<td>raindrops on the glass while it rains; they sit, dry up or run down</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">shutter</span><span class="o">=</span><span class="mf">.02</span><span class="p">,</span> <span class="n">flare</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">drops</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">exposure</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span> <span class="n">noise</span><span class="o">=</span><span class="kc">True</span><span class="p">)],</span> <span class="n">weather</span><span class="o">=</span><span class="s2">&quot;rain&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">);</span> <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>For six cameras of 1280 x 720 on an RTX 4060 Laptop, blur takes about 3.5 ms, flare and drops under 1 ms each.</p>
+<h2 id="event-cameras">Event cameras</h2>
+<p>With <code>"events"</code> in <code>outputs</code> you get the brightness events since the last picture, and <code>event_times</code>. <code>event_threshold</code> sets the change of log brightness that triggers one, <code>event_spread</code> how much it differs between pixels. <code>streetloom.event_list</code> turns the pictures into a list of events. They are computed once per step, not for each microsecond.</p>
+<h2 id="bounding-boxes">Bounding boxes</h2>
+<p><code>"boxes"</code> in <code>outputs</code> gives, for each camera, up to <code>max_boxes</code> objects, nearest first: the box round the visible pixels, the box round the whole object, and its 3D box in the car's frame. The columns are listed in <code>streetloom.BOX</code>; <code>streetloom.corners</code> gives the eight corners.</p>
+<figure class="shot"><img alt="Boxes round what the camera sees, with the distance of each." src="../assets/img/boxes.webp" loading="lazy" /><figcaption>Boxes round what the camera sees, with the distance of each.</figcaption></figure></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="plugins.html"><small>Previous</small>Plugins</a><a class="next" href="lidar-radar.html"><small>Next</small>LiDAR and radar</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="cameras.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#ready-made-sets">Ready-made sets</a></li><li class="d2"><a href="#your-own">Your own</a></li><li class="d2"><a href="#outputs">Outputs</a></li><li class="d2"><a href="#lenses">Lenses</a></li><li class="d2"><a href="#exposure-and-colour">Exposure and colour</a></li><li class="d2"><a href="#effects-of-the-lens">Effects of the lens</a></li><li class="d2"><a href="#event-cameras">Event cameras</a></li><li class="d2"><a href="#bounding-boxes">Bounding boxes</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

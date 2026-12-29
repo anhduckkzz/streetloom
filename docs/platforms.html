@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colab, Kaggle and servers | Streetloom docs</title>
+<meta name="description" content="Streetloom renders natively on machines without a screen. Measured on the free GPUs of Colab and Kaggle.">
+<meta property="og:title" content="Colab, Kaggle and servers">
+<meta property="og:description" content="Streetloom renders natively on machines without a screen. Measured on the free GPUs of Colab and Kaggle.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="platforms.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html" aria-current=page>Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Get started</p><button class="copy-page" type="button" data-md="platforms.md">Copy page</button></div>
+    <h1>Colab, Kaggle and servers</h1>
+    <p class="about">Streetloom renders natively on machines without a screen. Measured on the free GPUs of Colab and Kaggle.</p>
+    <article><p>There is no virtual display, no Xvfb and no container to set up. The same build as on a desktop renders on the GPU of the notebook.</p>
+<div class="tabs"><div role="tablist"><button role="tab" type="button" id="tplatforms0-0" aria-controls="tplatforms0p0" aria-selected="true">Colab</button><button role="tab" type="button" id="tplatforms0-1" aria-controls="tplatforms0p1" aria-selected="false" tabindex=-1>Kaggle</button><button role="tab" type="button" id="tplatforms0-2" aria-controls="tplatforms0p2" aria-selected="false" tabindex=-1>Linux server</button><button role="tab" type="button" id="tplatforms0-3" aria-controls="tplatforms0p3" aria-selected="false" tabindex=-1>Docker</button></div><div role="tabpanel" id="tplatforms0p0" aria-labelledby="tplatforms0-0"><p>Choose Runtime, Change runtime type, T4 GPU. Then:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="err">!</span><span class="n">curl</span> <span class="o">-</span><span class="n">sSf</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">sh</span><span class="o">.</span><span class="n">rustup</span><span class="o">.</span><span class="n">rs</span> <span class="o">|</span> <span class="n">sh</span> <span class="o">-</span><span class="n">s</span> <span class="o">--</span> <span class="o">-</span><span class="n">y</span> <span class="o">--</span><span class="n">profile</span> <span class="n">minimal</span>
+<span class="err">!</span><span class="n">git</span> <span class="n">clone</span> <span class="o">--</span><span class="n">depth</span> <span class="mi">1</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">github</span><span class="o">.</span><span class="n">com</span><span class="o">/</span><span class="n">anhduckkzz</span><span class="o">/</span><span class="n">streetloom</span>
+<span class="err">!</span><span class="n">cd</span> <span class="n">streetloom</span> <span class="o">&amp;&amp;</span> <span class="o">~/.</span><span class="n">cargo</span><span class="o">/</span><span class="nb">bin</span><span class="o">/</span><span class="n">cargo</span> <span class="n">build</span> <span class="o">--</span><span class="n">release</span> <span class="o">--</span><span class="n">locked</span> <span class="o">&amp;&amp;</span> <span class="n">pip</span> <span class="n">install</span> <span class="o">-</span><span class="n">q</span> <span class="s2">&quot;.[video]&quot;</span>
+<span class="err">!</span><span class="n">streetloom</span> <span class="n">download</span> <span class="n">city</span>
+<span class="err">!</span><span class="n">streetloom</span> <span class="n">doctor</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">PIL</span><span class="w"> </span><span class="kn">import</span> <span class="n">Image</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;region&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">Image</span><span class="o">.</span><span class="n">fromarray</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)[</span><span class="s2">&quot;rgb&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span></code></pre></figure></div><div role="tabpanel" id="tplatforms0p1" aria-labelledby="tplatforms0-1" hidden><p>In the settings of the notebook choose GPU T4 x2 as accelerator and switch Internet on. Then:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="err">!</span><span class="n">curl</span> <span class="o">-</span><span class="n">sSf</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">sh</span><span class="o">.</span><span class="n">rustup</span><span class="o">.</span><span class="n">rs</span> <span class="o">|</span> <span class="n">sh</span> <span class="o">-</span><span class="n">s</span> <span class="o">--</span> <span class="o">-</span><span class="n">y</span> <span class="o">--</span><span class="n">profile</span> <span class="n">minimal</span>
+<span class="err">!</span><span class="n">git</span> <span class="n">clone</span> <span class="o">--</span><span class="n">depth</span> <span class="mi">1</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">github</span><span class="o">.</span><span class="n">com</span><span class="o">/</span><span class="n">anhduckkzz</span><span class="o">/</span><span class="n">streetloom</span>
+<span class="err">!</span><span class="n">cd</span> <span class="n">streetloom</span> <span class="o">&amp;&amp;</span> <span class="o">~/.</span><span class="n">cargo</span><span class="o">/</span><span class="nb">bin</span><span class="o">/</span><span class="n">cargo</span> <span class="n">build</span> <span class="o">--</span><span class="n">release</span> <span class="o">--</span><span class="n">locked</span> <span class="o">&amp;&amp;</span> <span class="n">pip</span> <span class="n">install</span> <span class="o">-</span><span class="n">q</span> <span class="s2">&quot;.[video]&quot;</span>
+<span class="err">!</span><span class="n">streetloom</span> <span class="n">download</span> <span class="n">city</span>
+<span class="err">!</span><span class="n">streetloom</span> <span class="n">doctor</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">PIL</span><span class="w"> </span><span class="kn">import</span> <span class="n">Image</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;region&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">Image</span><span class="o">.</span><span class="n">fromarray</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)[</span><span class="s2">&quot;rgb&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span></code></pre></figure></div><div role="tabpanel" id="tplatforms0p2" aria-labelledby="tplatforms0-2" hidden><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/anhduckkzz/streetloom
+<span class="nb">cd</span><span class="w"> </span>streetloom
+cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>--locked
+pip<span class="w"> </span>install<span class="w"> </span>.
+streetloom<span class="w"> </span>download<span class="w"> </span>city
+streetloom<span class="w"> </span>doctor</code></pre></figure>
+
+<p>An NVIDIA driver is enough. If the Vulkan loader is not installed, Streetloom loads the driver itself.</p></div><div role="tabpanel" id="tplatforms0p3" aria-labelledby="tplatforms0-3" hidden><p>The driver has to offer graphics to the container, which NVIDIA's runtime does only when asked:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>docker<span class="w"> </span>run<span class="w"> </span>--gpus<span class="w"> </span>all<span class="w"> </span>-e<span class="w"> </span><span class="nv">NVIDIA_DRIVER_CAPABILITIES</span><span class="o">=</span>all<span class="w"> </span>-it<span class="w"> </span>python:3.12<span class="w"> </span>bash</code></pre></figure>
+
+<p>Then install as on a server. Mount a folder at <code>/root/.cache/streetloom</code> to keep the city between containers. This recipe follows NVIDIA's documentation and has not been tried by us yet.</p></div></div>
+
+<h2 id="measured-speeds">Measured speeds</h2>
+<p>Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. Measured with version 0.2.0 in the built-in city.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>RTX 4060 Laptop</th>
+<th>Colab T4</th>
+<th>Kaggle T4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 camera, 1280 x 720</td>
+<td>12.6 ms, 549 MiB</td>
+<td>15.3 ms, 419 MiB</td>
+<td>15.3 ms, 419 MiB</td>
+</tr>
+<tr>
+<td>6 cameras, 1280 x 720</td>
+<td>34.9 ms, 729 MiB</td>
+<td>51.0 ms, 536 MiB</td>
+<td>50.1 ms, 536 MiB</td>
+</tr>
+<tr>
+<td>the same, copied to numpy</td>
+<td>39.6 ms, 572 MiB</td>
+<td>54.7 ms, 536 MiB</td>
+<td>54.7 ms, 536 MiB</td>
+</tr>
+<tr>
+<td>6 cameras and a LiDAR</td>
+<td>40.7 ms, 778 MiB</td>
+<td>63.0 ms, 564 MiB</td>
+<td>62.6 ms, 564 MiB</td>
+</tr>
+<tr>
+<td>16 worlds, 320 x 180</td>
+<td>22.0 ms, 608 MiB</td>
+<td>25.6 ms, 446 MiB</td>
+<td>24.4 ms, 446 MiB</td>
+</tr>
+<tr>
+<td>64 worlds, 128 x 72, no shadows</td>
+<td>23.0 ms, 492 MiB</td>
+<td>44.1 ms, 341 MiB</td>
+<td>32.4 ms, 341 MiB</td>
+</tr>
+<tr>
+<td>256 worlds, vectors only</td>
+<td>12.7 ms</td>
+<td>54.2 ms</td>
+<td>40.9 ms</td>
+</tr>
+<tr>
+<td>all sensors of nuScenes, to numpy</td>
+<td>74.8 ms, 750 MiB</td>
+<td>111.9 ms, 628 MiB</td>
+<td>109.3 ms, 628 MiB</td>
+</tr>
+<tr>
+<td>voxels and a camera of 640 x 360</td>
+<td>5.2 ms, 544 MiB</td>
+<td>7.3 ms, 418 MiB</td>
+<td>7.2 ms, 418 MiB</td>
+</tr>
+<tr>
+<td>1 camera with neural rendering</td>
+<td>35.1 ms, 920 MiB</td>
+<td>57 ms, 418 MiB</td>
+<td>56.9 ms, 418 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first six rows of the RTX 4060 are from the newest build. They include the memory of CUDA, except where images are copied to numpy. The other numbers were taken with an earlier build of 0.2.0.</p>
+<p>The notebooks have 2 (Colab) and 4 (Kaggle) processor cores, which is why many worlds without pictures take longer there. The memory of PyTorch comes on top: the last row counts it on Windows only.</p>
+<p>Colab ran driver 580.82, Python 3.13 and glibc 2.39; Kaggle ran Ubuntu 24.04 and Python 3.13. The test suite was run on Colab as well.</p>
+<h2 id="tips-for-notebooks">Tips for notebooks</h2>
+<ul>
+<li>The city is downloaded again in every new session, which takes about half a minute. To keep it, set <code>STREETLOOM_HOME</code> to a folder on Google Drive, or add it as a Kaggle dataset and set <code>STREETLOOM_PACK</code>.</li>
+<li>Kaggle's second T4 stays free for training. The simulator uses the first one.</li>
+<li>A closed environment frees its video memory at once. In notebooks call <code>env.close()</code> before you make the next one.</li>
+<li>Show a video with <code>streetloom render drive.mp4</code> and <code>IPython.display.Video("drive.mp4", embed=True)</code>.</li>
+</ul></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="concepts.html"><small>Previous</small>Concepts</a><a class="next" href="troubleshooting.html"><small>Next</small>Troubleshooting</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="platforms.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#measured-speeds">Measured speeds</a></li><li class="d2"><a href="#tips-for-notebooks">Tips for notebooks</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

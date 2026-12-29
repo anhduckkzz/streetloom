@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyTorch | Streetloom docs</title>
+<meta name="description" content="Datasets for a DataLoader, read from files or made by the simulator while you train.">
+<meta property="og:title" content="PyTorch">
+<meta property="og:description" content="Datasets for a DataLoader, read from files or made by the simulator while you train.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="pytorch.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html" aria-current=page>PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and models</p><button class="copy-page" type="button" data-md="pytorch.md">Copy page</button></div>
+    <h1>PyTorch</h1>
+    <p class="about">Datasets for a DataLoader, read from files or made by the simulator while you train.</p>
+    <article><p><code>streetloom.torch_data</code> has two datasets with the same items.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Pictures come from</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Files</code></td>
+<td>a folder written by <code>streetloom dataset make</code></td>
+<td>you want the same data in every run, or read it more than once</td>
+</tr>
+<tr>
+<td><code>Live</code></td>
+<td>the simulator, during training</td>
+<td>you want new pictures all the time and no files</td>
+</tr>
+</tbody>
+</table></div>
+<p>An item is a pair of a picture, <code>(3, height, width)</code> in 8 bit, and a target.</p>
+<h2 id="from-files">From files</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>dataset<span class="w"> </span>make<span class="w"> </span>out<span class="w"> </span>--frames<span class="w"> </span><span class="m">500</span><span class="w"> </span>--formats<span class="w"> </span>coco,maps<span class="w"> </span>--scenario<span class="w"> </span>all<span class="w"> </span>--weather<span class="w"> </span>random</code></pre></figure>
+
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataLoader</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">streetloom.torch_data</span><span class="w"> </span><span class="kn">import</span> <span class="n">Files</span><span class="p">,</span> <span class="n">collate</span>
+
+<span class="n">train</span> <span class="o">=</span> <span class="n">Files</span><span class="p">(</span><span class="s2">&quot;out&quot;</span><span class="p">,</span> <span class="s2">&quot;train&quot;</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;boxes&quot;</span><span class="p">,</span> <span class="s2">&quot;masks&quot;</span><span class="p">))</span>
+<span class="n">loader</span> <span class="o">=</span> <span class="n">DataLoader</span><span class="p">(</span><span class="n">train</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">shuffle</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">collate_fn</span><span class="o">=</span><span class="n">collate</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">pictures</span><span class="p">,</span> <span class="n">targets</span> <span class="ow">in</span> <span class="n">loader</span><span class="p">:</span>            <span class="c1"># lists, as the detectors of torchvision take them</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">pictures</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">targets</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;boxes&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+    <span class="k">break</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>split</code></td>
+<td><code>"train"</code>, <code>"val"</code>, or <code>None</code> for both</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>one or several names from the table below</td>
+</tr>
+<tr>
+<td><code>classes</code></td>
+<td>names of the classes to keep, all unless given</td>
+</tr>
+<tr>
+<td><code>camera</code></td>
+<td>labels of the cameras to use</td>
+</tr>
+<tr>
+<td><code>where</code></td>
+<td>a function that gets a row of <code>frames.jsonl</code> and says whether to keep it</td>
+</tr>
+<tr>
+<td><code>transform</code></td>
+<td>a function that gets the picture and the target and returns both</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="from-the-simulator">From the simulator</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataLoader</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">streetloom.torch_data</span><span class="w"> </span><span class="kn">import</span> <span class="n">Live</span>
+
+<span class="n">fresh</span> <span class="o">=</span> <span class="n">Live</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">worlds</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span> <span class="n">scenario</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">),</span> <span class="s2">&quot;semantic&quot;</span><span class="p">,</span> <span class="n">frames</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">pictures</span><span class="p">,</span> <span class="n">classes</span> <span class="ow">in</span> <span class="n">DataLoader</span><span class="p">(</span><span class="n">fresh</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">8</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">pictures</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">classes</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>    <span class="c1"># (8, 3, 360, 640) and (8, 360, 640)</span>
+    <span class="k">break</span></code></pre></figure>
+
+<p>The first argument holds settings of <a href="settings.html"><code>streetloom.make</code></a>. <code>every</code> is the number of steps between two pictures, <code>frames</code> the number of items, endless unless given. The same <code>seed</code> gives the same items.</p>
+<aside class="box note"><strong>Note</strong><div><p>Each worker of a <code>DataLoader</code> opens a simulator of its own, with a seed of its own. Mind the memory of the GPU, or keep <code>num_workers=0</code>.</p></div></aside>
+
+<h2 id="targets">Targets</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Contents</th>
+<th>In files, needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>boxes</code></td>
+<td><code>boxes</code> as x0, y0, x1, y1, <code>labels</code> counted from 1, <code>track</code></td>
+<td>any format</td>
+</tr>
+<tr>
+<td><code>masks</code></td>
+<td>one mask for each object, and the boxes</td>
+<td><code>maps</code></td>
+</tr>
+<tr>
+<td><code>boxes3d</code></td>
+<td>centre in the frame of the camera, length, width, height, rotation, and the camera matrix <code>K</code></td>
+<td>any format</td>
+</tr>
+<tr>
+<td><code>semantic</code></td>
+<td>class numbers of the simulator, one for each pixel</td>
+<td><code>maps</code></td>
+</tr>
+<tr>
+<td><code>depth</code></td>
+<td>metres, 0 where nothing is</td>
+<td><code>maps</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>If you ask for <code>semantic</code> or <code>depth</code> alone, the target is that map. Otherwise it is a dict, and the <code>DataLoader</code> needs <code>collate_fn=collate</code>, because the number of objects differs between pictures.</p>
+<h2 id="read-the-files-with-other-tools">Read the files with other tools</h2>
+<p>COCO files work with the usual tools. <code>torchvision.datasets.CocoDetection</code>, Detectron2 and MMDetection read them as well.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">pycocotools.coco</span><span class="w"> </span><span class="kn">import</span> <span class="n">COCO</span>
+
+<span class="n">coco</span> <span class="o">=</span> <span class="n">COCO</span><span class="p">(</span><span class="s2">&quot;out/annotations/instances_train.json&quot;</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">coco</span><span class="o">.</span><span class="n">loadAnns</span><span class="p">(</span><span class="n">coco</span><span class="o">.</span><span class="n">getAnnIds</span><span class="p">(</span><span class="n">imgIds</span><span class="o">=</span><span class="mi">1</span><span class="p">)):</span>
+    <span class="n">box</span><span class="p">,</span> <span class="n">mask</span><span class="p">,</span> <span class="n">centre</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="s2">&quot;bbox&quot;</span><span class="p">],</span> <span class="n">coco</span><span class="o">.</span><span class="n">annToMask</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">a</span><span class="p">[</span><span class="s2">&quot;box3d&quot;</span><span class="p">][</span><span class="s2">&quot;center&quot;</span><span class="p">]</span>    <span class="c1"># the centre in metres: right, down, forward</span></code></pre></figure>
+
+<p>Depth and classes are PNG files:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">cv2</span><span class="o">,</span><span class="w"> </span><span class="nn">glob</span>
+
+<span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">glob</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">&quot;out/images/train/*.jpg&quot;</span><span class="p">)):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">&quot;images&quot;</span><span class="p">,</span> <span class="s2">&quot;depth&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[:</span><span class="o">-</span><span class="mi">4</span><span class="p">]</span> <span class="o">+</span> <span class="s2">&quot;.png&quot;</span>
+    <span class="n">metres</span> <span class="o">=</span> <span class="n">cv2</span><span class="o">.</span><span class="n">imread</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">cv2</span><span class="o">.</span><span class="n">IMREAD_UNCHANGED</span><span class="p">)</span> <span class="o">/</span> <span class="mf">256.</span>                    <span class="c1"># 16 bit; 0 where nothing is, as in the sky</span>
+    <span class="n">classes</span> <span class="o">=</span> <span class="n">cv2</span><span class="o">.</span><span class="n">imread</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">&quot;depth&quot;</span><span class="p">,</span> <span class="s2">&quot;semantic&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">cv2</span><span class="o">.</span><span class="n">IMREAD_UNCHANGED</span><span class="p">)</span></code></pre></figure></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="models.html"><small>Previous</small>Perception models</a><a class="next" href="mmdetection3d.html"><small>Next</small>MMDetection3D</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="pytorch.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#from-files">From files</a></li><li class="d2"><a href="#from-the-simulator">From the simulator</a></li><li class="d2"><a href="#targets">Targets</a></li><li class="d2"><a href="#read-the-files-with-other-tools">Read the files with other tools</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

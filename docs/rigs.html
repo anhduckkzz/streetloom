@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensor rigs | Streetloom docs</title>
+<meta name="description" content="The cameras, LiDARs and radars of nine known cars, by name, with their places, angles, lenses and sizes.">
+<meta property="og:title" content="Sensor rigs">
+<meta property="og:description" content="The cameras, LiDARs and radars of nine known cars, by name, with their places, angles, lenses and sizes.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="rigs.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html" aria-current=page>Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Sensors</p><button class="copy-page" type="button" data-md="rigs.md">Copy page</button></div>
+    <h1>Sensor rigs</h1>
+    <p class="about">The cameras, LiDARs and radars of nine known cars, by name, with their places, angles, lenses and sizes.</p>
+    <article><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">rig</span><span class="o">=</span><span class="s2">&quot;nuscenes&quot;</span><span class="p">,</span> <span class="n">rig_scale</span><span class="o">=</span><span class="mf">.5</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="s2">&quot;label&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">env</span><span class="o">.</span><span class="n">camera_list</span><span class="p">]</span>       <span class="c1"># CAM_FRONT, CAM_FRONT_RIGHT, ...</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>A network trained on one of these datasets can be tested here without changing how it reads its input.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>rig=</code></th>
+<th>Cameras</th>
+<th>LiDARs</th>
+<th>Radars</th>
+<th>Video memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nuplan</code></td>
+<td>8 of 1920 x 1080</td>
+<td>5</td>
+<td></td>
+<td>859 MiB</td>
+</tr>
+<tr>
+<td><code>argoverse2</code></td>
+<td>9 of 2048 x 1550</td>
+<td>2</td>
+<td></td>
+<td>1058 MiB</td>
+</tr>
+<tr>
+<td><code>waymo</code></td>
+<td>5 of 1920 x 1280 or 886</td>
+<td>5</td>
+<td></td>
+<td>773 MiB</td>
+</tr>
+<tr>
+<td><code>ncore</code></td>
+<td>7 of 1920 x 1080</td>
+<td>1</td>
+<td>5</td>
+<td>1094 MiB</td>
+</tr>
+<tr>
+<td><code>nuscenes</code></td>
+<td>6 of 1600 x 900</td>
+<td>1</td>
+<td>5</td>
+<td>676 MiB</td>
+</tr>
+<tr>
+<td><code>kitti360</code></td>
+<td>2 of 1408 x 376, 2 fisheyes of 1400 x 1400</td>
+<td>2</td>
+<td></td>
+<td>577 MiB</td>
+</tr>
+<tr>
+<td><code>pandaset</code></td>
+<td>6 of 1920 x 1080</td>
+<td>2</td>
+<td></td>
+<td>843 MiB</td>
+</tr>
+<tr>
+<td><code>pccr_r1</code>, <code>pccr_r9</code> (truck)</td>
+<td>8 and 7 of 1280 x 720</td>
+<td>1</td>
+<td></td>
+<td>634 and 591 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="change-one">Change one</h2>
+<p><code>rig_scale=.5</code> halves the width and height of the pictures. What else you give replaces that part, so <code>make(rig="waymo", lidar=None)</code> has no LiDAR. For more, take the dict:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">settings</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">rig</span><span class="p">(</span><span class="s2">&quot;waymo&quot;</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mf">.25</span><span class="p">)</span>
+<span class="n">settings</span><span class="p">[</span><span class="s2">&quot;cameras&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">settings</span><span class="p">[</span><span class="s2">&quot;cameras&quot;</span><span class="p">][:</span><span class="mi">3</span><span class="p">]</span>
+<span class="n">settings</span><span class="p">[</span><span class="s2">&quot;lidar&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="o">**</span><span class="n">settings</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<h2 id="where-the-numbers-come-from">Where the numbers come from</h2>
+<p>From one published calibration of each dataset. Cars of the same fleet differ by centimetres and tenths of a degree. <code>streetloom.rigs.APPROXIMATE</code> lists what had to be estimated, such as the places of the LiDARs of nuPlan.</p>
+<h2 id="differences-from-the-originals">Differences from the originals</h2>
+<ul>
+<li>Every sensor measures at every step. <code>streetloom.rigs.RATES</code> has the real rates, for those who want to leave some out.</li>
+<li>A picture is taken at one instant, not row by row.</li>
+<li>Of the lens distortion the radial part is kept.</li>
+<li>A radar gives as many points as the real one can report at most.</li>
+<li>The simulator's own car is not visible in any sensor.</li>
+</ul>
+<p>A rig of your own gets a name with <a href="plugins.html#a-rig-or-a-map"><code>plugins.register</code></a>.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="lidar-radar.html"><small>Previous</small>LiDAR and radar</a><a class="next" href="voxels.html"><small>Next</small>Voxels and occupancy</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="rigs.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#change-one">Change one</a></li><li class="d2"><a href="#where-the-numbers-come-from">Where the numbers come from</a></li><li class="d2"><a href="#differences-from-the-originals">Differences from the originals</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

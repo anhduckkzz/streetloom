@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiDAR and radar | Streetloom docs</title>
+<meta name="description" content="Exact rays for clean labels, or the noise, rain and motion of a real sensor, with the beam layouts of known models.">
+<meta property="og:title" content="LiDAR and radar">
+<meta property="og:description" content="Exact rays for clean labels, or the noise, rain and motion of a real sensor, with the beam layouts of known models.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="lidar-radar.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html" aria-current=page>LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Sensors</p><button class="copy-page" type="button" data-md="lidar-radar.md">Copy page</button></div>
+    <h1>LiDAR and radar</h1>
+    <p class="about">Exact rays for clean labels, or the noise, rain and motion of a real sensor, with the beam layouts of known models.</p>
+    <article><h2 id="lidar">LiDAR</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lidar</span><span class="o">=</span><span class="s2">&quot;hdl32&quot;</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">points</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;lidar&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>                <span class="c1"># (rays, 4): x forward, y left, z up, intensity</span>
+<span class="n">tags</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;lidar_tag&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>              <span class="c1"># (rays, 2): class, instance</span>
+<span class="n">hits</span> <span class="o">=</span> <span class="n">points</span><span class="p">[</span><span class="n">points</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>         <span class="c1"># intensity 0: no return</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<figure class="shot"><img alt="One scan of a LiDAR, coloured by class and seen from behind the car." src="../assets/img/lidar.webp" loading="lazy" /><figcaption>One scan of a LiDAR, coloured by class and seen from behind the car.</figcaption></figure>
+<p><code>lidar=True</code> is an exact sensor with 64 beams of 1024 points. Names give the layouts of known sensors, with everything realistic switched on:</p>
+<div class="table"><table><thead><tr><th>Name</th><th>Layout</th></tr></thead><tbody><tr><td><code>vlp16</code></td><td>16 beams x 1800, 360° round, 100 m</td></tr><tr><td><code>hdl32</code></td><td>32 beams x 2170, 360° round, 100 m</td></tr><tr><td><code>hdl64</code></td><td>64 beams x 2048, 360° round, 120 m</td></tr><tr><td><code>os1_128</code></td><td>128 beams x 1024, 360° round, 120 m</td></tr><tr><td><code>at128</code></td><td>128 beams x 1200, 120° round, 210 m</td></tr></tbody></table></div>
+
+<p>A dict changes or replaces a layout, and a list gives several sensors:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">lidar</span><span class="o">=</span><span class="p">[</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">&quot;os1_128&quot;</span><span class="p">,</span> <span class="n">z</span><span class="o">=</span><span class="mf">2.0</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="n">beams</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">steps</span><span class="o">=</span><span class="mi">512</span><span class="p">,</span> <span class="n">lower</span><span class="o">=-</span><span class="mi">15</span><span class="p">,</span> <span class="n">upper</span><span class="o">=</span><span class="mi">15</span><span class="p">,</span> <span class="n">fov</span><span class="o">=</span><span class="mi">120</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">2.3</span><span class="p">,</span> <span class="n">z</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">&quot;bumper&quot;</span><span class="p">),</span>
+<span class="p">])</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="p">[</span><span class="n">scan</span><span class="o">.</span><span class="n">shape</span> <span class="k">for</span> <span class="n">scan</span> <span class="ow">in</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;lidar&quot;</span><span class="p">]]</span>   <span class="c1"># a list, one entry for each sensor</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>beams</code>, <code>steps</code></td>
+<td>beams above each other, and points of one turn</td>
+</tr>
+<tr>
+<td><code>lower</code>, <code>upper</code> or <code>angles</code></td>
+<td>elevation of the beams in degrees, evenly spread or one by one</td>
+</tr>
+<tr>
+<td><code>fov</code>, <code>start</code>, <code>range</code></td>
+<td>how far round, where it starts, how far it reaches</td>
+</tr>
+<tr>
+<td><code>x</code>, <code>y</code>, <code>z</code>, <code>yaw</code>, <code>pitch</code>, <code>roll</code>, <code>label</code></td>
+<td>place and name</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="realism">Realism</h3>
+<p>Each of these can be set alone. <code>real=True</code> turns on all of them.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>noise</code></td>
+<td>error of the distance in metres</td>
+</tr>
+<tr>
+<td><code>drop</code></td>
+<td>share of points lost at random</td>
+</tr>
+<tr>
+<td><code>material</code>, <code>reach</code></td>
+<td>intensity and losses depend on surface and angle; <code>reach</code> is where a surface that reflects 10 % still returns every other pulse</td>
+</tr>
+<tr>
+<td><code>air</code></td>
+<td>rain and fog weaken returns and make false ones</td>
+</tr>
+<tr>
+<td><code>sweep</code></td>
+<td>one turn takes the whole step, so moving things are distorted</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="radar">Radar</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">radar</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">&quot;corner&quot;</span><span class="p">,</span> <span class="n">yaw</span><span class="o">=</span><span class="mi">135</span><span class="p">,</span> <span class="n">x</span><span class="o">=-</span><span class="mi">2</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)],</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">[</span><span class="s2">&quot;radar&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>                   <span class="c1"># (worlds, points, 4): velocity, azimuth, altitude, distance</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>Velocity is positive for what moves away. <code>radar_tag</code> has class and instance. <code>cone=[(10, 150), (45, 70)]</code> describes a radar that sees less far to the sides: pairs of an angle and a distance.</p>
+<p>Rays travel straight. Echoes over several surfaces, which make ghosts in real radars, are not simulated.</p>
+<h2 id="on-the-gpu">On the GPU</h2>
+<p>LiDAR uses ray tracing where the card has it, and shares the scene with the cameras. With <code>device="cuda"</code> the points are PyTorch tensors.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="cameras.html"><small>Previous</small>Cameras</a><a class="next" href="rigs.html"><small>Next</small>Sensor rigs</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="lidar-radar.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#lidar">LiDAR</a></li><li class="d3"><a href="#realism">Realism</a></li><li class="d2"><a href="#radar">Radar</a></li><li class="d2"><a href="#on-the-gpu">On the GPU</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

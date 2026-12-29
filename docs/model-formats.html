@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ONNX, TensorRT and OpenVINO | Streetloom docs</title>
+<meta name="description" content="Run networks in the format in which you ship them, on what the simulator sees, and write your own in the same formats.">
+<meta property="og:title" content="ONNX, TensorRT and OpenVINO">
+<meta property="og:description" content="Run networks in the format in which you ship them, on what the simulator sees, and write your own in the same formats.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="model-formats.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html" aria-current=page>ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and models</p><button class="copy-page" type="button" data-md="model-formats.md">Copy page</button></div>
+    <h1>ONNX, TensorRT and OpenVINO</h1>
+    <p class="about">Run networks in the format in which you ship them, on what the simulator sees, and write your own in the same formats.</p>
+    <article><div class="table"><table>
+<thead>
+<tr>
+<th>Ending</th>
+<th>Runs with</th>
+<th>Package</th>
+<th>Hardware</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.onnx</code></td>
+<td>ONNX Runtime</td>
+<td><code>onnxruntime-gpu</code> or <code>onnxruntime</code></td>
+<td>NVIDIA GPU, any processor</td>
+</tr>
+<tr>
+<td><code>.engine</code></td>
+<td>TensorRT</td>
+<td><code>tensorrt</code></td>
+<td>the type of NVIDIA GPU it was made on</td>
+</tr>
+<tr>
+<td><code>.xml</code></td>
+<td>OpenVINO</td>
+<td><code>openvino</code></td>
+<td>processors, graphics and NPUs of Intel</td>
+</tr>
+<tr>
+<td><code>.ts</code></td>
+<td>TorchScript</td>
+<td><code>torch</code></td>
+<td>whatever PyTorch supports</td>
+</tr>
+<tr>
+<td><code>.pt2</code></td>
+<td><code>torch.export</code></td>
+<td><code>torch</code></td>
+<td>whatever PyTorch supports</td>
+</tr>
+</tbody>
+</table></div>
+<p>You only need the packages of the formats that you use.</p>
+<h2 id="run-a-network">Run a network</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">streetloom</span><span class="w"> </span><span class="kn">import</span> <span class="n">models</span>
+
+<span class="n">net</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">&quot;detector.onnx&quot;</span><span class="p">)</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+<span class="n">answer</span> <span class="o">=</span> <span class="n">net</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">pictures</span><span class="p">(</span><span class="n">obs</span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">][:,</span> <span class="mi">0</span><span class="p">]))</span>      <span class="c1"># tensors in, tensors out, on the same device</span></code></pre></figure>
+
+<p><code>models.pictures</code> turns pictures into <code>(n, 3, height, width)</code> between 0 and 1. It also takes the <code>mean</code> and <code>std</code> that your network was trained with. <code>net.device</code> tells where the network really runs.</p>
+<aside class="box warning"><strong>Warning</strong><div><p>Files ending in <code>.engine</code>, <code>.ts</code> and <code>.pt2</code> can contain code. Load them only from people you trust.</p></div></aside>
+
+<h2 id="write-a-network">Write a network</h2>
+<p>Writing <code>.onnx</code>, <code>.engine</code> and <code>.xml</code> also needs the package <code>onnx</code>.</p>
+<div class="tabs"><div role="tablist"><button role="tab" type="button" id="tmodel-formats2-0" aria-controls="tmodel-formats2p0" aria-selected="true">ONNX</button><button role="tab" type="button" id="tmodel-formats2-1" aria-controls="tmodel-formats2p1" aria-selected="false" tabindex=-1>TensorRT</button><button role="tab" type="button" id="tmodel-formats2-2" aria-controls="tmodel-formats2p2" aria-selected="false" tabindex=-1>OpenVINO</button><button role="tab" type="button" id="tmodel-formats2-3" aria-controls="tmodel-formats2p3" aria-selected="false" tabindex=-1>From a file</button></div><div role="tabpanel" id="tmodel-formats2p0" aria-labelledby="tmodel-formats2-0"><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">models</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">my_network</span><span class="p">,</span> <span class="s2">&quot;mine.onnx&quot;</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">640</span><span class="p">,</span> <span class="mi">640</span><span class="p">))</span></code></pre></figure></div><div role="tabpanel" id="tmodel-formats2p1" aria-labelledby="tmodel-formats2-1" hidden><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">models</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">my_network</span><span class="p">,</span> <span class="s2">&quot;mine.engine&quot;</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">640</span><span class="p">,</span> <span class="mi">640</span><span class="p">),</span> <span class="n">half</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code></pre></figure></div><div role="tabpanel" id="tmodel-formats2p2" aria-labelledby="tmodel-formats2-2" hidden><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">models</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">my_network</span><span class="p">,</span> <span class="s2">&quot;mine.xml&quot;</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">640</span><span class="p">,</span> <span class="mi">640</span><span class="p">))</span></code></pre></figure></div><div role="tabpanel" id="tmodel-formats2p3" aria-labelledby="tmodel-formats2-3" hidden><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">models</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="s2">&quot;mine.onnx&quot;</span><span class="p">,</span> <span class="s2">&quot;mine.engine&quot;</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">640</span><span class="p">,</span> <span class="mi">640</span><span class="p">))</span></code></pre></figure></div></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>example</code></td>
+<td>a tensor, or the shape of one</td>
+</tr>
+<tr>
+<td><code>half</code></td>
+<td>16 bit numbers: faster on a GPU, and a smaller file</td>
+</tr>
+<tr>
+<td><code>dynamic</code></td>
+<td>any number of pictures at a time, and not only that of the example</td>
+</tr>
+<tr>
+<td><code>outputs</code></td>
+<td>names for the outputs</td>
+</tr>
+</tbody>
+</table></div>
+<p>TensorRT builds an engine for the GPU in your machine. For a network of 25 MB this took 20 to 40 seconds.</p>
+<h2 id="use-it-for-neural-rendering">Use it for neural rendering</h2>
+<p>A network that repaints pictures goes straight into the simulator:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">neural</span><span class="o">=</span><span class="s2">&quot;natural.engine&quot;</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span></code></pre></figure>
+
+<p>The <a href="neural-rendering.html">built-in networks</a> can be written from the command line. The pictures of the simulator must then have the same size:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span><span class="nb">export</span><span class="w"> </span>natural<span class="w"> </span>natural.engine<span class="w"> </span>--size<span class="w"> </span>1280x720<span class="w"> </span>--half</code></pre></figure>
+
+<h2 id="speed">Speed</h2>
+<p>The network <code>natural</code> on one picture of 1280 x 720, on an RTX 4060 Laptop. OpenVINO ran on the processor, a Core i7-13650HX.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Runs with</th>
+<th>32 bit</th>
+<th>16 bit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TensorRT 11.5</td>
+<td>28 ms</td>
+<td>11 ms</td>
+</tr>
+<tr>
+<td>ONNX Runtime 1.23</td>
+<td>84 ms</td>
+<td>15 ms</td>
+</tr>
+<tr>
+<td>PyTorch 2.7</td>
+<td>88 ms</td>
+<td>21 ms</td>
+</tr>
+<tr>
+<td>OpenVINO 2026.5</td>
+<td>not measured</td>
+<td>413 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p>All results match PyTorch at 32 bit within 5 of 255 grey levels, and within 0.05 on average.</p>
+<h2 id="if-onnx-runtime-uses-the-processor">If ONNX Runtime uses the processor</h2>
+<p><code>onnxruntime-gpu</code> must fit your version of CUDA. Version 1.23 is for CUDA 12, version 1.32 needs CUDA 13. If it does not fit, the network still runs, but on the processor, and Streetloom warns.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;onnxruntime-gpu==1.23.2&quot;</span><span class="w">         </span><span class="c1"># with PyTorch for CUDA 12</span></code></pre></figure></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="mmdetection3d.html"><small>Previous</small>MMDetection3D</a><a class="next" href="api.html"><small>Next</small>API reference</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="model-formats.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#run-a-network">Run a network</a></li><li class="d2"><a href="#write-a-network">Write a network</a></li><li class="d2"><a href="#use-it-for-neural-rendering">Use it for neural rendering</a></li><li class="d2"><a href="#speed">Speed</a></li><li class="d2"><a href="#if-onnx-runtime-uses-the-processor">If ONNX Runtime uses the processor</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

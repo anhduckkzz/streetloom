@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perception models | Streetloom docs</title>
+<meta name="description" content="Train, test and compare detectors, segmentation and depth networks on data from the simulator.">
+<meta property="og:title" content="Perception models">
+<meta property="og:description" content="Train, test and compare detectors, segmentation and depth networks on data from the simulator.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="models.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html" aria-current=page>Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and models</p><button class="copy-page" type="button" data-md="models.md">Copy page</button></div>
+    <h1>Perception models</h1>
+    <p class="about">Train, test and compare detectors, segmentation and depth networks on data from the simulator.</p>
+    <article><figure class="shot"><img alt="Boxes in the picture, and the same objects as boxes in space." src="../assets/img/boxes_2d_3d.webp" loading="lazy" /><figcaption>Boxes in the picture, and the same objects as boxes in space.</figcaption></figure>
+<p>Streetloom gives a label for every pixel and every object, in 2D and in 3D. You can read them from files in a known format, or directly from the observations without writing anything.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Format for files</th>
+<th>Directly in <code>obs</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Object detection</td>
+<td><code>coco</code>, <code>yolo</code></td>
+<td><code>boxes</code>, columns <code>x0</code> to <code>y1</code></td>
+</tr>
+<tr>
+<td>Instance segmentation</td>
+<td><code>coco</code> with masks, <code>yolo_seg</code> with outlines</td>
+<td><code>instance</code></td>
+</tr>
+<tr>
+<td>Semantic segmentation</td>
+<td><code>maps</code></td>
+<td><code>semantic</code></td>
+</tr>
+<tr>
+<td>3D detection</td>
+<td><code>mmdet3d</code>, <code>nuscenes</code>, <code>kitti</code>, <code>box3d</code> in <code>coco</code></td>
+<td><code>boxes</code>, columns <code>x</code> to <code>yaw</code></td>
+</tr>
+<tr>
+<td>Depth</td>
+<td><code>maps</code>, 16 bit PNG</td>
+<td><code>depth</code>, in metres</td>
+</tr>
+<tr>
+<td>Tracking</td>
+<td><code>track_id</code> in <code>coco</code></td>
+<td><code>id</code> in <code>boxes</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="choose-your-framework">Choose your framework</h2>
+<div class="cards"><a href="pytorch.html"><b>PyTorch</b><span>Datasets for a <code>DataLoader</code>, from files or straight from the simulator.</span></a><a href="mmdetection3d.html"><b>MMDetection3D</b><span>LiDAR and camera detection in 3D, with the info files already made.</span></a><a href="model-formats.html"><b>ONNX, TensorRT and OpenVINO</b><span>Run and write networks in the format in which you ship them.</span></a><a href="datasets.html"><b>Datasets</b><span>All formats, and how to find the frames that matter.</span></a></div>
+
+<h2 id="train-a-detector">Train a detector</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>pip<span class="w"> </span>install<span class="w"> </span>ultralytics
+streetloom<span class="w"> </span>dataset<span class="w"> </span>make<span class="w"> </span>data<span class="w"> </span>--frames<span class="w"> </span><span class="m">1200</span><span class="w"> </span>--formats<span class="w"> </span>yolo<span class="w"> </span>--scenario<span class="w"> </span>all<span class="w"> </span>--weather<span class="w"> </span>random
+yolo<span class="w"> </span>detect<span class="w"> </span>train<span class="w"> </span><span class="nv">data</span><span class="o">=</span>data/data.yaml<span class="w"> </span><span class="nv">model</span><span class="o">=</span>yolo11n.pt<span class="w"> </span><span class="nv">epochs</span><span class="o">=</span><span class="m">20</span></code></pre></figure>
+
+<p><code>examples/yolo.py</code> does the same from Python and reports the accuracy on scenes that the detector has not seen. <code>--masks</code> trains on outlines.</p>
+<p>We trained on 950 pictures and tested on 250 pictures of other scenes, on an RTX 4060 Laptop:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Starting point</th>
+<th>Rounds</th>
+<th>mAP50, all 8 classes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>yolo11n.pt</code>, trained on photographs</td>
+<td>20</td>
+<td>0.54</td>
+</tr>
+<tr>
+<td><code>yolo11n.yaml</code>, untrained</td>
+<td>25</td>
+<td>0.14</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start from trained weights unless you have many more pictures. The score includes small and half hidden objects.</p>
+<aside class="box note"><strong>Note</strong><div><p>Ultralytics is licensed under AGPL-3.0. Check that this suits your product.</p></div></aside>
+
+<h2 id="test-a-network-that-already-exists">Test a network that already exists</h2>
+<p>These networks learned from photographs only and were not trained on the simulator.</p>
+<h3 id="detection">Detection</h3>
+<figure class="shot"><img alt="What YOLO11m finds in the rain, after learning from photographs only." src="../assets/img/yolo_rain.webp" loading="lazy" /><figcaption>What YOLO11m finds in the rain, after learning from photographs only.</figcaption></figure>
+<p>YOLO11m on the same 250 pictures:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th>AP50</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vehicles</td>
+<td>0.95</td>
+</tr>
+<tr>
+<td>Bicycles</td>
+<td>0.76</td>
+</tr>
+<tr>
+<td>People</td>
+<td>0.72</td>
+</tr>
+<tr>
+<td>Traffic lights</td>
+<td>0.71</td>
+</tr>
+</tbody>
+</table></div>
+<p>Cars, trucks and buses count as one class. Objects lower than 20 pixels or mostly hidden were left out.</p>
+<h3 id="segmentation">Segmentation</h3>
+<p><code>examples/segmentation.py</code> compares DeepLabV3 of torchvision with the exact classes, up to 40 m away:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th>IoU</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Car, truck, bus</td>
+<td>0.69</td>
+</tr>
+<tr>
+<td>Person</td>
+<td>0.60</td>
+</tr>
+<tr>
+<td>Bicycle</td>
+<td>0.49</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="depth">Depth</h3>
+<figure class="shot"><img alt="The camera, the exact depth, and what Depth Anything V2 guesses. Near is bright." src="../assets/img/depth_guess.webp" loading="lazy" /><figcaption>The camera, the exact depth, and what Depth Anything V2 guesses. Near is bright.</figcaption></figure>
+<p><code>examples/depth.py</code> compares Depth Anything V2 (small, metric, outdoor) with the exact depth, up to 80 m away:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Prediction</th>
+<th>Mean error</th>
+<th>Within 25 %</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>As it comes</td>
+<td>40.9 %</td>
+<td>17.6 %</td>
+</tr>
+<tr>
+<td>Scaled to fit each picture</td>
+<td>10.4 %</td>
+<td>84.9 %</td>
+</tr>
+</tbody>
+</table></div>
+<p>The shape of the scene is right and the scale is not. The likely reason is the focal length, which differs from that of the pictures it was trained on.</p>
+<h3 id="your-own-network">Your own network</h3>
+<p>A picture is <code>obs["rgb"][world, camera]</code>: height by width by RGB, 8 bit. With <code>device="cuda"</code> it is a PyTorch tensor that stays on the GPU. For networks in a file, see <a href="model-formats.html">ONNX, TensorRT and OpenVINO</a>.</p>
+<h2 id="how-boxes-are-defined">How boxes are defined</h2>
+<ul>
+<li>A 2D box encloses the visible pixels of one object.</li>
+<li>A 3D box has a centre, a length, a width, a height and a yaw, in the frame of the car. Dataset formats convert it to their own convention.</li>
+<li>The box of a traffic light holds the housing only, without the post or the arm. A post with two lights gives two boxes.</li>
+</ul>
+<p>Draw 3D boxes into a picture:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;rgb&quot;</span><span class="p">,</span> <span class="s2">&quot;boxes&quot;</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">boxes</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;boxes&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+<span class="n">boxes</span> <span class="o">=</span> <span class="n">boxes</span><span class="p">[</span><span class="n">boxes</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>                                                      <span class="c1"># empty rows have class 0</span>
+<span class="n">points</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">camera_list</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">corners</span><span class="p">(</span><span class="n">boxes</span><span class="p">))</span>    <span class="c1"># 8 corners of each box, in pixels</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<h2 id="what-to-expect-on-real-roads">What to expect on real roads</h2>
+<p>A network that has only seen the simulator performs worse on photographs. Mix in real pictures, or start from weights that were trained on them. <a href="neural-rendering.html">Neural rendering</a> narrows the gap in some respects.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="datasets.html"><small>Previous</small>Datasets</a><a class="next" href="pytorch.html"><small>Next</small>PyTorch</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="models.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#choose-your-framework">Choose your framework</a></li><li class="d2"><a href="#train-a-detector">Train a detector</a></li><li class="d2"><a href="#test-a-network-that-already-exists">Test a network that already exists</a></li><li class="d3"><a href="#detection">Detection</a></li><li class="d3"><a href="#segmentation">Segmentation</a></li><li class="d3"><a href="#depth">Depth</a></li><li class="d3"><a href="#your-own-network">Your own network</a></li><li class="d2"><a href="#how-boxes-are-defined">How boxes are defined</a></li><li class="d2"><a href="#what-to-expect-on-real-roads">What to expect on real roads</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

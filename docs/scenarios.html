@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenarios | Streetloom docs</title>
+<meta name="description" content="Surprises and accidents that rarely happen on their own: 18 ready-made ones, and a small language for yours.">
+<meta property="og:title" content="Scenarios">
+<meta property="og:description" content="Surprises and accidents that rarely happen on their own: 18 ready-made ones, and a small language for yours.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="scenarios.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html" aria-current=page>Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">World</p><button class="copy-page" type="button" data-md="scenarios.md">Copy page</button></div>
+    <h1>Scenarios</h1>
+    <p class="about">Surprises and accidents that rarely happen on their own: 18 ready-made ones, and a small language for yours.</p>
+    <article><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">streetloom</span><span class="w"> </span><span class="kn">import</span> <span class="n">scenario</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">scenario</span><span class="o">=</span><span class="s2">&quot;child_runs_out&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">);</span> <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">scenario</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;cut_in&quot;</span><span class="p">,</span> <span class="s2">&quot;pile_up&quot;</span><span class="p">],</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>   <span class="c1"># each start draws one of these</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">world</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">story</span>                                                                  <span class="c1"># which one it was</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p><code>"all"</code> draws from every one, <code>"surprises"</code> and <code>"accidents"</code> from one group.</p>
+<figure class="shot"><img alt="child_runs_out: a child crosses in front of the car." src="../assets/img/s_child_runs_out.webp" loading="lazy" /><figcaption>child_runs_out: a child crosses in front of the car.</figcaption></figure>
+<h3 id="surprises">Surprises</h3><div class="table"><table><thead><tr><th>Name</th><th>What happens</th></tr></thead><tbody><tr><td><code>hard_brake</code></td><td>The car ahead brakes hard for no visible reason, and goes on later.</td></tr><tr><td><code>sudden_stop</code></td><td>The car ahead stops as hard as it can, from a short distance.</td></tr><tr><td><code>cut_in</code></td><td>A car overtakes in the next lane and moves over just in front.</td></tr><tr><td><code>person_steps_out</code></td><td>Someone stands at the kerb and walks into the road when the ego is close.</td></tr><tr><td><code>child_runs_out</code></td><td>A child runs into the road from behind a parked van.</td></tr><tr><td><code>children_play</code></td><td>Children on the pavement; one runs across, the next follows a moment later.</td></tr><tr><td><code>person_falls</code></td><td>Someone crosses in good time, stumbles in the middle of the lane and lies there for a while.</td></tr><tr><td><code>cyclist_falls</code></td><td>A cyclist on the right of the lane goes down just before the car gets there.</td></tr><tr><td><code>cyclist_swerves</code></td><td>A cyclist rides on the right of the lane and suddenly swings out to the left.</td></tr><tr><td><code>broken_down</code></td><td>A car stands in the ego's lane.</td></tr><tr><td><code>black_ice</code></td><td>A slippery patch on the ego's lane, with a car standing behind it. Needs tyres=True.</td></tr><tr><td><code>red_light_runner</code></td><td>Three cars nearby take no notice of red lights.</td></tr><tr><td><code>traffic_jam</code></td><td>Cars bumper to bumper that stop and crawl on.</td></tr></tbody></table></div><h3 id="accidents">Accidents</h3><div class="table"><table><thead><tr><th>Name</th><th>What happens</th></tr></thead><tbody><tr><td><code>pile_up</code></td><td>A chain accident: the first of a row of cars stops dead, and the ones behind it see it too late.</td></tr><tr><td><code>rear_ended</code></td><td>The driver behind does not look and runs into the back of the ego. The car ahead of the ego makes it slow down.</td></tr><tr><td><code>sideswiped</code></td><td>A car in the next lane drifts over and scrapes along the side of the ego.</td></tr><tr><td><code>wrong_side</code></td><td>An oncoming car comes over the centre line and towards the ego.</td></tr><tr><td><code>t_boned</code></td><td>At a junction a car comes from the side, does not stop, and hits the ego.</td></tr></tbody></table></div>
+
+<figure class="shot"><img alt="wrong_side: somebody comes towards us in our lane." src="../assets/img/s_wrong_side.webp" loading="lazy" /><figcaption>wrong_side: somebody comes towards us in our lane.</figcaption></figure>
+<p>A scenario sets the scene. Whether it comes to a collision depends on how the car is driven. People who are hit fall and stay down, and bicycles throw their rider off.</p>
+<h2 id="write-one">Write one</h2>
+<p>A scenario is a function of a world and a random generator, called whenever a world starts. Draw every random number from <code>rng</code>, so that the same seed gives the same story.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="k">def</span><span class="w"> </span><span class="nf">cut_in_and_brake</span><span class="p">(</span><span class="n">world</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+    <span class="k">try</span><span class="p">:</span> <span class="n">car</span> <span class="o">=</span> <span class="n">world</span><span class="o">.</span><span class="n">car</span><span class="p">(</span><span class="n">ahead</span><span class="o">=-</span><span class="mi">12</span><span class="p">,</span> <span class="n">lane</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">&quot;suv&quot;</span><span class="p">)</span>       <span class="c1"># behind, one lane to the left</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span> <span class="k">return</span>                                           <span class="c1"># this street has only one lane</span>
+    <span class="n">world</span><span class="o">.</span><span class="n">when</span><span class="p">(</span><span class="k">lambda</span> <span class="n">w</span><span class="p">:</span> <span class="n">car</span><span class="o">.</span><span class="n">ahead</span> <span class="o">&gt;</span> <span class="mi">8</span> <span class="o">+</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">(),</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">car</span><span class="o">.</span><span class="n">change_lane</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+    <span class="n">world</span><span class="o">.</span><span class="n">when</span><span class="p">(</span><span class="k">lambda</span> <span class="n">w</span><span class="p">:</span> <span class="n">car</span><span class="o">.</span><span class="n">ahead</span> <span class="o">&gt;</span> <span class="mi">18</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">car</span><span class="o">.</span><span class="n">brake</span><span class="p">(</span><span class="mi">6</span><span class="p">))</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">scenario</span><span class="o">=</span><span class="n">cut_in_and_brake</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">100</span><span class="p">):</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<h3 id="placing">Placing</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Call</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>world.car(ahead, lane, speed, kind)</code></td>
+<td>a vehicle on a lane, relative to your car. Lane 1 is one to the left</td>
+</tr>
+<tr>
+<td><code>world.car(at=(x, y), yaw=...)</code></td>
+<td>a vehicle at a place on the map</td>
+</tr>
+<tr>
+<td><code>world.person(start, to, pace, who)</code></td>
+<td>somebody who walks from one place to another; <code>who="child"</code></td>
+</tr>
+<tr>
+<td><code>world.point(ahead, left)</code></td>
+<td>a place relative to your car</td>
+</tr>
+<tr>
+<td><code>world.slippery(at, radius, grip)</code></td>
+<td>a patch of ice, oil or snow</td>
+</tr>
+<tr>
+<td><code>world.clear()</code></td>
+<td>removes all others</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="acting">Acting</h3>
+<p><code>world.when(condition, action)</code> asks before every step and acts once. Cars can <code>brake</code>, <code>go_on</code>, <code>change_lane</code>, <code>drive_to</code>, be <code>tune</code>d, <code>put</code> anywhere, and cyclists can <code>fall</code>. People can <code>walk</code> and <code>fall</code>. The <a href="api.html#worlds-and-actors">API</a> lists all.</p>
+<h3 id="asking">Asking</h3>
+<p>Every actor has <code>ahead</code>, <code>left</code>, <code>distance</code>, <code>seconds_away</code>, <code>speed</code>, <code>x</code>, <code>y</code> and <code>yaw</code>. <code>world.seconds</code> is the time since the start.</p>
+<h2 id="give-it-a-name">Give it a name</h2>
+<p>With <code>@streetloom.plugins.scenario</code> it can be used <a href="plugins.html">by name</a> everywhere, also by assistants through MCP.</p>
+<h2 id="judge-a-driver">Judge a driver</h2>
+<p><code>scenario.Score</code> gives 0 to 100 points: the share of the way that was driven, divided by one plus the price of what went wrong. Hitting a person costs 1, a vehicle 0.7, an object 0.6, a red light 0.4.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">with</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">scenario</span><span class="o">=</span><span class="s2">&quot;hard_brake&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">auto_reset</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">env</span><span class="p">:</span>
+    <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">2</span><span class="p">);</span> <span class="n">score</span> <span class="o">=</span> <span class="n">scenario</span><span class="o">.</span><span class="n">Score</span><span class="p">(</span><span class="n">metres</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">100</span><span class="p">):</span>
+        <span class="o">*</span><span class="n">_</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+        <span class="n">score</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">&quot;flags&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">info</span><span class="p">[</span><span class="s2">&quot;ego_before_reset&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">score</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">score</span><span class="o">.</span><span class="n">events</span><span class="p">)</span></code></pre></figure></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="traffic.html"><small>Previous</small>Traffic and people</a><a class="next" href="weather.html"><small>Next</small>Weather and light</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="scenarios.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d3"><a href="#surprises">Surprises</a></li><li class="d3"><a href="#accidents">Accidents</a></li><li class="d2"><a href="#write-one">Write one</a></li><li class="d3"><a href="#placing">Placing</a></li><li class="d3"><a href="#acting">Acting</a></li><li class="d3"><a href="#asking">Asking</a></li><li class="d2"><a href="#give-it-a-name">Give it a name</a></li><li class="d2"><a href="#judge-a-driver">Judge a driver</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concepts | Streetloom docs</title>
+<meta name="description" content="The few ideas that everything else is made of.">
+<meta property="og:title" content="Concepts">
+<meta property="og:description" content="The few ideas that everything else is made of.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="concepts.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html" aria-current=page>Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Get started</p><button class="copy-page" type="button" data-md="concepts.md">Copy page</button></div>
+    <h1>Concepts</h1>
+    <p class="about">The few ideas that everything else is made of.</p>
+    <article><h2 id="an-environment-holds-worlds">An environment holds worlds</h2>
+<p><code>streetloom.make(worlds=16)</code> gives one environment with 16 independent worlds. They share the map and the graphics card. Each has its own car, traffic, weather and clock. Everything you pass in or get back has the world as its first dimension, also when there is only one.</p>
+<p>The car that you drive is called the ego.</p>
+<h2 id="time-passes-in-steps">Time passes in steps</h2>
+<p><code>step</code> moves all worlds by <code>dt</code> seconds, 0.05 unless you say otherwise, and then draws. Between two calls nothing happens, however long your program thinks. There is no clock to keep up with and no separate synchronous mode.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">worlds</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">320</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">180</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">([[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]])</span>   <span class="c1"># one row for each world</span></code></pre></figure>
+
+<p><code>step(images=False)</code> skips drawing, for steps whose pictures nobody needs.</p>
+<h2 id="actions-or-none">Actions, or none</h2>
+<p>An action is <code>[acceleration, steering]</code>, each from -1 to 1. Positive steering turns left, negative acceleration brakes. Without an action the built-in driver follows the route and the rules, which makes it easy to collect data or to start an episode from a car that already moves.</p>
+<h2 id="observations-are-a-dict">Observations are a dict</h2>
+<p>Pictures, range sensors and vectors arrive together. <a href="observations.html">Observations</a> lists all shapes and units.</p>
+<aside class="box warning"><strong>Warning</strong><div><p>Pictures are views on the simulator's own memory, and the next step overwrites them. Use <code>.copy()</code> or <code>.clone()</code> for what you want to keep. Do not read a view after the environment is closed.</p></div></aside>
+
+<h2 id="the-frame-of-the-car">The frame of the car</h2>
+<p>Unless a page says otherwise, positions are in metres in the frame of the car: x forward, y to the left, z up. Angles are in degrees when you set something and in radians in observations. Speeds are m/s.</p>
+<h2 id="seeds">Seeds</h2>
+<p><code>reset(seed=5)</code> always starts the same episode: the same street, traffic, weather and scenario. Every world draws its own from it. When an episode ends, the world goes on to the next one of its own sequence. The same actions then give the same pictures, bit for bit on the same GPU and driver.</p>
+<h2 id="names">Names</h2>
+<p>Wherever a map, scenario, weather, reward, sensor, network or camera rig is expected, you can give its name. The names are the same in Python, in configuration files, on the command line, over the network and in MCP. This lists them:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">streetloom</span><span class="o">.</span><span class="n">plugins</span><span class="o">.</span><span class="n">catalog</span><span class="p">()[</span><span class="s2">&quot;weather&quot;</span><span class="p">]</span>
+<span class="n">streetloom</span><span class="o">.</span><span class="n">plugins</span><span class="o">.</span><span class="n">names</span><span class="p">(</span><span class="s2">&quot;scenario&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<div class="table"><table><thead><tr><th>Kind</th><th>Names</th></tr></thead><tbody><tr><td><code>scenario</code></td><td>hard_brake, sudden_stop, cut_in, person_steps_out, child_runs_out, children_play, person_falls, cyclist_falls, cyclist_swerves, broken_down, black_ice, red_light_runner, traffic_jam, pile_up, rear_ended, sideswiped, wrong_side, t_boned, all, accidents, surprises</td></tr><tr><td><code>reward</code></td><td>default, progress, comfort</td></tr><tr><td><code>sensor</code></td><td>bev, imu</td></tr><tr><td><code>network</code></td><td>natural, cityscapes, vistas</td></tr><tr><td><code>rig</code></td><td>nuplan, argoverse2, waymo, ncore, nuscenes, kitti360, pandaset, pccr_r1, pccr_r9</td></tr><tr><td><code>map</code></td><td>city, hills, region</td></tr><tr><td><code>weather</code></td><td>clear, morning, cloudy, sunset, mist, night, rain, night_rain, after_rain, storm, random</td></tr><tr><td><code>lidar</code></td><td>vlp16, hdl32, hdl64, os1_128, at128</td></tr><tr><td><code>radar</code></td><td>front, corner</td></tr><tr><td><code>outputs</code></td><td>rgb, depth, semantic, instance, normal, flow, events, boxes</td></tr><tr><td><code>cameras</code></td><td>surround, front</td></tr><tr><td><code>dataset_formats</code></td><td>coco, yolo, yolo_seg, kitti, nuscenes, mmdet3d, video, vqa, maps</td></tr><tr><td><code>vehicles</code></td><td>sedan, coupe, hatch, wagon, suv, mini, taxi, pickup, van, minibus, truck, bus, crossover, esuv, bigsuv, offroad, compact, hothatch, fastback, saloon, classic, boxy, mpv, panel, kei, minitruck, school, box, cyclist, cyclist_woman, cyclist_child</td></tr></tbody></table></div>
+
+<p>Your own functions get names through <a href="plugins.html">plugins</a>. A name that does not exist is answered with the nearest that does.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="quickstart.html"><small>Previous</small>Quickstart</a><a class="next" href="platforms.html"><small>Next</small>Colab, Kaggle and servers</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="concepts.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#an-environment-holds-worlds">An environment holds worlds</a></li><li class="d2"><a href="#time-passes-in-steps">Time passes in steps</a></li><li class="d2"><a href="#actions-or-none">Actions, or none</a></li><li class="d2"><a href="#observations-are-a-dict">Observations are a dict</a></li><li class="d2"><a href="#the-frame-of-the-car">The frame of the car</a></li><li class="d2"><a href="#seeds">Seeds</a></li><li class="d2"><a href="#names">Names</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

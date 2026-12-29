@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datasets | Streetloom docs</title>
+<meta name="description" content="Labelled data in the formats that training code already reads, and a way to find the frames that matter.">
+<meta property="og:title" content="Datasets">
+<meta property="og:description" content="Labelled data in the formats that training code already reads, and a way to find the frames that matter.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="datasets.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html" aria-current=page>Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and models</p><button class="copy-page" type="button" data-md="datasets.md">Copy page</button></div>
+    <h1>Datasets</h1>
+    <p class="about">Labelled data in the formats that training code already reads, and a way to find the frames that matter.</p>
+    <article><h2 id="without-code">Without code</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>dataset<span class="w"> </span>make<span class="w"> </span>out<span class="w"> </span>--map<span class="w"> </span>region<span class="w"> </span>--frames<span class="w"> </span><span class="m">500</span><span class="w"> </span>--formats<span class="w"> </span>coco,yolo,vqa<span class="w"> </span>--scenario<span class="w"> </span>all<span class="w"> </span>--weather<span class="w"> </span>random
+streetloom<span class="w"> </span>dataset<span class="w"> </span>find<span class="w"> </span>out<span class="w"> </span>--class<span class="w"> </span>person<span class="w"> </span>--nearer<span class="w"> </span><span class="m">15</span><span class="w"> </span>--weather<span class="w"> </span>rain</code></pre></figure>
+
+<p><code>streetloom dataset make --help</code> lists the options. For runs that you want to repeat, use a <a href="configuration.html">configuration file</a>.</p>
+<h2 id="from-python">From Python</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>
+
+<span class="n">out</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">(),</span> <span class="s2">&quot;out&quot;</span><span class="p">)</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;region&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="n">streetloom</span><span class="o">.</span><span class="n">dataset</span><span class="o">.</span><span class="n">OUTPUTS</span><span class="p">,</span>
+                      <span class="n">scenario</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">,</span> <span class="n">weather</span><span class="o">=</span><span class="s2">&quot;random&quot;</span><span class="p">,</span> <span class="n">max_steps</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">Dataset</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="n">env</span><span class="p">,</span> <span class="n">formats</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;coco&quot;</span><span class="p">,</span> <span class="s2">&quot;yolo&quot;</span><span class="p">,</span> <span class="s2">&quot;vqa&quot;</span><span class="p">),</span> <span class="n">every</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span> <span class="k">as</span> <span class="n">d</span><span class="p">:</span>
+    <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">60</span><span class="p">):</span> <span class="n">d</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>                     <span class="c1"># as env.step; every tenth step is written</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p><code>d.step(actions)</code> lets your own driver drive. A folder that already holds a dataset is refused.</p>
+<h2 id="formats">Formats</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>coco</code></td>
+<td>boxes, masks (RLE), track, distance, speed, visible share, 3D box</td>
+</tr>
+<tr>
+<td><code>yolo</code>, <code>yolo_seg</code></td>
+<td>boxes or outlines for Ultralytics, with <code>data.yaml</code></td>
+</tr>
+<tr>
+<td><code>kitti</code></td>
+<td>3D labels, calibration and LiDAR. Only cameras without distortion</td>
+</tr>
+<tr>
+<td><code>nuscenes</code></td>
+<td>the tables of nuScenes v1.0 with all cameras and the LiDAR</td>
+</tr>
+<tr>
+<td><code>mmdet3d</code></td>
+<td>the same, and the info files that <a href="mmdetection3d.html">MMDetection3D</a> reads</td>
+</tr>
+<tr>
+<td><code>video</code></td>
+<td>an mp4 for each scene and camera</td>
+</tr>
+<tr>
+<td><code>vqa</code></td>
+<td>questions with answers about pictures and scenes, in the layout of LLaVA</td>
+</tr>
+<tr>
+<td><code>maps</code></td>
+<td>depth, classes and instances as PNG</td>
+</tr>
+</tbody>
+</table></div>
+<p>Several can be written at once, from the same pictures.</p>
+<p>Two objects from a <code>vqa</code> file:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="p">{</span><span class="nt">&quot;from&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;human&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;value&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What should the car do next, and why?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;from&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;gpt&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;value&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Brake: a child is on the road ahead.&quot;</span><span class="p">}</span></code></pre></figure>
+
+<p>Answers follow from what the simulator knows, and nothing is asked about things that can hardly be seen.</p>
+<h2 id="scenes-and-splits">Scenes and splits</h2>
+<p>A scene is what one world does from one start to the next. Whole scenes go to <code>train</code> or <code>val</code>, so no scene is in both. <code>val=.2</code> keeps a fifth for validation.</p>
+<h2 id="find-frames">Find frames</h2>
+<p><code>frames.jsonl</code> is always written, and holds everything known about each frame. <code>Frames</code> searches it:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">frames</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">dataset</span><span class="o">.</span><span class="n">Frames</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+<span class="n">near</span> <span class="o">=</span> <span class="n">frames</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">classes</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;person&quot;</span><span class="p">,</span> <span class="s2">&quot;bicycle&quot;</span><span class="p">),</span> <span class="n">nearer</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+<span class="n">rain</span> <span class="o">=</span> <span class="n">frames</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">weather</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;rain&quot;</span><span class="p">,</span> <span class="s2">&quot;storm&quot;</span><span class="p">),</span> <span class="n">light</span><span class="o">=</span><span class="s2">&quot;red&quot;</span><span class="p">)</span>
+<span class="n">odd</span> <span class="o">=</span> <span class="n">frames</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">where</span><span class="o">=</span><span class="k">lambda</span> <span class="n">row</span><span class="p">:</span> <span class="n">row</span><span class="p">[</span><span class="s2">&quot;ego&quot;</span><span class="p">][</span><span class="s2">&quot;speed&quot;</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">10</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;cameras&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;objects&quot;</span><span class="p">])</span> <span class="o">&gt;</span> <span class="mi">5</span><span class="p">)</span>
+<span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;cameras&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;file&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">near</span><span class="p">[:</span><span class="mi">5</span><span class="p">]]</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>classes</code>, <code>at_least</code></td>
+<td>what must be there, and how many</td>
+</tr>
+<tr>
+<td><code>nearer</code>, <code>farther</code>, <code>visibility</code>, <code>moving</code></td>
+<td>distance in metres, visible share, whether it moves</td>
+</tr>
+<tr>
+<td><code>weather</code>, <code>light</code>, <code>scenario</code>, <code>split</code>, <code>camera</code></td>
+<td>names, one or several</td>
+</tr>
+<tr>
+<td><code>event</code></td>
+<td>something that happened since the frame before, such as <code>hit_person</code></td>
+</tr>
+<tr>
+<td><code>speed</code></td>
+<td>least and most speed of the car</td>
+</tr>
+<tr>
+<td><code>where</code></td>
+<td>a function of your own</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="train-on-it">Train on it</h2>
+<div class="cards"><a href="models.html"><b>Perception models</b><span>Which format suits which task, and how known networks do.</span></a><a href="pytorch.html"><b>PyTorch</b><span>A dataset for your <code>DataLoader</code>.</span></a><a href="mmdetection3d.html"><b>MMDetection3D</b><span>From the command to the config.</span></a></div>
+
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li>The visible share is an estimate: visible pixels against what such an object usually fills of its outer rectangle.</li>
+<li>The nuScenes tables were read with the official devkit 1.2, and its LiDAR points lie in its boxes.</li>
+<li>With <a href="neural-rendering.html">neural rendering</a> you can write repainted pictures yourself; the labels fit.</li>
+</ul></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="performance.html"><small>Previous</small>Performance and memory</a><a class="next" href="models.html"><small>Next</small>Perception models</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="datasets.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#without-code">Without code</a></li><li class="d2"><a href="#from-python">From Python</a></li><li class="d2"><a href="#formats">Formats</a></li><li class="d2"><a href="#scenes-and-splits">Scenes and splits</a></li><li class="d2"><a href="#find-frames">Find frames</a></li><li class="d2"><a href="#train-on-it">Train on it</a></li><li class="d2"><a href="#good-to-know">Good to know</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

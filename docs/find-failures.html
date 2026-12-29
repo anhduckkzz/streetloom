@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find failures | Streetloom docs</title>
+<meta name="description" content="Lets the simulator look for the situations in which your driver crashes, and tells how late each crash could still have been avoided.">
+<meta property="og:title" content="Find failures">
+<meta property="og:description" content="Lets the simulator look for the situations in which your driver crashes, and tells how late each crash could still have been avoided.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="find-failures.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html" aria-current=page>Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Drivers</p><button class="copy-page" type="button" data-md="find-failures.md">Copy page</button></div>
+    <h1>Find failures</h1>
+    <p class="about">Lets the simulator look for the situations in which your driver crashes, and tells how late each crash could still have been avoided.</p>
+    <article><p>A good driver crashes rarely, so waiting for it takes long. <code>search</code> tries hundreds of situations at once, looks at which came closest to a crash, changes those a little and tries again.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">streetloom.search</span><span class="w"> </span><span class="kn">import</span> <span class="n">search</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">policy</span><span class="p">(</span><span class="n">obs</span><span class="p">):</span>                                  <span class="c1"># as for env.step: (worlds, 2), throttle and steering</span>
+    <span class="n">speed</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;ego&quot;</span><span class="p">][:,</span> <span class="mi">3</span><span class="p">:</span><span class="mi">4</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">(</span><span class="mi">6</span> <span class="o">-</span> <span class="n">speed</span><span class="p">)</span> <span class="o">*</span> <span class="p">[[</span><span class="mf">.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]</span>                <span class="c1"># goes straight on at 6 m/s, whatever comes</span>
+
+<span class="n">report</span> <span class="o">=</span> <span class="n">search</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="s2">&quot;surprises&quot;</span><span class="p">,</span> <span class="n">tries</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span> <span class="n">worlds</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="p">)</span></code></pre></figure>
+
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>76 crashes in 600 tries; by chance 16 in 318
+  child_runs_out       14 in 30
+  person_steps_out     20 in 49
+  black_ice             8 in 45
+  ...
+0. child_runs_out (seed 1091057060, clear): hit_person after 4.60 s at 30 km/h; braking 1.0 s before still avoids it
+1. child_runs_out (seed 177501036, clear): hit_person after 5.80 s at 30 km/h; swerving hard left 0.8 s before still avoids it</code></pre></figure>
+
+<p>This is from <code>examples/find_failures.py</code>, a driver that brakes only for people who are already in its way.</p>
+<h2 id="without-code">Without code</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>search<span class="w"> </span>--policy<span class="w"> </span>my_driver:policy<span class="w"> </span>--tries<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--weather<span class="w"> </span>random<span class="w"> </span>--out<span class="w"> </span>failures
+streetloom<span class="w"> </span>replay<span class="w"> </span>failures/report.json<span class="w"> </span><span class="m">0</span><span class="w"> </span>worst.mp4<span class="w"> </span>--policy<span class="w"> </span>my_driver:policy</code></pre></figure>
+
+<p>The first writes the report and films the three worst crashes.</p>
+<h2 id="look-at-a-failure">Look at a failure</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="k">if</span> <span class="n">report</span><span class="o">.</span><span class="n">failures</span><span class="p">:</span>
+    <span class="n">worst</span> <span class="o">=</span> <span class="n">report</span><span class="o">.</span><span class="n">failures</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">env</span><span class="p">,</span> <span class="n">obs</span><span class="p">,</span> <span class="n">flags</span> <span class="ow">in</span> <span class="n">report</span><span class="o">.</span><span class="n">replay</span><span class="p">(</span><span class="n">worst</span><span class="p">,</span> <span class="n">policy</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">320</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">180</span><span class="p">):</span> <span class="k">pass</span>          <span class="c1"># step by step, with any sensors</span>
+
+    <span class="n">env</span> <span class="o">=</span> <span class="n">report</span><span class="o">.</span><span class="n">before</span><span class="p">(</span><span class="n">worst</span><span class="p">,</span> <span class="n">policy</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>                             <span class="c1"># stands 1.5 s before the crash</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">what_if</span><span class="p">({</span><span class="s2">&quot;brake&quot;</span><span class="p">:</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">&quot;as usual&quot;</span><span class="p">:</span> <span class="kc">None</span><span class="p">},</span> <span class="n">seconds</span><span class="o">=</span><span class="mi">3</span><span class="p">))</span>
+    <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+<span class="n">report</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;report.json&quot;</span><span class="p">)</span>                                                                    <span class="c1"># and Report.load</span></code></pre></figure>
+
+<p>A failure holds the scenario, the seed, the weather and the numbers that the scenario drew. That is all it takes to play it again, in the same version of Streetloom and with a policy that gives the same answers.</p>
+<h2 id="read-the-report">Read the report</h2>
+<ul>
+<li><strong>By chance</strong> counts only the tries that were drawn at random. Use this to say how often a driver crashes. The others were aimed at its weak spots, so the total says nothing about how good it is.</li>
+<li><strong>Failures</strong> come with the hardest first, at most three of each kind.</li>
+<li><strong>Avoidable</strong> is measured: the crash is driven again, and from moments ever closer to it, a quarter of a second apart, nine simple manoeuvres are tried. "No way out found" means that none of these worked within the last four seconds; a better manoeuvre may exist.</li>
+</ul>
+<h2 id="settings-that-matter">Settings that matter</h2>
+<ul>
+<li><code>scenarios</code>: <code>"surprises"</code> can be mastered by a good driver. In <code>"accidents"</code> others drive into the car, which is often nobody's fault but theirs. A list of names works too, also with your own <a href="plugins.html">scenarios</a>.</li>
+<li><code>aimed</code>: the share of tries that follow up on earlier ones, half by default. In our tests with two simple drivers this found about twice as many crashes as chance alone in the same number of tries, but not more kinds of crashes. Use 0 for the widest view.</li>
+<li><code>cameras</code> or <code>rig</code>: gives the policy pictures. Without them it gets numbers only, and 600 tries of 12 seconds take about 15 seconds on an RTX 4060 Laptop.</li>
+</ul>
+<p>The search knows the situations that the scenarios can produce. It cannot find what no scenario describes, and a driver that passes here has not been shown to be safe on a road.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="reinforcement-learning.html"><small>Previous</small>Reinforcement learning</a><a class="next" href="recording.html"><small>Next</small>Recording and replay</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="find-failures.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#without-code">Without code</a></li><li class="d2"><a href="#look-at-a-failure">Look at a failure</a></li><li class="d2"><a href="#read-the-report">Read the report</a></li><li class="d2"><a href="#settings-that-matter">Settings that matter</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

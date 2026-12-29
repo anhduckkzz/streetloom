@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Introduction | Streetloom docs</title>
+<meta name="description" content="Streetloom is a driving simulator whose main user is a program: a policy that learns, a pipeline that collects data, or an AI assistant that asks what happens next.">
+<meta property="og:title" content="Introduction">
+<meta property="og:description" content="Streetloom is a driving simulator whose main user is a program: a policy that learns, a pipeline that collects data, or an AI assistant that asks what happens next.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="introduction.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html" aria-current=page>Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Get started</p><button class="copy-page" type="button" data-md="introduction.md">Copy page</button></div>
+    <h1>Introduction</h1>
+    <p class="about">Streetloom is a driving simulator whose main user is a program: a policy that learns, a pipeline that collects data, or an AI assistant that asks what happens next.</p>
+    <article><p>A simulator is usually an application that a person opens, and that programs may also talk to. Streetloom is built the other way round. It is a Python package. You install it, call <code>make</code>, and get pictures, labels and vectors back, on a laptop, in a notebook or on a server without a screen. A window for people exists too, and is there for trying out maps.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;region&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">weather</span><span class="o">=</span><span class="s2">&quot;rain&quot;</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">([[</span><span class="mf">0.4</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]])</span>   <span class="c1"># throttle and steering</span>
+<span class="n">obs</span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>                                                     <span class="c1"># (1, 1, 720, 1280, 3)</span></code></pre></figure>
+
+<figure class="shot"><img alt="One moment in the region map, as the simulated camera sees it." src="../assets/img/rgb.webp" loading="lazy" /><figcaption>One moment in the region map, as the simulated camera sees it.</figcaption></figure>
+<h2 id="ways-to-connect">Ways to connect</h2>
+<p>The same simulator, with the same names for maps, weather and scenarios, can be reached in five ways.</p>
+<div class="cards"><a href="python.html"><b>Python</b><span><code>make</code>, <code>reset</code>, <code>step</code>. Tensors stay on the GPU. The full interface.</span></a><a href="mcp.html"><b>MCP</b><span>Fourteen tools for AI assistants: start a world, drive, look, place a child behind a van, write a dataset.</span></a><a href="cli.html"><b>Command line</b><span>Pictures, videos and datasets without writing code.</span></a><a href="configuration.html"><b>Configuration files</b><span>A whole run in one TOML file that you can keep and compare.</span></a><a href="remote.html"><b>Remote</b><span>The GPU in one machine, your program in another.</span></a><a href="plugins.html"><b>Plugins</b><span>Your own scenarios, rewards, sensors and networks, by name, in all of the above.</span></a></div>
+
+<h2 id="what-it-gives-you">What it gives you</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pictures</td>
+<td>colour, depth, classes, instances, normals, optical flow, events, 2D and 3D boxes</td>
+</tr>
+<tr>
+<td>Range sensors</td>
+<td>LiDAR and radar with real beam layouts, noise, rain and motion distortion</td>
+</tr>
+<tr>
+<td>Space</td>
+<td>voxel grids with classes and instances, lane maps, a view from above</td>
+</tr>
+<tr>
+<td>Known cars</td>
+<td>the sensors of nuPlan, Argoverse 2, Waymo, nuScenes, KITTI-360, PandaSet and others, by name</td>
+</tr>
+<tr>
+<td>World</td>
+<td>OpenDRIVE and OpenStreetMap roads, traffic, people, ten kinds of weather, 18 dangerous situations</td>
+</tr>
+<tr>
+<td>Datasets</td>
+<td>COCO, YOLO, KITTI, nuScenes, MMDetection3D, video, and questions with answers for vision-language models</td>
+</tr>
+<tr>
+<td>Networks</td>
+<td>datasets for PyTorch, and networks in ONNX, TensorRT, OpenVINO and TorchScript</td>
+</tr>
+<tr>
+<td>Tests</td>
+<td>a moment continued in several ways, and a search for the situations in which your driver crashes</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="what-it-is-careful-about">What it is careful about</h2>
+<p><strong>Memory.</strong> Six cameras of 1280 x 720 in a city with 1.3 GB of assets take about 0.5 to 0.7 GB of video memory, so your network has the rest of the card.</p>
+<p><strong>Repeatability.</strong> The same seed and the same actions give the same drive, and the same pictures bit for bit on the same machine.</p>
+<p><strong>Honesty.</strong> <a href="limits.html">Limits</a> lists what is simplified or missing. Read it before you rely on a result.</p>
+<h2 id="where-to-go-next">Where to go next</h2>
+<div class="cards"><a href="installation.html"><b>Installation</b><span>One command, on Windows and Linux.</span></a><a href="quickstart.html"><b>Quickstart</b><span>From nothing to a picture, a policy and a dataset.</span></a><a href="concepts.html"><b>Concepts</b><span>Worlds, steps, observations and names: ten minutes that save hours.</span></a><a href="models.html"><b>Perception models</b><span>Train and test detectors, segmentation and depth networks.</span></a><a href="platforms.html"><b>Colab and Kaggle</b><span>Rendering on free cloud GPUs, with measured speeds.</span></a></div></article>
+    <nav class="near" aria-label="Next pages"><a class="next" href="installation.html"><small>Next</small>Installation</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="introduction.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#ways-to-connect">Ways to connect</a></li><li class="d2"><a href="#what-it-gives-you">What it gives you</a></li><li class="d2"><a href="#what-it-is-careful-about">What it is careful about</a></li><li class="d2"><a href="#where-to-go-next">Where to go next</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command line | Streetloom docs</title>
+<meta name="description" content="Pictures, videos, datasets, maps and servers without writing code.">
+<meta property="og:title" content="Command line">
+<meta property="og:description" content="Pictures, videos, datasets, maps and servers without writing code.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="cli.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html" aria-current=page>Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Connect</p><button class="copy-page" type="button" data-md="cli.md">Copy page</button></div>
+    <h1>Command line</h1>
+    <p class="about">Pictures, videos, datasets, maps and servers without writing code.</p>
+    <article><p><code>streetloom</code> is installed together with the package. <code>python -m streetloom</code> does the same.</p>
+<h2 id="common-jobs">Common jobs</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>names<span class="w"> </span>scenario<span class="w">                                       </span><span class="c1"># what there is</span>
+streetloom<span class="w"> </span>render<span class="w"> </span>night.jpg<span class="w"> </span>--weather<span class="w"> </span>night_rain<span class="w"> </span>--size<span class="w"> </span>1920x1080
+streetloom<span class="w"> </span>render<span class="w"> </span>crash.mp4<span class="w"> </span>--scenario<span class="w"> </span>pile_up<span class="w"> </span>--seconds<span class="w"> </span><span class="m">12</span><span class="w">     </span><span class="c1"># needs streetloom[video]</span>
+streetloom<span class="w"> </span>render<span class="w"> </span>depth.png<span class="w"> </span>--output<span class="w"> </span>depth<span class="w"> </span>--map<span class="w"> </span>hills
+streetloom<span class="w"> </span>search<span class="w"> </span>--policy<span class="w"> </span>my_driver:policy<span class="w"> </span>--out<span class="w"> </span>failures<span class="w">      </span><span class="c1"># what makes a driver crash</span>
+streetloom<span class="w"> </span>convert<span class="w"> </span>district.osm<span class="w"> </span>district.xodr<span class="w">                   </span><span class="c1"># OpenStreetMap to OpenDRIVE</span>
+streetloom<span class="w"> </span><span class="nb">export</span><span class="w"> </span>natural<span class="w"> </span>natural.engine<span class="w"> </span>--half<span class="w">                 </span><span class="c1"># a network for TensorRT</span>
+streetloom<span class="w"> </span>init<span class="w"> </span>run.toml<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>streetloom<span class="w"> </span>run<span class="w"> </span>run.toml<span class="w"> </span>--set<span class="w"> </span>env.weather<span class="o">=</span>rain</code></pre></figure>
+
+<p>Every command answers <code>--help</code>. A command that fails says why in one line and returns a number other than 0, so it can be used in scripts.</p>
+<h2 id="all-commands">All commands</h2>
+<h3 id="doctor"><code>streetloom doctor</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom doctor [-h]
+
+check that everything streetloom needs is there
+
+options:
+  -h, --help  show this help message and exit</code></pre></figure><h3 id="download"><code>streetloom download</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom download [-h] what [what ...]
+
+download the city data (city) or the weights of a network (natural, cityscapes, vistas)
+
+positional arguments:
+  what
+
+options:
+  -h, --help  show this help message and exit</code></pre></figure><h3 id="names"><code>streetloom names</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom names [-h] [--json] [kind]
+
+list what can be given by name: maps, scenarios, weather, rigs, ...
+
+positional arguments:
+  kind
+
+options:
+  -h, --help  show this help message and exit
+  --json</code></pre></figure><h3 id="init"><code>streetloom init</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom init [-h] [file]
+
+write an example configuration
+
+positional arguments:
+  file
+
+options:
+  -h, --help  show this help message and exit</code></pre></figure><h3 id="run"><code>streetloom run</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom run [-h] [--set PART.NAME=VALUE] file
+
+drive, and write a dataset, as a configuration file says
+
+positional arguments:
+  file
+
+options:
+  -h, --help            show this help message and exit
+  --set PART.NAME=VALUE
+                        change a setting, such as env.weather=rain</code></pre></figure><h3 id="render"><code>streetloom render</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom render [-h] [--map MAP] [--weather WEATHER] [--scenario SCENARIO]
+                         [--cameras {front,surround}] [--rig RIG] [--size SIZE]
+                         [--output {rgb,depth,semantic,instance,normal,edges}]
+                         [--neural NEURAL] [--seed SEED] [--after AFTER]
+                         [--seconds SECONDS] [--vehicles VEHICLES]
+                         [--pedestrians PEDESTRIANS]
+                         out
+
+make a picture (.png, .jpg) or a video (.mp4)
+
+positional arguments:
+  out
+
+options:
+  -h, --help            show this help message and exit
+  --map MAP
+  --weather WEATHER
+  --scenario SCENARIO
+  --cameras {front,surround}
+  --rig RIG
+  --size SIZE
+  --output {rgb,depth,semantic,instance,normal,edges}
+  --neural NEURAL       repaint with this network
+  --seed SEED
+  --after AFTER         seconds to drive first
+  --seconds SECONDS     length of a video
+  --vehicles VEHICLES
+  --pedestrians PEDESTRIANS</code></pre></figure><h3 id="convert"><code>streetloom convert</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom convert [-h] [--left-hand] [--service] [--tracks]
+                          [--bounds SOUTH WEST NORTH EAST]
+                          source target
+
+turn an OpenStreetMap file into an OpenDRIVE map
+
+positional arguments:
+  source
+  target
+
+options:
+  -h, --help            show this help message and exit
+  --left-hand
+  --service
+  --tracks
+  --bounds SOUTH WEST NORTH EAST</code></pre></figure><h3 id="dataset-make"><code>streetloom dataset make</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom dataset make [-h] [--frames FRAMES] [--formats FORMATS]
+                                         [--every EVERY] [--scene SCENE] [--worlds WORLDS]
+                                         [--cameras CAMERAS] [--rig RIG] [--size SIZE]
+                                         [--lidar LIDAR] [--weather WEATHER] [--map MAP]
+                                         [--scenario SCENARIO] [--seed SEED] [--val VAL]
+                                         [--vehicles VEHICLES] [--pedestrians PEDESTRIANS]
+                                         [--go-on]
+                                         folder
+
+positional arguments:
+  folder
+
+options:
+  -h, --help            show this help message and exit
+  --frames FRAMES       how many frames each world gives
+  --formats FORMATS
+  --every EVERY
+  --scene SCENE         frames until a scene ends
+  --worlds WORLDS
+  --cameras CAMERAS
+  --rig RIG
+  --size SIZE
+  --lidar LIDAR
+  --weather WEATHER
+  --map MAP
+  --scenario SCENARIO   a name from streetloom.scenario, or all
+  --seed SEED
+  --val VAL
+  --vehicles VEHICLES
+  --pedestrians PEDESTRIANS
+  --go-on               scenes go on after a collision</code></pre></figure><h3 id="dataset-find"><code>streetloom dataset find</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom dataset find [-h] [--class CLASSES] [--nearer NEARER]
+                                         [--farther FARTHER] [--at-least AT_LEAST]
+                                         [--weather WEATHER] [--event EVENT]
+                                         [--scenario SCENARIO] [--split SPLIT]
+                                         [--light LIGHT]
+                                         folder
+
+positional arguments:
+  folder
+
+options:
+  -h, --help           show this help message and exit
+  --class CLASSES
+  --nearer NEARER
+  --farther FARTHER
+  --at-least AT_LEAST
+  --weather WEATHER
+  --event EVENT
+  --scenario SCENARIO
+  --split SPLIT
+  --light LIGHT</code></pre></figure><h3 id="search"><code>streetloom search</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom search [-h] [--policy MODULE:FUNCTION]
+                         [--scenarios SCENARIOS [SCENARIOS ...]] [--tries TRIES]
+                         [--seconds SECONDS] [--worlds WORLDS] [--weather WEATHER]
+                         [--map MAP] [--cameras {front,surround}] [--rig RIG]
+                         [--size SIZE] [--seed SEED] [--keep KEEP] [--videos VIDEOS]
+                         [--out OUT]
+
+find the situations in which a driver crashes
+
+options:
+  -h, --help            show this help message and exit
+  --policy MODULE:FUNCTION
+                        called with the observations, returns (worlds, 2) throttle and
+                        steering; without it the built-in driver is tried
+  --scenarios SCENARIOS [SCENARIOS ...]
+                        surprises, accidents, all, or names
+  --tries TRIES
+  --seconds SECONDS     length of a try
+  --worlds WORLDS       tries at the same time
+  --weather WEATHER     a name or random
+  --map MAP
+  --cameras {front,surround}
+                        pictures for the policy; without it the policy gets numbers only
+  --rig RIG
+  --size SIZE
+  --seed SEED
+  --keep KEEP           how many failures to report
+  --videos VIDEOS
+  --out OUT</code></pre></figure><h3 id="replay"><code>streetloom replay</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom replay [-h] [--policy MODULE:FUNCTION] [--size SIZE] report number out
+
+film a failure that search has found
+
+positional arguments:
+  report
+  number
+  out
+
+options:
+  -h, --help            show this help message and exit
+  --policy MODULE:FUNCTION
+  --size SIZE</code></pre></figure><h3 id="export"><code>streetloom export</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom export [-h] [--size SIZE] [--half] source target
+
+write a network for neural rendering, or an .onnx file, as .onnx, .engine (TensorRT), .xml
+(OpenVINO), .ts or .pt2
+
+positional arguments:
+  source       natural, cityscapes, vistas, a file of weights, or an .onnx file
+  target
+
+options:
+  -h, --help   show this help message and exit
+  --size SIZE
+  --half       16 bit numbers, for GPUs</code></pre></figure><h3 id="serve"><code>streetloom serve</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom serve [-h] [--host HOST] [--port PORT] [--token TOKEN] [--most MOST]
+
+let programs on other machines drive (see streetloom.connect)
+
+options:
+  -h, --help     show this help message and exit
+  --host HOST
+  --port PORT
+  --token TOKEN  or in the environment variable STREETLOOM_TOKEN
+  --most MOST    how many may be connected at once</code></pre></figure><h3 id="mcp"><code>streetloom mcp</code></h3><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>usage: streetloom mcp [-h] [--http] [--port PORT]
+
+serve the simulator to AI assistants over the Model Context Protocol
+
+options:
+  -h, --help   show this help message and exit
+  --http       over HTTP on this machine instead of standard input and output
+  --port PORT</code></pre></figure></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="mcp.html"><small>Previous</small>MCP for AI assistants</a><a class="next" href="configuration.html"><small>Next</small>Configuration files</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="cli.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#common-jobs">Common jobs</a></li><li class="d2"><a href="#all-commands">All commands</a></li><li class="d3"><a href="#doctor">streetloom doctor</a></li><li class="d3"><a href="#download">streetloom download</a></li><li class="d3"><a href="#names">streetloom names</a></li><li class="d3"><a href="#init">streetloom init</a></li><li class="d3"><a href="#run">streetloom run</a></li><li class="d3"><a href="#render">streetloom render</a></li><li class="d3"><a href="#convert">streetloom convert</a></li><li class="d3"><a href="#dataset-make">streetloom dataset make</a></li><li class="d3"><a href="#dataset-find">streetloom dataset find</a></li><li class="d3"><a href="#search">streetloom search</a></li><li class="d3"><a href="#replay">streetloom replay</a></li><li class="d3"><a href="#export">streetloom export</a></li><li class="d3"><a href="#serve">streetloom serve</a></li><li class="d3"><a href="#mcp">streetloom mcp</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather and light | Streetloom docs</title>
+<meta name="description" content="Ten presets, a free mix, and what each does to pictures and tyres.">
+<meta property="og:title" content="Weather and light">
+<meta property="og:description" content="Ten presets, a free mix, and what each does to pictures and tyres.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="weather.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html" aria-current=page>Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">World</p><button class="copy-page" type="button" data-md="weather.md">Copy page</button></div>
+    <h1>Weather and light</h1>
+    <p class="about">Ten presets, a free mix, and what each does to pictures and tyres.</p>
+    <article><p><code>weather</code> takes a name, a list with one name for each world, or <code>"random"</code>, which draws again at every start.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+<span class="n">streetloom</span><span class="o">.</span><span class="n">WEATHER</span>          <span class="c1"># clear, morning, cloudy, sunset, mist, night, rain, night_rain, after_rain, storm</span></code></pre></figure>
+
+<figure class="shot"><img alt="clear" src="../assets/img/w_clear.webp" loading="lazy" /><figcaption>clear</figcaption></figure>
+<figure class="shot"><img alt="sunset" src="../assets/img/w_sunset.webp" loading="lazy" /><figcaption>sunset</figcaption></figure>
+<figure class="shot"><img alt="mist" src="../assets/img/w_mist.webp" loading="lazy" /><figcaption>mist</figcaption></figure>
+<figure class="shot"><img alt="rain" src="../assets/img/w_rain.webp" loading="lazy" /><figcaption>rain</figcaption></figure>
+<figure class="shot"><img alt="night_rain" src="../assets/img/w_night_rain.webp" loading="lazy" /><figcaption>night_rain</figcaption></figure>
+<h2 id="a-mix-of-your-own">A mix of your own</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">worlds</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">320</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">180</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">set_weather</span><span class="p">(</span><span class="s2">&quot;cloudy&quot;</span><span class="p">,</span> <span class="n">wet</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">rain</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">fog</span><span class="o">=</span><span class="mf">0.01</span><span class="p">)</span>       <span class="c1"># all worlds</span>
+<span class="n">env</span><span class="o">.</span><span class="n">set_weather</span><span class="p">(</span><span class="s2">&quot;morning&quot;</span><span class="p">,</span> <span class="n">world</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>                        <span class="c1"># only the second one</span>
+<span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">();</span> <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Range</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sky</code></td>
+<td>clear, morning, cloudy, sunset, mist, night</td>
+<td>light and clouds</td>
+</tr>
+<tr>
+<td><code>wet</code></td>
+<td>0 to 1</td>
+<td>puddles, reflections, and less grip</td>
+</tr>
+<tr>
+<td><code>rain</code></td>
+<td>0 to 1</td>
+<td>falling rain</td>
+</tr>
+<tr>
+<td><code>fog</code></td>
+<td>density per metre</td>
+<td>0.02 is thick</td>
+</tr>
+<tr>
+<td><code>night</code></td>
+<td>0 to 1</td>
+<td>street lamps, headlamps and lit windows</td>
+</tr>
+</tbody>
+</table></div>
+<p>It lasts until the next reset.</p>
+<h2 id="what-else-changes">What else changes</h2>
+<ul>
+<li>Wet roads have less <a href="driving.html#tyres">grip</a>.</li>
+<li>Rain and fog weaken a realistic <a href="lidar-radar.html#realism">LiDAR</a> and give false returns.</li>
+<li><code>drops</code> on a <a href="cameras.html#effects-of-the-lens">camera</a> collects rain on the lens.</li>
+</ul>
+<p>Street lamps and headlamps light the road but cast no shadows.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="scenarios.html"><small>Previous</small>Scenarios</a><a class="next" href="driving.html"><small>Next</small>The car you drive</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="weather.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#a-mix-of-your-own">A mix of your own</a></li><li class="d2"><a href="#what-else-changes">What else changes</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

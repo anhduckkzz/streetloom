@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog | Streetloom docs</title>
+<meta name="description" content="What changed between versions.">
+<meta property="og:title" content="Changelog">
+<meta property="og:description" content="What changed between versions.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="changelog.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html" aria-current=page>Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="changelog.md">Copy page</button></div>
+    <h1>Changelog</h1>
+    <p class="about">What changed between versions.</p>
+    <article><h2 id="0-2-0">0.2.0</h2>
+<p><strong>Install and connect</strong></p>
+<ul>
+<li>One Python package, on Windows and Linux, with the library inside. <code>streetloom download city</code> fetches the city.</li>
+<li>Renders on Linux without a display or a Vulkan loader, tried on Colab and Kaggle.</li>
+<li>The command <code>streetloom</code>, configuration files, <code>streetloom.connect</code> for simulators on other machines, an MCP server for AI assistants, and plugins.</li>
+<li>Gymnasium environments.</li>
+</ul>
+<p><strong>What if, and finding failures</strong></p>
+<ul>
+<li><code>env.save</code>, <code>restore</code> and <code>branch</code> keep a moment of a world and continue it in others. <code>env.what_if</code> compares ways to go on. See <a href="what-if.html">What if</a>.</li>
+<li><code>streetloom.search</code> looks for the situations in which a driver crashes and measures how late each crash could still be avoided. See <a href="find-failures.html">Find failures</a>.</li>
+</ul>
+<p><strong>Data and models</strong></p>
+<ul>
+<li>Each traffic light has a box and a number of its own, in 2D and 3D, in <code>instance</code> and for LiDAR. Until now the two lights of a post shared one box that held the space between them.</li>
+<li><a href="models.html">Perception models</a>: examples and results for YOLO, DeepLabV3 and Depth Anything.</li>
+<li><a href="pytorch.html">PyTorch datasets</a> from files or straight from the simulator.</li>
+<li>The dataset format <code>mmdet3d</code> for <a href="mmdetection3d.html">MMDetection3D</a>.</li>
+<li><code>streetloom.models</code> and <code>streetloom export</code> run and write <a href="model-formats.html">ONNX, TensorRT, OpenVINO and TorchScript</a>.</li>
+<li>Fixed: LiDAR points in the formats <code>kitti</code> and <code>nuscenes</code> were shifted by the place of the sensor. Write such datasets again.</li>
+</ul>
+<p><strong>World</strong></p>
+<ul>
+<li>The region map: motorway, tunnel, bridges, ferry, suburbs, farmland and dirt roads.</li>
+<li>OpenStreetMap files.</li>
+<li>18 scenarios with surprises and accidents. People and cyclists fall. Collisions by mass.</li>
+<li>Cyclists come off by physics: they let go, put out an arm and a foot, land on their side, slide, and lie apart from the bicycle. This also works in the country, where no pedestrians live.</li>
+<li>People on foot fall by physics too, when they stumble and when a car hits them, and get up from where they lie.</li>
+<li>Fixed: LiDAR and ray-traced shadows missed cyclists and anybody lying on the road. Record such LiDAR data again.</li>
+<li>Less video memory: the poses of a person share what is the same in all of them, and LiDAR keeps smaller shapes. Images and points are unchanged.</li>
+<li>Fixed: drivers could overlook somebody lying across the road beside the middle of the lane.</li>
+<li>Where roads lie over each other, cars and people placed by a scenario stand on the level of the ego. Until now they could float above an underpass.</li>
+<li>A model of tyres, engine and gearbox for the own car.</li>
+</ul>
+<p><strong>Sensors and data</strong></p>
+<ul>
+<li>Rigs of nine known cars. Voxels. Optical flow, normals, events and boxes. Radar and several LiDARs.</li>
+<li>Lens models, exposure, noise, motion blur, flare and raindrops.</li>
+<li>Neural rendering with three networks, and less flicker.</li>
+<li>Outlines and lane maps.</li>
+<li>Datasets in COCO, YOLO, KITTI, nuScenes, video and questions with answers, and a search over them.</li>
+<li>Recording and replay.</li>
+</ul>
+<h2 id="0-1-0">0.1.0</h2>
+<p>First release: city, traffic, cameras, LiDAR and many worlds on Windows.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="limits.html"><small>Previous</small>Limits</a><a class="next" href="license.html"><small>Next</small>Licence and credits</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

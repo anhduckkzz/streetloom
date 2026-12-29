@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMDetection3D | Streetloom docs</title>
+<meta name="description" content="3D detection from LiDAR and cameras, with info files that MMDetection3D reads without a conversion step.">
+<meta property="og:title" content="MMDetection3D">
+<meta property="og:description" content="3D detection from LiDAR and cameras, with info files that MMDetection3D reads without a conversion step.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="mmdetection3d.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html" aria-current=page>MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and models</p><button class="copy-page" type="button" data-md="mmdetection3d.md">Copy page</button></div>
+    <h1>MMDetection3D</h1>
+    <p class="about">3D detection from LiDAR and cameras, with info files that MMDetection3D reads without a conversion step.</p>
+    <article><p>The format <code>mmdet3d</code> writes the tables of nuScenes and, next to them, the info files that MMDetection3D otherwise makes with <code>create_data.py</code>.</p>
+<div class="steps"><section><h3 id="write-the-dataset">Write the dataset</h3>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>dataset<span class="w"> </span>make<span class="w"> </span>data<span class="w"> </span>--rig<span class="w"> </span>nuscenes<span class="w"> </span>--formats<span class="w"> </span>mmdet3d<span class="w"> </span>--frames<span class="w"> </span><span class="m">500</span><span class="w"> </span>--scenario<span class="w"> </span>all</code></pre></figure>
+
+<p>The rig <code>nuscenes</code> has six cameras and a LiDAR in the places of the real car. Other <a href="rigs.html">rigs</a> work too.</p></section><section><h3 id="point-the-config-at-it">Point the config at it</h3>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">train_dataloader</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">dataset</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
+    <span class="nb">type</span><span class="o">=</span><span class="s2">&quot;NuScenesDataset&quot;</span><span class="p">,</span>
+    <span class="n">data_root</span><span class="o">=</span><span class="s2">&quot;data/nuscenes/&quot;</span><span class="p">,</span>
+    <span class="n">ann_file</span><span class="o">=</span><span class="s2">&quot;nuscenes_infos_train.pkl&quot;</span><span class="p">,</span>
+    <span class="n">box_type_3d</span><span class="o">=</span><span class="s2">&quot;LiDAR&quot;</span><span class="p">,</span>
+    <span class="n">data_prefix</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
+        <span class="n">pts</span><span class="o">=</span><span class="s2">&quot;samples/LIDAR_TOP&quot;</span><span class="p">,</span>
+        <span class="n">CAM_FRONT</span><span class="o">=</span><span class="s2">&quot;samples/CAM_FRONT&quot;</span><span class="p">,</span>
+        <span class="c1"># ... and the other cameras</span>
+    <span class="p">)))</span></code></pre></figure>
+
+<p>The files for validation are in <code>nuscenes_infos_val.pkl</code>.</p></section><section><h3 id="adapt-the-pipeline">Adapt the pipeline</h3>
+<p>Remove <code>LoadPointsFromMultiSweeps</code>: only whole frames are written, without sweeps between them.</p></section></div>
+
+<h2 id="what-the-files-hold">What the files hold</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Points</td>
+<td>x, y, z, intensity and ring, in the frame of the LiDAR</td>
+</tr>
+<tr>
+<td>LiDAR boxes</td>
+<td>centre, length, width, height, yaw, velocity, and the number of points inside</td>
+</tr>
+<tr>
+<td>Camera boxes</td>
+<td>the same objects in the frame of each camera, with 2D box, depth and attribute</td>
+</tr>
+<tr>
+<td>Classes</td>
+<td>the ten of the nuScenes detection task. Those that the simulator does not have stay empty</td>
+</tr>
+</tbody>
+</table></div>
+<aside class="box warning"><strong>Warning</strong><div><p>Without a LiDAR on the car, set <code>use_valid_flag=True</code>. Otherwise all boxes are dropped, because none contains any points.</p></div></aside>
+
+<h2 id="what-was-tested">What was tested</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NuScenesDataset</code> of MMDetection3D 1.4.0</td>
+<td>loads the LiDAR and the camera boxes</td>
+</tr>
+<tr>
+<td>nuScenes devkit 1.2.0</td>
+<td>loads the tables, and 95 % of the labelled points lie in the boxes it computes</td>
+</tr>
+<tr>
+<td>Training a 3D detector</td>
+<td>not tried yet</td>
+</tr>
+</tbody>
+</table></div></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="pytorch.html"><small>Previous</small>PyTorch</a><a class="next" href="model-formats.html"><small>Next</small>ONNX, TensorRT and OpenVINO</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="mmdetection3d.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d3"><a href="#write-the-dataset">Write the dataset</a></li><li class="d3"><a href="#point-the-config-at-it">Point the config at it</a></li><li class="d3"><a href="#adapt-the-pipeline">Adapt the pipeline</a></li><li class="d2"><a href="#what-the-files-hold">What the files hold</a></li><li class="d2"><a href="#what-was-tested">What was tested</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

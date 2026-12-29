@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural rendering | Streetloom docs</title>
+<meta name="description" content="A small network repaints the pictures so that they look more like those of a real camera. Labels still fit.">
+<meta property="og:title" content="Neural rendering">
+<meta property="og:description" content="A small network repaints the pictures so that they look more like those of a real camera. Labels still fit.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="neural-rendering.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html" aria-current=page>Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Sensors</p><button class="copy-page" type="button" data-md="neural-rendering.md">Copy page</button></div>
+    <h1>Neural rendering</h1>
+    <p class="about">A small network repaints the pictures so that they look more like those of a real camera. Labels still fit.</p>
+    <article><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">neural</span><span class="o">=</span><span class="s2">&quot;natural&quot;</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">[</span><span class="s2">&quot;neural&quot;</span><span class="p">]</span>                           <span class="c1"># shape and type of obs[&quot;rgb&quot;], which stays as it was</span></code></pre></figure>
+
+<figure class="shot"><img alt="The same moment as on the first page, repainted by &quot;natural&quot;." src="../assets/img/neural.webp" loading="lazy" /><figcaption>The same moment as on the first page, repainted by &quot;natural&quot;.</figcaption></figure>
+<p>The network changes colours and surfaces, not where things are. Depth, classes and boxes therefore still belong to the repainted picture.</p>
+<h2 id="networks">Networks</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Look</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>natural</code></td>
+<td>calm colours close to those of a modern camera; the best place to start</td>
+</tr>
+<tr>
+<td><code>cityscapes</code></td>
+<td>the greenish, flat look of the Cityscapes dataset</td>
+</tr>
+<tr>
+<td><code>vistas</code></td>
+<td>strong colours, like phone and dashcam pictures; bright lines can bleed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Weights are downloaded the first time, 25 MB each: <code>streetloom download natural</code>. They come from <a href="https://github.com/stefanos50/HyPER-GAN" rel="noopener">HyPER-GAN</a> by Stefanos Pasios and Nikos Nikolaidis, under the MIT licence.</p>
+<h2 id="settings">Settings</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">neural</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="s2">&quot;natural&quot;</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="mf">.7</span><span class="p">,</span> <span class="n">steady</span><span class="o">=</span><span class="mf">.8</span><span class="p">),</span> <span class="n">outputs</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;rgb&quot;</span><span class="p">,</span> <span class="s2">&quot;flow&quot;</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>weights</code></td>
+<td></td>
+<td>a name, a file, or a function</td>
+</tr>
+<tr>
+<td><code>amount</code></td>
+<td>1</td>
+<td>less than 1 mixes the original in</td>
+</tr>
+<tr>
+<td><code>steady</code></td>
+<td>0</td>
+<td>up to 1: carries what was painted along with the motion of the picture, which calms flickering. Needs the output <code>flow</code></td>
+</tr>
+<tr>
+<td><code>half</code></td>
+<td><code>True</code></td>
+<td>half precision on the GPU, twice as fast</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="flicker">Flicker</h2>
+<p>Each picture is painted on its own, so fine detail may change from one to the next. We measured how much neighbouring pictures differ after their motion is taken out, in grey levels of 255. Lower is calmer.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Scene</th>
+<th>Original</th>
+<th>Repainted</th>
+<th>With <code>steady=.8</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Street by day</td>
+<td>3.81</td>
+<td>4.61</td>
+<td>3.58</td>
+</tr>
+<tr>
+<td>Second street</td>
+<td>3.19</td>
+<td>4.03</td>
+<td>3.07</td>
+</tr>
+<tr>
+<td>Open road</td>
+<td>1.93</td>
+<td>2.33</td>
+<td>1.91</td>
+</tr>
+<tr>
+<td>Rain at night</td>
+<td>3.83</td>
+<td>3.58</td>
+<td>3.05</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>steady</code> costs about 3 ms for a picture of 1280 x 720 on an RTX 4060 Laptop, where painting takes about 23 ms.</p>
+<h2 id="your-own-network">Your own network</h2>
+<p>Anything that turns pictures into pictures fits. It gets a batch <code>(n, 3, height, width)</code> in [-1, 1] and returns the same.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">streetloom</span><span class="w"> </span><span class="kn">import</span> <span class="n">plugins</span>
+
+<span class="nd">@plugins</span><span class="o">.</span><span class="n">network</span><span class="p">(</span><span class="s2">&quot;grey&quot;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">grey</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">x</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">expand_as</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">neural</span><span class="o">=</span><span class="s2">&quot;grey&quot;</span><span class="p">)</span></code></pre></figure>
+
+<p>Files that you train with HyPER-GAN work as they are: <code>neural="mine.pth"</code>. Files are read with PyTorch's <code>weights_only</code>, so they cannot run code. Networks in <a href="model-formats.html">ONNX, TensorRT or OpenVINO</a> fit as well: <code>neural="mine.onnx"</code>.</p>
+<p>For large generative models, see <a href="control-signals.html">Control signals</a>: record what they need and run them afterwards.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="voxels.html"><small>Previous</small>Voxels and occupancy</a><a class="next" href="control-signals.html"><small>Next</small>Control signals</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="neural-rendering.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#networks">Networks</a></li><li class="d2"><a href="#settings">Settings</a></li><li class="d2"><a href="#flicker">Flicker</a></li><li class="d2"><a href="#your-own-network">Your own network</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

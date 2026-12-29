@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python | Streetloom docs</title>
+<meta name="description" content="The full interface: make an environment, reset it, step it, and reach into the world while it runs.">
+<meta property="og:title" content="Python">
+<meta property="og:description" content="The full interface: make an environment, reset it, step it, and reach into the world while it runs.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="python.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html" aria-current=page>Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Connect</p><button class="copy-page" type="button" data-md="python.md">Copy page</button></div>
+    <h1>Python</h1>
+    <p class="about">The full interface: make an environment, reset it, step it, and reach into the world while it runs.</p>
+    <article><h2 id="make">Make</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span>
+    <span class="n">worlds</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>                          <span class="c1"># independent worlds, stepped together</span>
+    <span class="nb">map</span><span class="o">=</span><span class="s2">&quot;region&quot;</span><span class="p">,</span>                      <span class="c1"># a name, an .xodr or an .osm file</span>
+    <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span>                   <span class="c1"># or &quot;surround&quot;, a list of dicts, or None</span>
+    <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span>
+    <span class="n">outputs</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;rgb&quot;</span><span class="p">,</span> <span class="s2">&quot;depth&quot;</span><span class="p">,</span> <span class="s2">&quot;semantic&quot;</span><span class="p">,</span> <span class="s2">&quot;boxes&quot;</span><span class="p">),</span>
+    <span class="n">weather</span><span class="o">=</span><span class="s2">&quot;random&quot;</span><span class="p">,</span>
+    <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span>                      <span class="c1"># &quot;cuda&quot; for tensors that stay on the GPU</span>
+<span class="p">)</span></code></pre></figure>
+
+<p><code>make</code> takes about sixty settings, all optional. <a href="settings.html">Settings</a> explains each. A setting that does not exist raises an error, so typing mistakes do not pass unnoticed.</p>
+<h2 id="reset-and-step">Reset and step</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">([[</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span> <span class="o">*</span> <span class="mi">4</span><span class="p">)</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>obs</code></td>
+<td>a dict, see <a href="observations.html">Observations</a></td>
+</tr>
+<tr>
+<td><code>reward</code></td>
+<td>one number for each world</td>
+</tr>
+<tr>
+<td><code>terminated</code></td>
+<td>the car crashed, left the road or left its route</td>
+</tr>
+<tr>
+<td><code>truncated</code></td>
+<td>the episode reached <code>max_steps</code> or the end of the map</td>
+</tr>
+<tr>
+<td><code>info["flags"]</code></td>
+<td>what exactly happened, see <a href="observations.html#flags">flags</a></td>
+</tr>
+<tr>
+<td><code>info["ego_before_reset"]</code></td>
+<td>the state of the car before a finished world started again</td>
+</tr>
+<tr>
+<td><code>info["steps"]</code></td>
+<td>steps since the start of each episode</td>
+</tr>
+</tbody>
+</table></div>
+<p>Finished worlds start again at once, and <code>obs</code> already shows the new start. With <code>auto_reset=False</code> you do it yourself: <code>env.reset(worlds=[2])</code>.</p>
+<h2 id="on-the-gpu">On the GPU</h2>
+<p>With <code>device="cuda"</code> the pictures are PyTorch tensors in the simulator's own video memory. Nothing is copied through the processor.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">worlds</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">72</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;rgb&quot;</span><span class="p">,),</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">][:,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">permute</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">float</span><span class="p">()</span> <span class="o">/</span> <span class="mi">255</span>       <span class="c1"># a new tensor: safe to keep</span></code></pre></figure>
+
+<h2 id="while-it-runs">While it runs</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span><span class="o">.</span><span class="n">set_weather</span><span class="p">(</span><span class="s2">&quot;sunset&quot;</span><span class="p">,</span> <span class="n">fog</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">world</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>                   <span class="c1"># now, for one world</span>
+<span class="n">world</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">world</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>                                           <span class="c1"># its cars, people and triggers</span>
+<span class="n">world</span><span class="o">.</span><span class="n">car</span><span class="p">(</span><span class="n">ahead</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">&quot;bus&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">lanes</span><span class="p">(</span><span class="n">world</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">radius</span><span class="o">=</span><span class="mi">60</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;kind&quot;</span><span class="p">]</span>                       <span class="c1"># the lane map round the car</span>
+<span class="n">env</span><span class="o">.</span><span class="n">stats</span><span class="p">()[</span><span class="s2">&quot;vram_mib&quot;</span><span class="p">]</span>                                        <span class="c1"># video memory of the process</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p><a href="scenarios.html">Scenarios</a> shows everything that a <code>world</code> can do.</p>
+<h2 id="a-policy-of-your-own">A policy of your own</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">drive</span><span class="p">(</span><span class="n">obs</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Follows the route and brakes for what is ahead.&quot;&quot;&quot;</span>
+    <span class="n">ego</span><span class="p">,</span> <span class="n">route</span><span class="p">,</span> <span class="n">objects</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;ego&quot;</span><span class="p">],</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;route&quot;</span><span class="p">],</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;objects&quot;</span><span class="p">]</span>
+    <span class="n">target</span> <span class="o">=</span> <span class="n">route</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]</span>                                                   <span class="c1"># a point some metres along the route</span>
+    <span class="n">steering</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">arctan2</span><span class="p">(</span><span class="n">target</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">target</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">near</span> <span class="o">=</span> <span class="p">(</span><span class="n">objects</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">7</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">objects</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">objects</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1.8</span><span class="p">)</span>
+    <span class="n">gap</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">near</span><span class="p">,</span> <span class="n">objects</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="mi">99</span><span class="p">)</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">wanted</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">gap</span> <span class="o">-</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">*</span> <span class="mf">.5</span><span class="p">)</span>
+    <span class="n">red</span> <span class="o">=</span> <span class="p">(</span><span class="n">ego</span><span class="p">[:,</span> <span class="mi">9</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">ego</span><span class="p">[:,</span> <span class="mi">10</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">15</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">red</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">((</span><span class="n">wanted</span> <span class="o">-</span> <span class="n">ego</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">])</span> <span class="o">*</span> <span class="mf">.4</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span> <span class="n">steering</span><span class="p">],</span> <span class="mi">1</span><span class="p">)</span>
+
+<span class="k">with</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">worlds</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">env</span><span class="p">:</span>
+    <span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">100</span><span class="p">):</span> <span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">drive</span><span class="p">(</span><span class="n">obs</span><span class="p">))</span></code></pre></figure>
+
+<p><code>examples/drive.py</code> in the repository has a more careful one.</p>
+<h2 id="several-environments">Several environments</h2>
+<p>Each environment has its own renderer and memory. One with many worlds is much cheaper than many with one, because meshes and textures are shared. Use several only for different maps or sensors.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="troubleshooting.html"><small>Previous</small>Troubleshooting</a><a class="next" href="mcp.html"><small>Next</small>MCP for AI assistants</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="python.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#make">Make</a></li><li class="d2"><a href="#reset-and-step">Reset and step</a></li><li class="d2"><a href="#on-the-gpu">On the GPU</a></li><li class="d2"><a href="#while-it-runs">While it runs</a></li><li class="d2"><a href="#a-policy-of-your-own">A policy of your own</a></li><li class="d2"><a href="#several-environments">Several environments</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+# Streetloom
+
+> Driving simulator for programs: reinforcement learning, planning, perception, synthetic data and AI agents. Rust and Vulkan inside, Python, MCP and a command line outside.
+
+## Get started
+
+- [Introduction](https://anhduckkzz.github.io/streetloom/docs/introduction.md): Streetloom is a driving simulator whose main user is a program: a policy that learns, a pipeline that collects data, or an AI assistant that asks what happens next.
+- [Installation](https://anhduckkzz.github.io/streetloom/docs/installation.md): One build and one download. No separate engine and no display server.
+- [Quickstart](https://anhduckkzz.github.io/streetloom/docs/quickstart.md): A picture, a drive, a policy, a dangerous situation and a dataset, each in a few lines.
+- [Concepts](https://anhduckkzz.github.io/streetloom/docs/concepts.md): The few ideas that everything else is made of.
+- [Colab, Kaggle and servers](https://anhduckkzz.github.io/streetloom/docs/platforms.md): Streetloom renders natively on machines without a screen. Measured on the free GPUs of Colab and Kaggle.
+- [Troubleshooting](https://anhduckkzz.github.io/streetloom/docs/troubleshooting.md): What the messages mean and what to do about them. Start with streetloom doctor.
+
+## Connect
+
+- [Python](https://anhduckkzz.github.io/streetloom/docs/python.md): The full interface: make an environment, reset it, step it, and reach into the world while it runs.
+- [MCP for AI assistants](https://anhduckkzz.github.io/streetloom/docs/mcp.md): Gives Claude and other assistants a world to act in: they start it, drive it, look at it and collect data, in plain language.
+- [Command line](https://anhduckkzz.github.io/streetloom/docs/cli.md): Pictures, videos, datasets, maps and servers without writing code.
+- [Configuration files](https://anhduckkzz.github.io/streetloom/docs/configuration.md): A whole run in one file: what to simulate, how long, and what to write. Easy to keep, compare and share.
+- [Remote simulator](https://anhduckkzz.github.io/streetloom/docs/remote.md): Run the simulator on the machine with the GPU and drive it from another one, or from another program.
+- [Plugins](https://anhduckkzz.github.io/streetloom/docs/plugins.md): Give your scenario, reward, sensor, network, camera rig or map a name, and use it everywhere by that name.
+
+## Sensors
+
+- [Cameras](https://anhduckkzz.github.io/streetloom/docs/cameras.md): Place, lens, exposure, noise and size, for each camera on its own.
+- [LiDAR and radar](https://anhduckkzz.github.io/streetloom/docs/lidar-radar.md): Exact rays for clean labels, or the noise, rain and motion of a real sensor, with the beam layouts of known models.
+- [Sensor rigs](https://anhduckkzz.github.io/streetloom/docs/rigs.md): The cameras, LiDARs and radars of nine known cars, by name, with their places, angles, lenses and sizes.
+- [Voxels and occupancy](https://anhduckkzz.github.io/streetloom/docs/voxels.md): What fills the space round the car, as a grid of cubes with classes and instances.
+- [Neural rendering](https://anhduckkzz.github.io/streetloom/docs/neural-rendering.md): A small network repaints the pictures so that they look more like those of a real camera. Labels still fit.
+- [Control signals](https://anhduckkzz.github.io/streetloom/docs/control-signals.md): Outlines and lane maps for steering image and video generators, next to depth and classes.
+
+## World
+
+- [Maps](https://anhduckkzz.github.io/streetloom/docs/maps.md): Three maps come along. Any OpenDRIVE or OpenStreetMap file can be driven too.
+- [Traffic and people](https://anhduckkzz.github.io/streetloom/docs/traffic.md): What the others do on their own, and how to change it.
+- [Scenarios](https://anhduckkzz.github.io/streetloom/docs/scenarios.md): Surprises and accidents that rarely happen on their own: 18 ready-made ones, and a small language for yours.
+- [Weather and light](https://anhduckkzz.github.io/streetloom/docs/weather.md): Ten presets, a free mix, and what each does to pictures and tyres.
+- [The car you drive](https://anhduckkzz.github.io/streetloom/docs/driving.md): Actions, tyres, engine, and the driver that takes over when you give no action.
+- [What if](https://anhduckkzz.github.io/streetloom/docs/what-if.md): Stop at a moment, go on from it in several ways, and compare how each one ends.
+
+## Drivers
+
+- [Reinforcement learning](https://anhduckkzz.github.io/streetloom/docs/reinforcement-learning.md): Many worlds at once, Gymnasium environments, rewards, and tensors that never leave the GPU.
+- [Find failures](https://anhduckkzz.github.io/streetloom/docs/find-failures.md): Lets the simulator look for the situations in which your driver crashes, and tells how late each crash could still have been avoided.
+- [Recording and replay](https://anhduckkzz.github.io/streetloom/docs/recording.md): Keep a drive in a small file and look at it again with other sensors.
+- [Performance and memory](https://anhduckkzz.github.io/streetloom/docs/performance.md): What costs time and memory, and how to get more of both.
+
+## Data and models
+
+- [Datasets](https://anhduckkzz.github.io/streetloom/docs/datasets.md): Labelled data in the formats that training code already reads, and a way to find the frames that matter.
+- [Perception models](https://anhduckkzz.github.io/streetloom/docs/models.md): Train, test and compare detectors, segmentation and depth networks on data from the simulator.
+- [PyTorch](https://anhduckkzz.github.io/streetloom/docs/pytorch.md): Datasets for a DataLoader, read from files or made by the simulator while you train.
+- [MMDetection3D](https://anhduckkzz.github.io/streetloom/docs/mmdetection3d.md): 3D detection from LiDAR and cameras, with info files that MMDetection3D reads without a conversion step.
+- [ONNX, TensorRT and OpenVINO](https://anhduckkzz.github.io/streetloom/docs/model-formats.md): Run networks in the format in which you ship them, on what the simulator sees, and write your own in the same formats.
+
+## Reference
+
+- [API reference](https://anhduckkzz.github.io/streetloom/docs/api.md): Every public function and class, written from the source of this version.
+- [Observations](https://anhduckkzz.github.io/streetloom/docs/observations.md): Names, shapes, types and units of everything that reset and step return.
+- [Settings](https://anhduckkzz.github.io/streetloom/docs/settings.md): Everything that streetloom.make takes. The same names work under [env] in configuration files and in connect.
+- [Network protocol](https://anhduckkzz.github.io/streetloom/docs/protocol.md): How streetloom serve talks, for clients in other languages.
+- [Live window](https://anhduckkzz.github.io/streetloom/docs/live-window.md): A window for people, to try out a map or look at a scene. Programs do not need it.
+- [Limits](https://anhduckkzz.github.io/streetloom/docs/limits.md): What is simplified or missing, so that you can judge what a result is worth.
+- [Changelog](https://anhduckkzz.github.io/streetloom/docs/changelog.md): What changed between versions.
+- [Licence and credits](https://anhduckkzz.github.io/streetloom/docs/license.md): MIT for everything made for this project, and where the rest comes from.

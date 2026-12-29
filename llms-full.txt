@@ -1,0 +1,2811 @@
+# Introduction
+
+> Streetloom is a driving simulator whose main user is a program: a policy that learns, a pipeline that collects data, or an AI assistant that asks what happens next.
+
+A simulator is usually an application that a person opens, and that programs may also talk to. Streetloom is built the other way round. It is a Python package. You install it, call `make`, and get pictures, labels and vectors back, on a laptop, in a notebook or on a server without a screen. A window for people exists too, and is there for trying out maps.
+
+```python
+import streetloom
+
+env = streetloom.make(map="region", cameras="front", weather="rain", device="cpu")
+obs = env.reset(seed=7)
+obs, reward, terminated, truncated, info = env.step([[0.4, 0.0]])   # throttle and steering
+obs["rgb"].shape                                                     # (1, 1, 720, 1280, 3)
+```
+
+![One moment in the region map, as the simulated camera sees it.](rgb.webp)
+
+## Ways to connect
+
+The same simulator, with the same names for maps, weather and scenarios, can be reached in five ways.
+
+::: cards
+- [Python](python) `make`, `reset`, `step`. Tensors stay on the GPU. The full interface.
+- [MCP](mcp) Fourteen tools for AI assistants: start a world, drive, look, place a child behind a van, write a dataset.
+- [Command line](cli) Pictures, videos and datasets without writing code.
+- [Configuration files](configuration) A whole run in one TOML file that you can keep and compare.
+- [Remote](remote) The GPU in one machine, your program in another.
+- [Plugins](plugins) Your own scenarios, rewards, sensors and networks, by name, in all of the above.
+:::
+
+## What it gives you
+
+| | |
+|---|---|
+| Pictures | colour, depth, classes, instances, normals, optical flow, events, 2D and 3D boxes |
+| Range sensors | LiDAR and radar with real beam layouts, noise, rain and motion distortion |
+| Space | voxel grids with classes and instances, lane maps, a view from above |
+| Known cars | the sensors of nuPlan, Argoverse 2, Waymo, nuScenes, KITTI-360, PandaSet and others, by name |
+| World | OpenDRIVE and OpenStreetMap roads, traffic, people, ten kinds of weather, 18 dangerous situations |
+| Datasets | COCO, YOLO, KITTI, nuScenes, MMDetection3D, video, and questions with answers for vision-language models |
+| Networks | datasets for PyTorch, and networks in ONNX, TensorRT, OpenVINO and TorchScript |
+| Tests | a moment continued in several ways, and a search for the situations in which your driver crashes |
+
+## What it is careful about
+
+**Memory.** Six cameras of 1280 x 720 in a city with 1.3 GB of assets take about 0.5 to 0.7 GB of video memory, so your network has the rest of the card.
+
+**Repeatability.** The same seed and the same actions give the same drive, and the same pictures bit for bit on the same machine.
+
+**Honesty.** [Limits](limits) lists what is simplified or missing. Read it before you rely on a result.
+
+## Where to go next
+
+::: cards
+- [Installation](installation) One command, on Windows and Linux.
+- [Quickstart](quickstart) From nothing to a picture, a policy and a dataset.
+- [Concepts](concepts) Worlds, steps, observations and names: ten minutes that save hours.
+- [Perception models](models) Train and test detectors, segmentation and depth networks.
+- [Colab and Kaggle](platforms) Rendering on free cloud GPUs, with measured speeds.
+:::
+
+
+---
+
+# Installation
+
+> One build and one download. No separate engine and no display server.
+
+::: steps
+### Build and install the package
+
+Streetloom is not on PyPI yet, so build it once from source. You need [Rust](https://rustup.rs).
+
+```bash
+git clone https://github.com/anhduckkzz/streetloom
+cd streetloom
+cargo build --release --locked
+pip install .
+```
+
+The package then contains the simulator itself. It runs on Windows and Linux on x86-64, needs Python 3.8 or newer and brings numpy and Pillow with it.
+
+### Download the city
+
+```bash
+streetloom download city
+```
+
+This fetches 1.33 GB of houses, cars, people and surfaces once, checks them, and keeps them in a folder of your user account. If the connection breaks, the same command goes on where it stopped.
+
+### Check that everything works
+
+```bash
+streetloom doctor
+```
+
+`doctor` renders a small picture, tries ray tracing and PyTorch, and says in plain words what is missing.
+
+```text
+streetloom 0.2.0, Python 3.13.18, Linux x86_64
+  ok    library          .../streetloom/libstreetloom.so
+  ok    city data        /root/.cache/streetloom/city.lsp
+  ok    rendering        Tesla T4, first picture after 3.1 s, ...
+  ok    ray tracing      voxels, LiDAR
+```
+:::
+
+## What you need
+
+| | |
+|---|---|
+| GPU | one that supports Vulkan mesh shaders: NVIDIA Turing (GTX 16, RTX 20, T4) or newer. Tried on an RTX 4060 Laptop and a Tesla T4 |
+| Video memory | 0.5 GB for a single camera, 0.7 GB for six |
+| Driver | an ordinary NVIDIA driver. On Linux no Vulkan packages are needed: without a loader Streetloom talks to the driver directly |
+| System | 64-bit Windows 10 or 11, or Linux with glibc 2.17 or newer |
+| Screen | none |
+
+::: note
+AMD and Intel cards with mesh shaders may work, but nobody has tried them yet. Without a GPU you can still use the simulation itself: `cameras=None` gives the [vector observations](observations) and needs no graphics at all.
+:::
+
+## Optional parts
+
+Run these in the folder `streetloom` that you cloned.
+
+| Command | Adds |
+|---|---|
+| `pip install ".[gym]"` | [Gymnasium](reinforcement-learning) environments |
+| `pip install ".[mcp]"` | the [MCP server](mcp), Python 3.10 or newer |
+| `pip install ".[video]"` | videos, with PyAV |
+| `pip install ".[config]"` | YAML files, and TOML before Python 3.11 |
+| `pip install ".[all]"` | all of these |
+
+PyTorch is needed for `device="cuda"` and for [neural rendering](neural-rendering). It is not installed for you, because the right build depends on your card: follow [pytorch.org](https://pytorch.org/get-started/locally/). The packages for ONNX, TensorRT and OpenVINO are listed under [model formats](model-formats).
+
+## Where files are kept
+
+| Variable | Meaning |
+|---|---|
+| `STREETLOOM_HOME` | the folder for downloads. Unless set: `%LOCALAPPDATA%\streetloom` on Windows, `~/.cache/streetloom` elsewhere |
+| `STREETLOOM_PACK` | the path of a `city.lsp` that lies somewhere else, such as a shared disk |
+| `STREETLOOM_LIB` | another build of the library, for work on the engine |
+| `STREETLOOM_PLUGINS` | [plugin](plugins) modules to load, separated by commas |
+| `STREETLOOM_DATA` | the folder in which the [MCP server](mcp) writes datasets |
+| `STREETLOOM_TOKEN` | the token of the [server](remote) |
+
+## Working on the source
+
+The shaders are compiled already; only if you change them do you also need the Vulkan SDK. Install with `pip install -e ".[all]"`, so that changes to the Python files count at once.
+
+A source checkout finds its own library in `target/release`. To make a wheel, run `pip wheel . --no-deps`.
+
+
+---
+
+# Quickstart
+
+> A picture, a drive, a policy, a dangerous situation and a dataset, each in a few lines.
+
+This assumes that `streetloom doctor` is content. If not, see [Installation](installation).
+
+## See something
+
+Without any code:
+
+```bash
+streetloom render street.jpg --map region --weather sunset
+streetloom render drive.mp4 --scenario cyclist_falls --seconds 8
+```
+
+![The six cameras of the "surround" setting.](surround.webp)
+
+## Drive
+
+```python
+import streetloom
+
+env = streetloom.make(map="region", cameras="front", width=640, height=360, device="cpu")
+obs = env.reset(seed=1)
+
+for _ in range(20):
+    obs, reward, terminated, truncated, info = env.step()        # no action: the built-in driver drives
+
+for _ in range(20):
+    obs, reward, terminated, truncated, info = env.step([[0.3, 0.05]])   # throttle, steering, both -1 to 1
+
+print(obs["ego"][0, 3], "m/s", obs["rgb"].shape)
+env.close()
+```
+
+Every array starts with the world, then the camera: `obs["rgb"]` is `(1, 1, 360, 640, 3)` here.
+
+## Set up something dangerous
+
+A scenario is a function that is called whenever a world starts. Many are [ready-made](scenarios), and your own is a few lines:
+
+```python
+def van_and_child(world, rng):
+    van = world.car(ahead=30, speed=0, kind="van")
+    child = world.person(world.point(33, -3), who="child")
+    world.when(lambda w: w.ego.seconds_away < 0 or van.ahead < 18, lambda: child.walk(2.5, world.point(20, 6)))
+
+env = streetloom.make(scenario=van_and_child, cameras="front", width=640, height=360, device="cpu")
+env.reset(seed=3)
+for _ in range(60): obs, reward, terminated, *_ = env.step()
+env.close()
+```
+
+## Train on it
+
+```python
+import gymnasium, streetloom.gym
+
+env = gymnasium.make_vec("streetloom/Drive-v0", num_envs=16)     # vectors only: runs without a GPU
+obs, info = env.reset(seed=0)
+obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
+env.close()
+```
+
+[Reinforcement learning](reinforcement-learning) goes on from here, with pictures on the GPU and a complete PPO example.
+
+## Collect data
+
+```bash
+streetloom dataset make out --map region --frames 200 --formats coco,yolo --scenario all --weather random
+streetloom dataset find out --class person --nearer 15
+```
+
+## Let an assistant do it
+
+```bash
+pip install ".[mcp]"    # in the folder you cloned
+claude mcp add streetloom -- streetloom mcp
+```
+
+Then ask: "Start the region map in the rain, put a stopped bus 40 metres ahead, drive for five seconds and show me what the camera sees." More in [MCP](mcp).
+
+
+---
+
+# Concepts
+
+> The few ideas that everything else is made of.
+
+## An environment holds worlds
+
+`streetloom.make(worlds=16)` gives one environment with 16 independent worlds. They share the map and the graphics card. Each has its own car, traffic, weather and clock. Everything you pass in or get back has the world as its first dimension, also when there is only one.
+
+The car that you drive is called the ego.
+
+## Time passes in steps
+
+`step` moves all worlds by `dt` seconds, 0.05 unless you say otherwise, and then draws. Between two calls nothing happens, however long your program thinks. There is no clock to keep up with and no separate synchronous mode.
+
+```python
+import streetloom
+
+env = streetloom.make(worlds=2, cameras="front", width=320, height=180, device="cpu")
+obs = env.reset(seed=0)
+obs, reward, terminated, truncated, info = env.step([[0.5, 0.0], [-1.0, 0.0]])   # one row for each world
+```
+
+`step(images=False)` skips drawing, for steps whose pictures nobody needs.
+
+## Actions, or none
+
+An action is `[acceleration, steering]`, each from -1 to 1. Positive steering turns left, negative acceleration brakes. Without an action the built-in driver follows the route and the rules, which makes it easy to collect data or to start an episode from a car that already moves.
+
+## Observations are a dict
+
+Pictures, range sensors and vectors arrive together. [Observations](observations) lists all shapes and units.
+
+::: warning
+Pictures are views on the simulator's own memory, and the next step overwrites them. Use `.copy()` or `.clone()` for what you want to keep. Do not read a view after the environment is closed.
+:::
+
+## The frame of the car
+
+Unless a page says otherwise, positions are in metres in the frame of the car: x forward, y to the left, z up. Angles are in degrees when you set something and in radians in observations. Speeds are m/s.
+
+## Seeds
+
+`reset(seed=5)` always starts the same episode: the same street, traffic, weather and scenario. Every world draws its own from it. When an episode ends, the world goes on to the next one of its own sequence. The same actions then give the same pictures, bit for bit on the same GPU and driver.
+
+## Names
+
+Wherever a map, scenario, weather, reward, sensor, network or camera rig is expected, you can give its name. The names are the same in Python, in configuration files, on the command line, over the network and in MCP. This lists them:
+
+```python
+streetloom.plugins.catalog()["weather"]
+streetloom.plugins.names("scenario")
+env.close()
+```
+
+Kind Names scenario hard_brake, sudden_stop, cut_in, person_steps_out, child_runs_out, children_play, person_falls, cyclist_falls, cyclist_swerves, broken_down, black_ice, red_light_runner, traffic_jam, pile_up, rear_ended, sideswiped, wrong_side, t_boned, all, accidents, surprises reward default, progress, comfort sensor bev, imu network natural, cityscapes, vistas rig nuplan, argoverse2, waymo, ncore, nuscenes, kitti360, pandaset, pccr_r1, pccr_r9 map city, hills, region weather clear, morning, cloudy, sunset, mist, night, rain, night_rain, after_rain, storm, random lidar vlp16, hdl32, hdl64, os1_128, at128 radar front, corner outputs rgb, depth, semantic, instance, normal, flow, events, boxes cameras surround, front dataset_formats coco, yolo, yolo_seg, kitti, nuscenes, mmdet3d, video, vqa, maps vehicles sedan, coupe, hatch, wagon, suv, mini, taxi, pickup, van, minibus, truck, bus, crossover, esuv, bigsuv, offroad, compact, hothatch, fastback, saloon, classic, boxy, mpv, panel, kei, minitruck, school, box, cyclist, cyclist_woman, cyclist_child
+
+Your own functions get names through [plugins](plugins). A name that does not exist is answered with the nearest that does.
+
+
+---
+
+# Colab, Kaggle and servers
+
+> Streetloom renders natively on machines without a screen. Measured on the free GPUs of Colab and Kaggle.
+
+There is no virtual display, no Xvfb and no container to set up. The same build as on a desktop renders on the GPU of the notebook.
+
+::: tabs
+== Colab
+
+Choose Runtime, Change runtime type, T4 GPU. Then:
+
+```python notest
+!curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+!git clone --depth 1 https://github.com/anhduckkzz/streetloom
+!cd streetloom && ~/.cargo/bin/cargo build --release --locked && pip install -q ".[video]"
+!streetloom download city
+!streetloom doctor
+
+import streetloom
+from PIL import Image
+env = streetloom.make(map="region", cameras="front", device="cpu")
+Image.fromarray(env.reset(seed=1)["rgb"][0, 0])
+```
+
+== Kaggle
+
+In the settings of the notebook choose GPU T4 x2 as accelerator and switch Internet on. Then:
+
+```python notest
+!curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+!git clone --depth 1 https://github.com/anhduckkzz/streetloom
+!cd streetloom && ~/.cargo/bin/cargo build --release --locked && pip install -q ".[video]"
+!streetloom download city
+!streetloom doctor
+
+import streetloom
+from PIL import Image
+env = streetloom.make(map="region", cameras="front", device="cpu")
+Image.fromarray(env.reset(seed=1)["rgb"][0, 0])
+```
+
+== Linux server
+
+```bash
+git clone https://github.com/anhduckkzz/streetloom
+cd streetloom
+cargo build --release --locked
+pip install .
+streetloom download city
+streetloom doctor
+```
+
+An NVIDIA driver is enough. If the Vulkan loader is not installed, Streetloom loads the driver itself.
+
+== Docker
+
+The driver has to offer graphics to the container, which NVIDIA's runtime does only when asked:
+
+```bash
+docker run --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -it python:3.12 bash
+```
+
+Then install as on a server. Mount a folder at `/root/.cache/streetloom` to keep the city between containers. This recipe follows NVIDIA's documentation and has not been tried by us yet.
+:::
+
+## Measured speeds
+
+Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. Measured with version 0.2.0 in the built-in city.
+
+| | RTX 4060 Laptop | Colab T4 | Kaggle T4 |
+|---|---|---|---|
+| 1 camera, 1280 x 720 | 12.6 ms, 549 MiB | 15.3 ms, 419 MiB | 15.3 ms, 419 MiB |
+| 6 cameras, 1280 x 720 | 34.9 ms, 729 MiB | 51.0 ms, 536 MiB | 50.1 ms, 536 MiB |
+| the same, copied to numpy | 39.6 ms, 572 MiB | 54.7 ms, 536 MiB | 54.7 ms, 536 MiB |
+| 6 cameras and a LiDAR | 40.7 ms, 778 MiB | 63.0 ms, 564 MiB | 62.6 ms, 564 MiB |
+| 16 worlds, 320 x 180 | 22.0 ms, 608 MiB | 25.6 ms, 446 MiB | 24.4 ms, 446 MiB |
+| 64 worlds, 128 x 72, no shadows | 23.0 ms, 492 MiB | 44.1 ms, 341 MiB | 32.4 ms, 341 MiB |
+| 256 worlds, vectors only | 12.7 ms | 54.2 ms | 40.9 ms |
+| all sensors of nuScenes, to numpy | 74.8 ms, 750 MiB | 111.9 ms, 628 MiB | 109.3 ms, 628 MiB |
+| voxels and a camera of 640 x 360 | 5.2 ms, 544 MiB | 7.3 ms, 418 MiB | 7.2 ms, 418 MiB |
+| 1 camera with neural rendering | 35.1 ms, 920 MiB | 57 ms, 418 MiB | 56.9 ms, 418 MiB |
+
+The first six rows of the RTX 4060 are from the newest build. They include the memory of CUDA, except where images are copied to numpy. The other numbers were taken with an earlier build of 0.2.0.
+
+The notebooks have 2 (Colab) and 4 (Kaggle) processor cores, which is why many worlds without pictures take longer there. The memory of PyTorch comes on top: the last row counts it on Windows only.
+
+Colab ran driver 580.82, Python 3.13 and glibc 2.39; Kaggle ran Ubuntu 24.04 and Python 3.13. The test suite was run on Colab as well.
+
+## Tips for notebooks
+
+- The city is downloaded again in every new session, which takes about half a minute. To keep it, set `STREETLOOM_HOME` to a folder on Google Drive, or add it as a Kaggle dataset and set `STREETLOOM_PACK`.
+- Kaggle's second T4 stays free for training. The simulator uses the first one.
+- A closed environment frees its video memory at once. In notebooks call `env.close()` before you make the next one.
+- Show a video with `streetloom render drive.mp4` and `IPython.display.Video("drive.mp4", embed=True)`.
+
+
+---
+
+# Troubleshooting
+
+> What the messages mean and what to do about them. Start with streetloom doctor.
+
+```bash
+streetloom doctor
+```
+
+It checks one thing after the other. The first line marked `MISS` is the one to repair.
+
+## The library is not there
+
+You installed from source without building it, or on a system without a ready-made package, such as macOS or ARM. Run `cargo build --release --locked` in the source folder, or set `STREETLOOM_LIB` to a library you built elsewhere.
+
+## The city data is not there
+
+Run `streetloom download city`. Behind a proxy set `HTTPS_PROXY`. On a computer without internet, copy the four files `city.lsp`, `city.lsp.1`, `city.lsp.2` and `city.lsp.3` into one folder and set `STREETLOOM_PACK` to the first of them.
+
+## No GPU with mesh shaders
+
+Update the driver first. Mesh shaders need an NVIDIA card of the Turing generation or newer. In a container, set `NVIDIA_DRIVER_CAPABILITIES=all`: with the usual `compute,utility` the graphics part of the driver is missing. On Colab and Kaggle choose a GPU runtime; the P100 on Kaggle is too old.
+
+Without such a card, `cameras=None` still works.
+
+## Voxels say that ray tracing is missing
+
+`voxels` needs a GPU with ray queries. All cards that have mesh shaders so far also have these, with a current driver.
+
+## Not enough video memory
+
+Things that help, the most effective first:
+
+1. Leave out outputs that you do not use: `outputs=("rgb",)`.
+2. Make pictures smaller, or use fewer worlds.
+3. `shadow_resolution=1024`, or `shadows=False` for tiny pictures.
+4. Give a limit with `vram_budget=600`. Making the environment then fails at once with a clear message instead of later.
+
+## Pictures change after I stored them
+
+They are views on memory that the next step writes to. Copy what you keep: `obs["rgb"].copy()` on the CPU, `.clone()` on the GPU.
+
+## Python crashes when I read an old picture
+
+With `device="cpu"` a picture points into the simulator. After `env.close()`, or when nothing refers to `env` any more, that memory is gone. Keep `env` alive or copy first.
+
+## A result differs between two machines
+
+Drives are the same everywhere for the same version, seed and actions. Pictures are the same bit for bit only on the same GPU and driver, since cards round differently.
+
+## PyTorch cannot take the pictures
+
+`device="cuda"` needs a build of PyTorch with CUDA: `torch.cuda.is_available()` must be true. Otherwise use `device="cpu"` and move the arrays yourself.
+
+## Report a problem
+
+Open an issue on [GitHub](https://github.com/anhduckkzz/streetloom/issues) with the output of `streetloom doctor` and the shortest program that shows the problem. A [recording](recording) of the drive helps a lot.
+
+
+---
+
+# Python
+
+> The full interface: make an environment, reset it, step it, and reach into the world while it runs.
+
+## Make
+
+```python
+import streetloom
+
+env = streetloom.make(
+    worlds=4,                          # independent worlds, stepped together
+    map="region",                      # a name, an .xodr or an .osm file
+    cameras="front",                   # or "surround", a list of dicts, or None
+    width=640, height=360,
+    outputs=("rgb", "depth", "semantic", "boxes"),
+    weather="random",
+    device="cpu",                      # "cuda" for tensors that stay on the GPU
+)
+```
+
+`make` takes about sixty settings, all optional. [Settings](settings) explains each. A setting that does not exist raises an error, so typing mistakes do not pass unnoticed.
+
+## Reset and step
+
+```python
+obs = env.reset(seed=0)
+obs, reward, terminated, truncated, info = env.step([[0.3, 0.0]] * 4)
+```
+
+| Value | Contents |
+|---|---|
+| `obs` | a dict, see [Observations](observations) |
+| `reward` | one number for each world |
+| `terminated` | the car crashed, left the road or left its route |
+| `truncated` | the episode reached `max_steps` or the end of the map |
+| `info["flags"]` | what exactly happened, see [flags](observations#flags) |
+| `info["ego_before_reset"]` | the state of the car before a finished world started again |
+| `info["steps"]` | steps since the start of each episode |
+
+Finished worlds start again at once, and `obs` already shows the new start. With `auto_reset=False` you do it yourself: `env.reset(worlds=[2])`.
+
+## On the GPU
+
+With `device="cuda"` the pictures are PyTorch tensors in the simulator's own video memory. Nothing is copied through the processor.
+
+```python notest
+env = streetloom.make(worlds=64, cameras="front", width=128, height=72, outputs=("rgb",), device="cuda")
+obs = env.reset(seed=0)
+x = obs["rgb"][:, 0].permute(0, 3, 1, 2).float() / 255       # a new tensor: safe to keep
+```
+
+## While it runs
+
+```python
+env.set_weather("sunset", fog=0.01, world=2)                   # now, for one world
+world = env.world(0)                                           # its cars, people and triggers
+world.car(ahead=25, speed=3, kind="bus")
+env.lanes(world=0, radius=60)[0]["kind"]                       # the lane map round the car
+env.stats()["vram_mib"]                                        # video memory of the process
+env.close()
+```
+
+[Scenarios](scenarios) shows everything that a `world` can do.
+
+## A policy of your own
+
+```python
+import numpy as np
+
+def drive(obs):
+    """Follows the route and brakes for what is ahead."""
+    ego, route, objects = obs["ego"], obs["route"], obs["objects"]
+    target = route[:, 2]                                                   # a point some metres along the route
+    steering = np.clip(2 * np.arctan2(target[:, 1], target[:, 0]), -1, 1)
+    near = (objects[..., 7] > 0) & (objects[..., 1] > 0) & (np.abs(objects[..., 2]) < 1.8)
+    gap = np.where(near, objects[..., 1], 99).min(1)
+    wanted = np.minimum(8, np.maximum(gap - 8, 0) * .5)
+    red = (ego[:, 9] > 1) & (ego[:, 10] < 15)
+    return np.stack([np.where(red, -1, np.clip((wanted - ego[:, 3]) * .4, -1, 1)), steering], 1)
+
+with streetloom.make(worlds=8, cameras=None, device="cpu") as env:
+    obs = env.reset(seed=0)
+    for _ in range(100): obs, reward, terminated, truncated, info = env.step(drive(obs))
+```
+
+`examples/drive.py` in the repository has a more careful one.
+
+## Several environments
+
+Each environment has its own renderer and memory. One with many worlds is much cheaper than many with one, because meshes and textures are shared. Use several only for different maps or sensors.
+
+
+---
+
+# MCP for AI assistants
+
+> Gives Claude and other assistants a world to act in: they start it, drive it, look at it and collect data, in plain language.
+
+The [Model Context Protocol](https://modelcontextprotocol.io) is the common way to give tools to AI assistants. `streetloom mcp` is a server for it. An assistant that is connected can answer questions such as "What does the camera see when a child runs out from behind a van at night?" by trying it.
+
+## Connect
+
+```bash
+pip install ".[mcp]"    # in the folder you cloned
+streetloom download city
+```
+
+::: tabs
+== Claude Code
+
+```bash
+claude mcp add streetloom -- streetloom mcp
+```
+
+== Claude Desktop
+
+Settings, Developer, Edit Config, then add:
+
+```json title="claude_desktop_config.json"
+{
+  "mcpServers": {
+    "streetloom": { "command": "streetloom", "args": ["mcp"] }
+  }
+}
+```
+
+== Cursor
+
+```json title=".cursor/mcp.json"
+{
+  "mcpServers": {
+    "streetloom": { "command": "streetloom", "args": ["mcp"] }
+  }
+}
+```
+
+== VS Code
+
+```json title=".vscode/mcp.json"
+{
+  "servers": {
+    "streetloom": { "type": "stdio", "command": "streetloom", "args": ["mcp"] }
+  }
+}
+```
+
+== HTTP
+
+```bash
+streetloom mcp --http --port 7078
+```
+
+The address is then `http://127.0.0.1:7078/mcp`. It can only be reached from the same machine.
+:::
+
+::: tip
+If the program cannot find `streetloom`, give the full path of the command. `where streetloom` on Windows and `which streetloom` elsewhere print it. With a virtual environment, that is the one in its `Scripts` or `bin` folder.
+:::
+
+## Things to ask for
+
+- "Start the region map at sunset and drive for ten seconds. Describe what you pass."
+- "Put a broken-down truck 50 metres ahead in our lane. Does the built-in driver get round it?"
+- "Compare how far the camera sees a pedestrian in clear weather and in thick fog."
+- "Drive until something surprising happens, then compare braking, swerving left and swerving right from that moment."
+- "Make a dataset of 300 frames with children running into the road, in YOLO format, and show me five of the nearest."
+- "Drive yourself: look, decide on throttle and steering, and try to reach the next junction."
+
+## How a session goes
+
+Time stands still between calls, so the assistant can think as long as it likes. `look` returns a picture, `describe` the same situation as numbers, and `drive` lets time pass. `what_if` compares several ways to go on without taking any of them, `remember` and `go_back` return to an earlier moment. The same seed and the same calls give the same result.
+
+```text
+start(map="region", weather="rain", seed=4)
+place(kind="bus", ahead=40, name="bus")
+drive(seconds=3)
+look(kind="rgb")
+command(who="bus", action="lane_left")
+drive(seconds=2, throttle=0.2, steering=0.0)
+describe(nearest=5)
+```
+
+![What look returned after such a session.](mcp_bus.webp)
+
+## Tools
+
+options options () The names to choose from: maps, weather, scenarios, sensor rigs, vehicles, dataset formats. start start ( map : str = 'city' , weather : str = 'clear' , scenario : str = '' , seed : int = 0 , cameras : str = 'front' , rig : str = '' , vehicles : int = 60 , pedestrians : int = 60 , width : int = 960 , height : int = 540 ) Starts a new world and ends the one before. scenario : a surprise or accident to set up, "" for ordinary traffic. cameras : front or surround (6 cameras); rig : the sensors of a known dataset instead. drive drive ( seconds : float = 1.0 , throttle : float | None = None , steering : float | None = None ) Lets time pass, and stops early at a crash. With throttle (-1 full brake to 1) or steering (-1 right to 1 left) you drive and they are held; without both the built-in driver does. Returns what happened and the new situation. what_if what_if ( options : dict [ str , list [ float ] | None ], seconds : float = 4.0 ) Tries several ways to go on from now and tells how each ends; the world itself stays where it is. options : name -> [throttle, steering] to hold, or null for the built-in driver, such as {"brake": [-1, 0], "swerve left": [0, 0.3], "as usual": null}. remember remember ( name : str ) Keeps this moment under a name, to come back to it with go_back. A new start forgets all. go_back go_back ( name : str ) Returns to a remembered moment, as if nothing had happened since, and describes it. look look ( camera : str = '0' , kind : str = 'rgb' ) What a camera sees now. camera : its number or name. kind : rgb, depth, semantic, instance, edges, or map for a plan from above. describe describe ( nearest : int = 12 ) The situation as numbers: the own car, the traffic light, and the nearest vehicles and people with their ids. set_weather set_weather ( sky : str = 'clear' , wet : float = 0.0 , rain : float = 0.0 , fog : float = 0.0 , night : float = 0.0 ) Changes the weather at once. sky : clear, morning, cloudy, sunset, mist, night. wet, rain, night: 0 to 1; fog: density per metre, 0.02 is thick. place place ( kind : str , ahead : float , left : float = 0.0 , speed : float = 0.0 , name : str = '' ) Puts a vehicle (see options), a "person" or a "child" somewhere relative to the car. Vehicles take the nearest lane and then drive like the rest of the traffic; people stand until commanded. name : to speak of it later. command command ( who : str , action : str , value : float | None = None , ahead : float | None = None , left : float | None = None ) Tells a vehicle or person (id or name) what to do. Vehicles: brake (value: m/s²), go, speed (value: at most m/s), lane_left, lane_right, drive_to (ahead, left), ignore_red, fall (cyclists). People: walk (value: m/s, ahead and left: where to), stop, fall. make_dataset make_dataset ( name : str , frames : int = 50 , formats : list [ str ] = [ 'coco' ], map : str = 'city' , weather : str = 'random' , scenario : str = '' , seed : int = 0 ) Drives by itself and writes a labelled dataset on this computer. Ends the running world. At most 2000 frames. find_frames find_frames ( name : str , classes : list [ str ] | None = None , nearer : float | None = None , weather : str | None = None , event : str | None = None , scenario : str | None = None , most : int = 20 ) Searches a dataset made with make_dataset, for example classes=["person"], nearer=15. stop stop () Ends the running world and frees the GPU.
+
+## What it may do
+
+The server works with your rights on your computer. Its tools can start a simulator, and write datasets into one folder: `streetloom_data` where the server was started, or `STREETLOOM_DATA`. They cannot write elsewhere, run commands or read other files. `map` accepts names and paths of map files.
+
+[Plugins](plugins) that are installed appear in `options` and can be used by the assistant too.
+
+
+---
+
+# Command line
+
+> Pictures, videos, datasets, maps and servers without writing code.
+
+`streetloom` is installed together with the package. `python -m streetloom` does the same.
+
+## Common jobs
+
+```bash
+streetloom names scenario                                       # what there is
+streetloom render night.jpg --weather night_rain --size 1920x1080
+streetloom render crash.mp4 --scenario pile_up --seconds 12     # needs streetloom[video]
+streetloom render depth.png --output depth --map hills
+streetloom search --policy my_driver:policy --out failures      # what makes a driver crash
+streetloom convert district.osm district.xodr                   # OpenStreetMap to OpenDRIVE
+streetloom export natural natural.engine --half                 # a network for TensorRT
+streetloom init run.toml && streetloom run run.toml --set env.weather=rain
+```
+
+Every command answers `--help`. A command that fails says why in one line and returns a number other than 0, so it can be used in scripts.
+
+## All commands
+
+streetloom doctor usage: streetloom doctor [-h] check that everything streetloom needs is there options: -h, --help show this help message and exit streetloom download usage: streetloom download [-h] what [what ...] download the city data (city) or the weights of a network (natural, cityscapes, vistas) positional arguments: what options: -h, --help show this help message and exit streetloom names usage: streetloom names [-h] [--json] [kind] list what can be given by name: maps, scenarios, weather, rigs, ... positional arguments: kind options: -h, --help show this help message and exit --json streetloom init usage: streetloom init [-h] [file] write an example configuration positional arguments: file options: -h, --help show this help message and exit streetloom run usage: streetloom run [-h] [--set PART.NAME=VALUE] file drive, and write a dataset, as a configuration file says positional arguments: file options: -h, --help show this help message and exit --set PART.NAME=VALUE change a setting, such as env.weather=rain streetloom render usage: streetloom render [-h] [--map MAP] [--weather WEATHER] [--scenario SCENARIO] [--cameras {front,surround}] [--rig RIG] [--size SIZE] [--output {rgb,depth,semantic,instance,normal,edges}] [--neural NEURAL] [--seed SEED] [--after AFTER] [--seconds SECONDS] [--vehicles VEHICLES] [--pedestrians PEDESTRIANS] out make a picture (.png, .jpg) or a video (.mp4) positional arguments: out options: -h, --help show this help message and exit --map MAP --weather WEATHER --scenario SCENARIO --cameras {front,surround} --rig RIG --size SIZE --output {rgb,depth,semantic,instance,normal,edges} --neural NEURAL repaint with this network --seed SEED --after AFTER seconds to drive first --seconds SECONDS length of a video --vehicles VEHICLES --pedestrians PEDESTRIANS streetloom convert usage: streetloom convert [-h] [--left-hand] [--service] [--tracks] [--bounds SOUTH WEST NORTH EAST] source target turn an OpenStreetMap file into an OpenDRIVE map positional arguments: source target options: -h, --help show this help message and exit --left-hand --service --tracks --bounds SOUTH WEST NORTH EAST streetloom dataset make usage: streetloom dataset make [-h] [--frames FRAMES] [--formats FORMATS] [--every EVERY] [--scene SCENE] [--worlds WORLDS] [--cameras CAMERAS] [--rig RIG] [--size SIZE] [--lidar LIDAR] [--weather WEATHER] [--map MAP] [--scenario SCENARIO] [--seed SEED] [--val VAL] [--vehicles VEHICLES] [--pedestrians PEDESTRIANS] [--go-on] folder positional arguments: folder options: -h, --help show this help message and exit --frames FRAMES how many frames each world gives --formats FORMATS --every EVERY --scene SCENE frames until a scene ends --worlds WORLDS --cameras CAMERAS --rig RIG --size SIZE --lidar LIDAR --weather WEATHER --map MAP --scenario SCENARIO a name from streetloom.scenario, or all --seed SEED --val VAL --vehicles VEHICLES --pedestrians PEDESTRIANS --go-on scenes go on after a collision streetloom dataset find usage: streetloom dataset find [-h] [--class CLASSES] [--nearer NEARER] [--farther FARTHER] [--at-least AT_LEAST] [--weather WEATHER] [--event EVENT] [--scenario SCENARIO] [--split SPLIT] [--light LIGHT] folder positional arguments: folder options: -h, --help show this help message and exit --class CLASSES --nearer NEARER --farther FARTHER --at-least AT_LEAST --weather WEATHER --event EVENT --scenario SCENARIO --split SPLIT --light LIGHT streetloom search usage: streetloom search [-h] [--policy MODULE:FUNCTION] [--scenarios SCENARIOS [SCENARIOS ...]] [--tries TRIES] [--seconds SECONDS] [--worlds WORLDS] [--weather WEATHER] [--map MAP] [--cameras {front,surround}] [--rig RIG] [--size SIZE] [--seed SEED] [--keep KEEP] [--videos VIDEOS] [--out OUT] find the situations in which a driver crashes options: -h, --help show this help message and exit --policy MODULE:FUNCTION called with the observations, returns (worlds, 2) throttle and steering; without it the built-in driver is tried --scenarios SCENARIOS [SCENARIOS ...] surprises, accidents, all, or names --tries TRIES --seconds SECONDS length of a try --worlds WORLDS tries at the same time --weather WEATHER a name or random --map MAP --cameras {front,surround} pictures for the policy; without it the policy gets numbers only --rig RIG --size SIZE --seed SEED --keep KEEP how many failures to report --videos VIDEOS --out OUT streetloom replay usage: streetloom replay [-h] [--policy MODULE:FUNCTION] [--size SIZE] report number out film a failure that search has found positional arguments: report number out options: -h, --help show this help message and exit --policy MODULE:FUNCTION --size SIZE streetloom export usage: streetloom export [-h] [--size SIZE] [--half] source target write a network for neural rendering, or an .onnx file, as .onnx, .engine (TensorRT), .xml (OpenVINO), .ts or .pt2 positional arguments: source natural, cityscapes, vistas, a file of weights, or an .onnx file target options: -h, --help show this help message and exit --size SIZE --half 16 bit numbers, for GPUs streetloom serve usage: streetloom serve [-h] [--host HOST] [--port PORT] [--token TOKEN] [--most MOST] let programs on other machines drive (see streetloom.connect) options: -h, --help show this help message and exit --host HOST --port PORT --token TOKEN or in the environment variable STREETLOOM_TOKEN --most MOST how many may be connected at once streetloom mcp usage: streetloom mcp [-h] [--http] [--port PORT] serve the simulator to AI assistants over the Model Context Protocol options: -h, --help show this help message and exit --http over HTTP on this machine instead of standard input and output --port PORT
+
+
+---
+
+# Configuration files
+
+> A whole run in one file: what to simulate, how long, and what to write. Easy to keep, compare and share.
+
+```bash
+streetloom init run.toml          # writes the example below
+streetloom run run.toml
+```
+
+# streetloom run run.toml
+plugins = []                      # modules to load first, such as "my_package.scenarios"
+
+[env]                             # everything that streetloom.make() takes
+map = "region"                    # "city", "region", "hills", or the path of an .xodr or .osm file
+weather = "random"                # or "clear", "rain", "night", ...
+scenario = ["cut_in", "child_runs_out", "pile_up"]   # one of them at every start; "all" for every one that there is
+worlds = 1
+cameras = "front"                 # or "surround", or rig = "nuscenes" instead, or a list of tables, see below
+width = 1280
+height = 720
+outputs = ["rgb", "depth", "semantic", "instance", "boxes"]
+device = "cpu"                    # "cuda" leaves the pictures on the GPU as PyTorch tensors
+# lidar = "os1_128"
+# neural = "natural"
+
+# [[env.cameras]]                 # one table for each camera, instead of the line above
+# x = 1.2
+# yaw = 0
+# fov = 90
+
+[run]
+seed = 1
+# steps = 2000                    # how long to drive without [dataset]
+# policy = "my_package:drive"     # gets the observations, returns the actions; the built-in driver drives without it
+
+[dataset]
+folder = "out"
+formats = ["coco", "yolo"]
+frames = 100                      # for each world
+every = 10                        # steps between two frames
+scene = 20                        # frames until a new scene starts
+
+TOML, JSON and YAML all work, by the ending of the file.
+
+## The parts
+
+| Part | Contents |
+|---|---|
+| `plugins` | modules to load first, so that their [names](plugins) can be used |
+| `[env]` | everything that [`make`](settings) takes, with the same names |
+| `[run]` | `seed`, `steps`, and `policy` as `module:function` |
+| `[dataset]` | `folder`, `formats`, `frames` for each world, `every`, `scene`, `val`, and the other settings of a [dataset](datasets). Leave this part out to only drive |
+
+Unknown settings are refused, with the nearest name that exists:
+
+```text
+[env]: unknown setting 'wether'; did you mean 'weather'? Choose from ...
+```
+
+## Change single values
+
+```bash
+streetloom run run.toml --set env.weather=night --set env.worlds=8 --set 'env.scenario=["cut_in","pile_up"]'
+```
+
+What follows `=` is read as JSON if it can be, else as text.
+
+## Your own driver
+
+`policy` names a function that gets the observations and returns the actions:
+
+```python title="my_package.py"
+import numpy as np
+
+def drive(obs):
+    return np.stack([np.full(len(obs["ego"]), .2), -obs["ego"][:, 7]], 1)
+```
+
+```toml title="run.toml"
+[run]
+policy = "my_package:drive"
+```
+
+## From Python
+
+```python
+import streetloom
+
+c = streetloom.config.load({"env": {"cameras": None, "device": "cpu"}, "run": {"steps": 50}}, {"env.worlds": 4})
+summary = streetloom.config.run(c, say=None)
+print(summary)                                    # steps, crashes, red lights, metres
+
+env = c.make()                                    # or only the environment
+env.close()
+```
+
+`load` takes the path of a file or a dict. `c.to_dict()` gives everything back, for your experiment tracker.
+
+
+---
+
+# Remote simulator
+
+> Run the simulator on the machine with the GPU and drive it from another one, or from another program.
+
+## Start a server
+
+```bash
+streetloom serve                                              # for programs on this machine
+streetloom serve --host 0.0.0.0 --token my-secret             # for others too
+```
+
+## Connect
+
+```python notest
+import streetloom
+
+env = streetloom.connect("gpu-box:7077", token="my-secret", map="region", cameras="front")
+obs = env.reset(seed=0)
+obs, reward, terminated, truncated, info = env.step([[0.3, 0.0]])
+env.world(0).car(ahead=20, speed=4)                           # scenarios can be steered from here as well
+env.close()
+```
+
+What `connect` returns behaves like an `Env`. The differences:
+
+- Observations are always numpy arrays, and copies that you may keep.
+- Scenarios, rewards, sensors and networks are given by name. A function of your own has to be known to the server as a [plugin](plugins).
+- A map file of yours is sent along. Other paths are those of the server.
+
+Each connection has a simulator of its own, which ends with it. `--most` limits how many there may be.
+
+## Send only what you need
+
+Pictures are large: six cameras with four outputs are about 70 MB for each step. `only` picks the observations that travel:
+
+```python
+import streetloom
+
+with streetloom.remote.Server(port=0) as server:              # a server inside this program, on a free port
+    env = streetloom.connect(f"localhost:{server.port}", cameras="front", width=320, height=180, only=("rgb", "ego"))
+    obs = env.reset(seed=0)
+    assert set(obs) == {"rgb", "ego"}
+    obs, *_ = env.step(only=("ego",))
+    env.close()
+```
+
+## Security
+
+The token keeps others out, but the connection is not encrypted. Beyond a network you trust, put it into an SSH tunnel and let the server listen on its own machine only:
+
+```bash
+ssh -L 7077:localhost:7077 gpu-box
+```
+
+Without a token the server refuses to listen for other machines. Messages are JSON and plain numbers, never code or pickles, and their size is limited.
+
+## Other languages
+
+The [protocol](protocol) is short: a length, a JSON header and raw arrays. A client takes about fifty lines in most languages.
+
+
+---
+
+# Plugins
+
+> Give your scenario, reward, sensor, network, camera rig or map a name, and use it everywhere by that name.
+
+A plugin is an ordinary function or dict that you register. From then on its name works in `make`, in configuration files, on the command line, on a server and in MCP.
+
+```python
+import streetloom
+from streetloom import plugins
+
+@plugins.scenario                                            # named after the function
+def slow_truck(world, rng):
+    world.car(ahead=25 + 10 * rng.random(), speed=4, kind="truck")
+
+@plugins.reward("smooth")
+def smooth(ego, flags):
+    return ego[:, 11] - 0.1 * abs(ego[:, 4]) - 20.0 * ((flags & 47) != 0)
+
+@plugins.sensor("speed_limit")                               # becomes obs["speed_limit"]
+def speed_limit(env, obs):
+    return obs["ego"][:, 8:9]
+
+env = streetloom.make(scenario="slow_truck", reward="smooth", sensors=["speed_limit", "imu", "bev"], cameras=None, device="cpu")
+obs = env.reset(seed=0)
+print(obs["speed_limit"].shape, obs["imu"].shape, obs["bev"].shape)
+env.close()
+```
+
+## Kinds
+
+Kind What it is scenario called as f(world, rng) whenever a world starts reward called as f(ego, flags) after every step, returns one number for each world sensor called as f(env, obs), returns an array with one entry for each world network called as f(pictures) with (n, 3, h, w) in [-1, 1], returns the same rig a dict of settings for make(): cameras, lidar, radar map the path of an OpenDRIVE or OpenStreetMap file
+
+## Built-in ones
+
+| Name | Kind | What it gives |
+|---|---|---|
+| `bev` | sensor | the scene from above, 256 x 256 pixels and 40 m each way |
+| `imu` | sensor | forward and left acceleration and yaw rate, without noise |
+| `default` | reward | metres of progress, less for leaving the lane, running a red light and crashing |
+| `progress` | reward | metres of progress and the price of a crash, nothing else |
+| `comfort` | reward | as default, and less for hard braking and fast bends |
+| `natural`, `cityscapes`, `vistas` | network | see [Neural rendering](neural-rendering) |
+
+![The "bev" sensor: lanes, vehicles in blue, people in red, the own car in white.](bev.webp)
+
+## A rig or a map
+
+```python
+plugins.register("rig", "stereo", dict(cameras=[dict(x=1.6, y=.3, label="left"), dict(x=1.6, y=-.3, label="right")]))
+env = streetloom.make(rig="stereo", width=320, height=180, device="cpu")
+env.close()
+```
+
+```python notest
+plugins.register("map", "campus", "/data/campus.xodr")       # then: streetloom render campus.jpg --map campus
+```
+
+## Share them as a package
+
+Name a module in the entry points of your package. Everybody who installs it has your plugins, without importing anything.
+
+```toml title="pyproject.toml"
+[project]
+name = "my-streetloom-plugins"
+version = "0.1"
+dependencies = ["streetloom"]
+
+[project.entry-points."streetloom.plugins"]
+my_plugins = "my_package.plugins"
+```
+
+```python title="my_package/plugins.py"
+from streetloom import plugins
+
+@plugins.scenario
+def foggy_bus_stop(world, rng):
+    bus = world.car(ahead=35, speed=0, kind="bus")
+    world.person(world.point(38, -4), to=world.point(38, 5), pace=1.6)
+```
+
+For modules without a package, use the environment variable `STREETLOOM_PLUGINS=my_module,other_module`, or `plugins = ["my_module"]` in a [configuration file](configuration).
+
+::: warning
+Loading a plugin runs its code with your rights. Install only plugins that you trust.
+:::
+
+## When one does not load
+
+A broken installed plugin does not stop the others. You get a warning, and `plugins.failed` holds the reason. Two plugins with the same name are an error, unless the second is registered with `replace=True`.
+
+
+---
+
+# Cameras
+
+> Place, lens, exposure, noise and size, for each camera on its own.
+
+## Ready-made sets
+
+`cameras="front"` is one camera behind the windscreen. `cameras="surround"` is six that see all the way round. `cameras=None` makes no pictures. [Sensor rigs](rigs) have the cameras of known datasets.
+
+## Your own
+
+Give a list with one dict for each camera. What you leave out has a default.
+
+```python
+import streetloom
+
+env = streetloom.make(device="cpu", width=640, height=360, cameras=[
+    dict(label="front", x=1.6, z=1.5, fov=60),
+    dict(label="left", x=1.0, y=0.8, yaw=70, fov=100),
+    dict(label="fisheye", x=2.2, z=0.9, lens="equidistant", fov=190, width=480, height=480),
+])
+obs = env.reset(seed=0)
+[c["label"] for c in env.camera_list]
+[picture.shape for picture in obs["rgb"]]       # different sizes: a list, one array for each camera
+env.close()
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `x`, `y`, `z` | 0, 0, 1.75 | metres forward and left of the middle of the car, and above the road |
+| `yaw`, `pitch`, `roll` | 0 | degrees; yaw to the left |
+| `fov` | 70 | horizontal field of view in degrees; 190 for fisheye lenses |
+| `width`, `height` | those of the environment | pixels |
+| `label` | none | a name of your own |
+
+If all cameras have the same size, a picture output is one array `(worlds, cameras, height, width, ...)`. Otherwise it is a list with one entry for each camera.
+
+## Outputs
+
+`outputs` says which pictures are made: `rgb`, `depth`, `semantic`, `instance`, `normal`, `flow`, `events` and `boxes`. The first four are on by default. They all come from the same geometry, so they fit to the pixel. [Observations](observations) has their types and units.
+
+![Classes, as in obs["semantic"].](semantic.webp)
+
+![Depth: near is bright.](depth.webp)
+
+![Optical flow: the colour shows the direction, the strength how fast.](flow.webp)
+
+## Lenses
+
+| `lens` | Parameters |
+|---|---|
+| `pinhole` | `fov`, or `focal` and `center` in pixels |
+| `radial` | `focal`, `center`, `k` = k1, k2, k3 |
+| `kannala_brandt` | `focal`, `center`, `k` = k1 to k4, as in OpenCV's fisheye model |
+| `ftheta` | `center`, `k`: the angle as a polynomial of the distance from the centre in pixels |
+| `equidistant`, `equisolid`, `stereographic` | `fov` or `focal` |
+
+![An equidistant fisheye of 200 degrees.](fisheye.webp)
+
+With a wide lens, `depth` is the distance from the camera and not along its axis. Fisheye pictures are put together from several ordinary projections and resampled, so they are a little softer.
+
+`streetloom.project(camera, points)` tells where points of the car's frame appear in a picture, for every lens:
+
+```python
+env = streetloom.make(cameras=[dict(lens="kannala_brandt", focal=300, k=(-.02, .003), width=640, height=480)], device="cpu")
+pixels, visible = streetloom.project(env.camera_list[0], [[20.0, 1.0, 0.5]])
+env.close()
+```
+
+## Exposure and colour
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `exposure` | `"fixed"` | `"auto"` measures each picture, as a real camera does |
+| `ev` | 0 | brighter or darker, in stops |
+| `tone` | `"film"` | also `standard`, `vivid`, `flat`, `clipped`, `log`, `raw` |
+| `contrast`, `saturation` | from `tone` | 1 is neutral |
+| `white` | (1, 1, 1) | gain of red, green and blue |
+| `vignette` | 0 | darker corners |
+| `noise` | off | `True`, or two shares: from light and from the sensor |
+
+## Effects of the lens
+
+These change colours only. Labels, depth and boxes stay as they are.
+
+| Setting | What it does |
+|---|---|
+| `shutter` | seconds the shutter is open: motion blur that follows each pixel, up to 32 pixels to either side |
+| `flare` | glare, star and reflections when the sun shines into the lens; 1 as in a common lens |
+| `drops` | raindrops on the glass while it rains; they sit, dry up or run down |
+
+```python
+env = streetloom.make(cameras=[dict(shutter=.02, flare=1, drops=1, exposure="auto", noise=True)], weather="rain", width=640, height=360, device="cpu")
+env.reset(seed=0); env.close()
+```
+
+For six cameras of 1280 x 720 on an RTX 4060 Laptop, blur takes about 3.5 ms, flare and drops under 1 ms each.
+
+## Event cameras
+
+With `"events"` in `outputs` you get the brightness events since the last picture, and `event_times`. `event_threshold` sets the change of log brightness that triggers one, `event_spread` how much it differs between pixels. `streetloom.event_list` turns the pictures into a list of events. They are computed once per step, not for each microsecond.
+
+## Bounding boxes
+
+`"boxes"` in `outputs` gives, for each camera, up to `max_boxes` objects, nearest first: the box round the visible pixels, the box round the whole object, and its 3D box in the car's frame. The columns are listed in `streetloom.BOX`; `streetloom.corners` gives the eight corners.
+
+![Boxes round what the camera sees, with the distance of each.](boxes.webp)
+
+
+---
+
+# LiDAR and radar
+
+> Exact rays for clean labels, or the noise, rain and motion of a real sensor, with the beam layouts of known models.
+
+## LiDAR
+
+```python
+import streetloom
+
+env = streetloom.make(cameras=None, lidar="hdl32", device="cpu")
+obs = env.reset(seed=0)
+points = obs["lidar"][0]                # (rays, 4): x forward, y left, z up, intensity
+tags = obs["lidar_tag"][0]              # (rays, 2): class, instance
+hits = points[points[:, 3] > 0]         # intensity 0: no return
+env.close()
+```
+
+![One scan of a LiDAR, coloured by class and seen from behind the car.](lidar.webp)
+
+`lidar=True` is an exact sensor with 64 beams of 1024 points. Names give the layouts of known sensors, with everything realistic switched on:
+
+Name Layout vlp16 16 beams x 1800, 360° round, 100 m hdl32 32 beams x 2170, 360° round, 100 m hdl64 64 beams x 2048, 360° round, 120 m os1_128 128 beams x 1024, 360° round, 120 m at128 128 beams x 1200, 120° round, 210 m
+
+A dict changes or replaces a layout, and a list gives several sensors:
+
+```python
+env = streetloom.make(cameras=None, device="cpu", lidar=[
+    dict(name="os1_128", z=2.0),
+    dict(beams=16, steps=512, lower=-15, upper=15, fov=120, x=2.3, z=0.6, label="bumper"),
+])
+obs = env.reset(seed=0)
+[scan.shape for scan in obs["lidar"]]   # a list, one entry for each sensor
+env.close()
+```
+
+| Setting | Meaning |
+|---|---|
+| `beams`, `steps` | beams above each other, and points of one turn |
+| `lower`, `upper` or `angles` | elevation of the beams in degrees, evenly spread or one by one |
+| `fov`, `start`, `range` | how far round, where it starts, how far it reaches |
+| `x`, `y`, `z`, `yaw`, `pitch`, `roll`, `label` | place and name |
+
+### Realism
+
+Each of these can be set alone. `real=True` turns on all of them.
+
+| Setting | Meaning |
+|---|---|
+| `noise` | error of the distance in metres |
+| `drop` | share of points lost at random |
+| `material`, `reach` | intensity and losses depend on surface and angle; `reach` is where a surface that reflects 10 % still returns every other pulse |
+| `air` | rain and fog weaken returns and make false ones |
+| `sweep` | one turn takes the whole step, so moving things are distorted |
+
+## Radar
+
+```python
+env = streetloom.make(cameras=None, radar=["front", dict(name="corner", yaw=135, x=-2, y=0.8)], device="cpu")
+obs = env.reset(seed=0)
+obs["radar"][0].shape                   # (worlds, points, 4): velocity, azimuth, altitude, distance
+env.close()
+```
+
+Velocity is positive for what moves away. `radar_tag` has class and instance. `cone=[(10, 150), (45, 70)]` describes a radar that sees less far to the sides: pairs of an angle and a distance.
+
+Rays travel straight. Echoes over several surfaces, which make ghosts in real radars, are not simulated.
+
+## On the GPU
+
+LiDAR uses ray tracing where the card has it, and shares the scene with the cameras. With `device="cuda"` the points are PyTorch tensors.
+
+
+---
+
+# Sensor rigs
+
+> The cameras, LiDARs and radars of nine known cars, by name, with their places, angles, lenses and sizes.
+
+```python
+import streetloom
+
+env = streetloom.make(rig="nuscenes", rig_scale=.5, device="cpu")
+obs = env.reset(seed=0)
+[c["label"] for c in env.camera_list]       # CAM_FRONT, CAM_FRONT_RIGHT, ...
+env.close()
+```
+
+A network trained on one of these datasets can be tested here without changing how it reads its input.
+
+| `rig=` | Cameras | LiDARs | Radars | Video memory |
+|---|---|---|---|---|
+| `nuplan` | 8 of 1920 x 1080 | 5 | | 859 MiB |
+| `argoverse2` | 9 of 2048 x 1550 | 2 | | 1058 MiB |
+| `waymo` | 5 of 1920 x 1280 or 886 | 5 | | 773 MiB |
+| `ncore` | 7 of 1920 x 1080 | 1 | 5 | 1094 MiB |
+| `nuscenes` | 6 of 1600 x 900 | 1 | 5 | 676 MiB |
+| `kitti360` | 2 of 1408 x 376, 2 fisheyes of 1400 x 1400 | 2 | | 577 MiB |
+| `pandaset` | 6 of 1920 x 1080 | 2 | | 843 MiB |
+| `pccr_r1`, `pccr_r9` (truck) | 8 and 7 of 1280 x 720 | 1 | | 634 and 591 MiB |
+
+## Change one
+
+`rig_scale=.5` halves the width and height of the pictures. What else you give replaces that part, so `make(rig="waymo", lidar=None)` has no LiDAR. For more, take the dict:
+
+```python
+settings = streetloom.rig("waymo", scale=.25)
+settings["cameras"] = settings["cameras"][:3]
+settings["lidar"] = None
+env = streetloom.make(**settings, device="cpu")
+env.close()
+```
+
+## Where the numbers come from
+
+From one published calibration of each dataset. Cars of the same fleet differ by centimetres and tenths of a degree. `streetloom.rigs.APPROXIMATE` lists what had to be estimated, such as the places of the LiDARs of nuPlan.
+
+## Differences from the originals
+
+- Every sensor measures at every step. `streetloom.rigs.RATES` has the real rates, for those who want to leave some out.
+- A picture is taken at one instant, not row by row.
+- Of the lens distortion the radial part is kept.
+- A radar gives as many points as the real one can report at most.
+- The simulator's own car is not visible in any sensor.
+
+A rig of your own gets a name with [`plugins.register`](plugins#a-rig-or-a-map).
+
+
+---
+
+# Voxels and occupancy
+
+> What fills the space round the car, as a grid of cubes with classes and instances.
+
+```python
+import streetloom
+from streetloom import voxel
+
+env = streetloom.make(voxels=True, cameras="surround", width=320, height=180, device="cpu")
+obs = env.reset(seed=0)
+obs["voxel"].shape                      # (1, 200, 200, 16): class of each cube, 0 = nothing
+obs["voxel_instance"].shape             # which object it is
+```
+
+`voxels=True` is the grid of Occ3D-nuScenes: 40 metres each way, from 1 metre below the road to 5.4 above it, in cubes of 40 cm. The first index goes forward, the second to the left, the third up.
+
+## Another grid
+
+```python
+other = streetloom.make(cameras=None, voxels=dict(x=(0, 50), y=(-20, 20), z=(-1, 4), size=.25), device="cpu")
+other.reset(seed=0)["voxel"].shape      # (1, 200, 160, 20)
+other.close()
+```
+
+## Helpers
+
+```python
+labels = voxel.occ3d(obs["voxel"])      # labels of Occ3D-nuScenes, 17 = free
+middles = voxel.centers(env)            # (200, 200, 16, 3): where each cube is
+known = voxel.seen(env, obs)            # which cubes a camera sees; nobody can know the others from pictures
+env.close()
+```
+
+`seen` needs the `depth` output. Use it as a mask in training, as the benchmarks do.
+
+## Good to know
+
+- A cube counts as filled when a surface runs through it. Closed things, such as houses, are hollow.
+- The own car is left out.
+- Voxels need a GPU with ray tracing. They take about 4 ms and 126 MiB on an RTX 4060 Laptop.
+- In the [live window](live-window), key 7 shows them.
+
+
+---
+
+# Neural rendering
+
+> A small network repaints the pictures so that they look more like those of a real camera. Labels still fit.
+
+```python notest
+import streetloom
+
+env = streetloom.make(neural="natural", device="cuda")
+obs = env.reset(seed=0)
+obs["neural"]                           # shape and type of obs["rgb"], which stays as it was
+```
+
+![The same moment as on the first page, repainted by "natural".](neural.webp)
+
+The network changes colours and surfaces, not where things are. Depth, classes and boxes therefore still belong to the repainted picture.
+
+## Networks
+
+| Name | Look |
+|---|---|
+| `natural` | calm colours close to those of a modern camera; the best place to start |
+| `cityscapes` | the greenish, flat look of the Cityscapes dataset |
+| `vistas` | strong colours, like phone and dashcam pictures; bright lines can bleed |
+
+Weights are downloaded the first time, 25 MB each: `streetloom download natural`. They come from [HyPER-GAN](https://github.com/stefanos50/HyPER-GAN) by Stefanos Pasios and Nikos Nikolaidis, under the MIT licence.
+
+## Settings
+
+```python notest
+env = streetloom.make(neural=dict(weights="natural", amount=.7, steady=.8), outputs=("rgb", "flow"), device="cuda")
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `weights` | | a name, a file, or a function |
+| `amount` | 1 | less than 1 mixes the original in |
+| `steady` | 0 | up to 1: carries what was painted along with the motion of the picture, which calms flickering. Needs the output `flow` |
+| `half` | `True` | half precision on the GPU, twice as fast |
+
+## Flicker
+
+Each picture is painted on its own, so fine detail may change from one to the next. We measured how much neighbouring pictures differ after their motion is taken out, in grey levels of 255. Lower is calmer.
+
+| Scene | Original | Repainted | With `steady=.8` |
+|---|---|---|---|
+| Street by day | 3.81 | 4.61 | 3.58 |
+| Second street | 3.19 | 4.03 | 3.07 |
+| Open road | 1.93 | 2.33 | 1.91 |
+| Rain at night | 3.83 | 3.58 | 3.05 |
+
+`steady` costs about 3 ms for a picture of 1280 x 720 on an RTX 4060 Laptop, where painting takes about 23 ms.
+
+## Your own network
+
+Anything that turns pictures into pictures fits. It gets a batch `(n, 3, height, width)` in [-1, 1] and returns the same.
+
+```python notest
+import torch
+from streetloom import plugins
+
+@plugins.network("grey")
+def grey(x):
+    return x.mean(1, keepdim=True).expand_as(x)
+
+env = streetloom.make(neural="grey")
+```
+
+Files that you train with HyPER-GAN work as they are: `neural="mine.pth"`. Files are read with PyTorch's `weights_only`, so they cannot run code. Networks in [ONNX, TensorRT or OpenVINO](model-formats) fit as well: `neural="mine.onnx"`.
+
+For large generative models, see [Control signals](control-signals): record what they need and run them afterwards.
+
+
+---
+
+# Control signals
+
+> Outlines and lane maps for steering image and video generators, next to depth and classes.
+
+Generators such as ControlNet or world models take a condition: a picture that says what goes where. The simulator gives these exactly and in step with each other.
+
+```python
+import streetloom
+
+env = streetloom.make(map="region", cameras="front", width=640, height=360, device="cpu")
+obs = env.reset(seed=0)
+
+outline = streetloom.edges(obs["rgb"])                       # 255 on outlines, all worlds and cameras at once
+lanes = env.lanes(radius=80)                                 # lines in the car's frame
+drawn = streetloom.draw_lanes(env.camera_list[0], lanes)     # as that camera would see them, with any lens
+plan = streetloom.lane_plan(lanes, size=512, reach=60)       # from above
+env.close()
+```
+
+![Outlines from streetloom.edges.](edges.webp)
+
+![The lane map as the camera would see it.](lanes.webp)
+
+## Lane map
+
+Each line is a dict with `kind`, `lane` and `points`, an array of forward, left and up.
+
+| `kind` | What it is |
+|---|---|
+| `centre` | the middle of a lane |
+| `divider` | between lanes of one direction |
+| `middle` | between the two directions |
+| `edge` | the outer edge of the lanes |
+| `way` | a way through a junction |
+| `crossing` | a pedestrian crossing |
+| `stop` | a stop line |
+
+Nothing hides the lines in `draw_lanes`. Where you need that, compare with `depth`.
+
+## All of them at once
+
+| Signal | From |
+|---|---|
+| Depth | `obs["depth"]` |
+| Segmentation | `obs["semantic"]`, `obs["instance"]` |
+| Surface direction | `obs["normal"]` |
+| Motion | `obs["flow"]` |
+| Outline | `streetloom.edges(obs["rgb"])` |
+| Lanes and layout | `streetloom.draw_lanes`, `streetloom.lane_plan` |
+| 3D boxes | `obs["boxes"]` with `streetloom.corners` and `streetloom.project` |
+| Description | the questions and answers of a [dataset](datasets#formats) |
+
+
+---
+
+# Maps
+
+> Three maps come along. Any OpenDRIVE or OpenStreetMap file can be driven too.
+
+| `map=` | What it is |
+|---|---|
+| `"city"` | the default: a dense grid of 8 x 8 blocks of 128 m that repeats, so there is no edge. `tiles` changes its size |
+| `"region"` | 27.8 km of varied roads: city with one-way streets and a six-way junction, streets and a viaduct on three levels, a motorway with ramps and a flyover, a river with a bridge, a tunnel and a ferry, a roundabout, suburbs, farmland, forest and dirt tracks |
+| `"hills"` | a small town with bends and slopes of up to 7.5 % |
+| a path | an `.xodr` or `.osm` file |
+
+`map_seed` builds other houses, trees and street furniture along the same roads.
+
+## OpenStreetMap
+
+Choose an area on [openstreetmap.org](https://www.openstreetmap.org/export), press Export, and drive on the file:
+
+```python notest
+env = streetloom.make(map="district.osm")
+```
+
+It is converted each time. For large areas do that once, and get more options:
+
+```bash
+streetloom convert district.osm district.xodr --bounds 10.76 106.65 10.78 106.67
+```
+
+| Option | Meaning |
+|---|---|
+| `--bounds` | south, west, north, east: cut out an area |
+| `--left-hand` | people drive on the left |
+| `--service` | also car parks and yards |
+| `--tracks` | also farm and forest tracks |
+
+**Taken from the file:** the course of roads, lanes and turn lanes, one-way streets, speeds, pavements, parking, bridges, tunnels, water, ferries, fields, woods, parks and housing areas, dirt roads, roundabouts, lights, stop and give-way signs, crossings and turn restrictions.
+
+**Filled in:** widths, radii of bends, the shape of junctions, and ramps up to bridges.
+
+**Missing:** the height of the ground, real buildings, cycle lanes, and `.pbf` files.
+
+::: warning
+OpenStreetMap data belongs to its contributors, under the Open Database Licence. When you share a converted map you must name the source and keep that licence. The converter writes both into the file.
+:::
+
+## OpenDRIVE
+
+`.xodr` files give roads, lanes, markings, lights and signs. Houses, trees and objects are placed along them. Maps from other tools and real surveyed maps have been driven, among them two of Braunschweig by DLR and the samples of esmini.
+
+Where a road ends and the car gets there, `truncated` is true and `info["flags"]` contains `TRIP_END`. Signs without a model are not shown, and a warning lists them when the map opens.
+
+## Digital twins
+
+A map of a real place gives you its road network with invented houses. That is enough to test planning and traffic in a known street layout. It is not a copy of how the place looks.
+
+## Coordinates
+
+Observations are in the frame of the car. For places on the map, use a world:
+
+```python
+import streetloom
+
+env = streetloom.make(map="hills", cameras=None, device="cpu")
+env.reset(seed=0)
+world = env.world(0)
+ox, oy = world.origin                       # where (0, 0) of the OpenDRIVE file lies
+print(world.ego.x - ox, world.ego.y - oy)   # the car in the coordinates of the file
+env.close()
+```
+
+
+---
+
+# Traffic and people
+
+> What the others do on their own, and how to change it.
+
+`vehicles` and `pedestrians` set how many there are in each world, 60 of each by default. Traffic stays near your car: what falls more than about 300 m behind is moved closer.
+
+## Vehicles
+
+Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.
+
+The kinds that you can place are listed under `vehicles` in `streetloom.plugins.catalog()`.
+
+## People
+
+People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles tip over and throw their rider off.
+
+## Change how one drives
+
+```python
+import streetloom
+
+env = streetloom.make(cameras=None, vehicles=30, pedestrians=20, device="cpu")
+env.reset(seed=0)
+world = env.world(0)
+
+car = world.car(ahead=20, lane=0, speed=8)
+car.tune(max_speed=6, gap=2.5, ignore_lights=0.3)     # slow, careful, and runs three of ten red lights
+car.change_lane(1)                                    # to the left as soon as there is room
+for _ in range(40): env.step()
+print(car.ahead, car.left, car.speed)
+
+bold = sorted(world.cars(), key=lambda c: c.distance)[:5]
+for c in bold: c.tune(gap=0.6, briskness=1.3)         # the five nearest are in a hurry
+env.close()
+```
+
+| `tune` | Meaning |
+|---|---|
+| `max_speed`, `briskness` | m/s, and the share of the speed limit it drives |
+| `braking` | how hard it slows to `max_speed`, in m/s² |
+| `gap`, `room` | seconds to the car ahead, and metres kept when standing |
+| `offset` | metres left of the middle of the lane |
+| `ignore_lights`, `ignore_signs`, `ignore_cars`, `ignore_people` | chance from 0 to 1, drawn again in every lane |
+| `change_lanes` | whether it changes lanes on its own |
+
+## Collisions
+
+Vehicles push each other by their mass, and slide and spin until friction stops them. Bodies do not dent and cars do not roll over.
+
+## What is simplified
+
+People do not avoid each other. Traffic keeps to its lanes until it is hit; only your own car has a model of tyres and engine. On real maps with very dense junctions, cars still brush each other now and then. [Limits](limits) has the rest.
+
+
+---
+
+# Scenarios
+
+> Surprises and accidents that rarely happen on their own: 18 ready-made ones, and a small language for yours.
+
+```python
+import streetloom
+from streetloom import scenario
+
+env = streetloom.make(scenario="child_runs_out", cameras=None, device="cpu")
+env.reset(seed=0); env.close()
+
+env = streetloom.make(scenario=["cut_in", "pile_up"], cameras=None, device="cpu")   # each start draws one of these
+env.reset(seed=0)
+env.world(0).story                                                                  # which one it was
+env.close()
+```
+
+`"all"` draws from every one, `"surprises"` and `"accidents"` from one group.
+
+![child_runs_out: a child crosses in front of the car.](s_child_runs_out.webp)
+
+Surprises Name What happens hard_brake The car ahead brakes hard for no visible reason, and goes on later. sudden_stop The car ahead stops as hard as it can, from a short distance. cut_in A car overtakes in the next lane and moves over just in front. person_steps_out Someone stands at the kerb and walks into the road when the ego is close. child_runs_out A child runs into the road from behind a parked van. children_play Children on the pavement; one runs across, the next follows a moment later. person_falls Someone crosses in good time, stumbles in the middle of the lane and lies there for a while. cyclist_falls A cyclist on the right of the lane goes down just before the car gets there. cyclist_swerves A cyclist rides on the right of the lane and suddenly swings out to the left. broken_down A car stands in the ego's lane. black_ice A slippery patch on the ego's lane, with a car standing behind it. Needs tyres=True. red_light_runner Three cars nearby take no notice of red lights. traffic_jam Cars bumper to bumper that stop and crawl on. Accidents Name What happens pile_up A chain accident: the first of a row of cars stops dead, and the ones behind it see it too late. rear_ended The driver behind does not look and runs into the back of the ego. The car ahead of the ego makes it slow down. sideswiped A car in the next lane drifts over and scrapes along the side of the ego. wrong_side An oncoming car comes over the centre line and towards the ego. t_boned At a junction a car comes from the side, does not stop, and hits the ego.
+
+![wrong_side: somebody comes towards us in our lane.](s_wrong_side.webp)
+
+A scenario sets the scene. Whether it comes to a collision depends on how the car is driven. People who are hit fall and stay down, and bicycles throw their rider off.
+
+## Write one
+
+A scenario is a function of a world and a random generator, called whenever a world starts. Draw every random number from `rng`, so that the same seed gives the same story.
+
+```python
+def cut_in_and_brake(world, rng):
+    try: car = world.car(ahead=-12, lane=1, speed=11, kind="suv")       # behind, one lane to the left
+    except ValueError: return                                           # this street has only one lane
+    world.when(lambda w: car.ahead > 8 + 4 * rng.random(), lambda: car.change_lane(-1))
+    world.when(lambda w: car.ahead > 18, lambda: car.brake(6))
+
+env = streetloom.make(scenario=cut_in_and_brake, cameras=None, device="cpu")
+env.reset(seed=1)
+for _ in range(100): env.step()
+env.close()
+```
+
+### Placing
+
+| Call | What it does |
+|---|---|
+| `world.car(ahead, lane, speed, kind)` | a vehicle on a lane, relative to your car. Lane 1 is one to the left |
+| `world.car(at=(x, y), yaw=...)` | a vehicle at a place on the map |
+| `world.person(start, to, pace, who)` | somebody who walks from one place to another; `who="child"` |
+| `world.point(ahead, left)` | a place relative to your car |
+| `world.slippery(at, radius, grip)` | a patch of ice, oil or snow |
+| `world.clear()` | removes all others |
+
+### Acting
+
+`world.when(condition, action)` asks before every step and acts once. Cars can `brake`, `go_on`, `change_lane`, `drive_to`, be `tune`d, `put` anywhere, and cyclists can `fall`. People can `walk` and `fall`. The [API](api#worlds-and-actors) lists all.
+
+### Asking
+
+Every actor has `ahead`, `left`, `distance`, `seconds_away`, `speed`, `x`, `y` and `yaw`. `world.seconds` is the time since the start.
+
+## Give it a name
+
+With `@streetloom.plugins.scenario` it can be used [by name](plugins) everywhere, also by assistants through MCP.
+
+## Judge a driver
+
+`scenario.Score` gives 0 to 100 points: the share of the way that was driven, divided by one plus the price of what went wrong. Hitting a person costs 1, a vehicle 0.7, an object 0.6, a red light 0.4.
+
+```python
+import numpy as np
+
+with streetloom.make(scenario="hard_brake", cameras=None, device="cpu", auto_reset=False) as env:
+    env.reset(seed=2); score = scenario.Score(metres=60)
+    for _ in range(100):
+        *_, info = env.step()
+        score.add(info["flags"][0], info["ego_before_reset"][0, 11])
+    print(score.value, score.events)
+```
+
+
+
+---
+
+# Weather and light
+
+> Ten presets, a free mix, and what each does to pictures and tyres.
+
+`weather` takes a name, a list with one name for each world, or `"random"`, which draws again at every start.
+
+```python
+import streetloom
+streetloom.WEATHER          # clear, morning, cloudy, sunset, mist, night, rain, night_rain, after_rain, storm
+```
+
+![clear](w_clear.webp)
+
+![sunset](w_sunset.webp)
+
+![mist](w_mist.webp)
+
+![rain](w_rain.webp)
+
+![night_rain](w_night_rain.webp)
+
+## A mix of your own
+
+```python
+env = streetloom.make(worlds=2, cameras="front", width=320, height=180, device="cpu")
+env.reset(seed=0)
+env.set_weather("cloudy", wet=1, rain=0.4, fog=0.01)       # all worlds
+env.set_weather("morning", world=1)                        # only the second one
+env.step(); env.close()
+```
+
+| Value | Range | Meaning |
+|---|---|---|
+| `sky` | clear, morning, cloudy, sunset, mist, night | light and clouds |
+| `wet` | 0 to 1 | puddles, reflections, and less grip |
+| `rain` | 0 to 1 | falling rain |
+| `fog` | density per metre | 0.02 is thick |
+| `night` | 0 to 1 | street lamps, headlamps and lit windows |
+
+It lasts until the next reset.
+
+## What else changes
+
+- Wet roads have less [grip](driving#tyres).
+- Rain and fog weaken a realistic [LiDAR](lidar-radar#realism) and give false returns.
+- `drops` on a [camera](cameras#effects-of-the-lens) collects rain on the lens.
+
+Street lamps and headlamps light the road but cast no shadows.
+
+
+---
+
+# The car you drive
+
+> Actions, tyres, engine, and the driver that takes over when you give no action.
+
+## Actions
+
+`[acceleration, steering]`, each from -1 to 1.
+
+| | -1 | 0 | 1 |
+|---|---|---|---|
+| Acceleration | full brake | roll | full throttle |
+| Steering | full right | straight | full left |
+
+Actions may be a list, a numpy array or a tensor of shape `(worlds, 2)`. One row is used for all worlds.
+
+## The built-in driver
+
+`env.step()` without an action lets it drive: it follows the route, keeps to the rules and reacts to others. It is a good partner for collecting data and a baseline to beat. It is not perfect, and some [scenarios](scenarios) are made so that nobody can avoid them.
+
+## Tyres
+
+By default the car has an engine with gears, weight that shifts, stability control, and tyres that slide when asked for too much. `tyres=False` replaces this by a simple model that always follows its wheels: easier to learn, less real.
+
+The grip under the car is `grip` in `obs["ego"]`: 1 on dry asphalt, about 0.7 when wet. A patch of ice:
+
+```python
+import streetloom
+
+def ice(world, rng):
+    world.slippery(world.point(25), radius=8, grip=0.1)
+
+with streetloom.make(scenario=ice, cameras=None, device="cpu") as env:
+    env.reset(seed=0)
+    for _ in range(60): obs, *_ = env.step([[0.5, 0.0]])
+```
+
+## Route
+
+A route is planned ahead, and drawn again when it runs out. `obs["route"]` has its next 20 points. To send the car somewhere:
+
+```python
+with streetloom.make(map="hills", cameras=None, device="cpu") as env:
+    env.reset(seed=0)
+    world = env.world(0); goal = world.cars()[5]     # any place on a road will do, here that of another car
+    world.ego.drive_to(goal.x, goal.y)
+    env.step()
+```
+
+## When an episode ends
+
+`terminated` after a crash, off the road or off the route; `truncated` after `max_steps` or where the map ends. Running a red light is reported and costs reward, and the episode goes on. See [flags](observations#flags).
+
+
+---
+
+# What if
+
+> Stop at a moment, go on from it in several ways, and compare how each one ends.
+
+A drive usually happens once. Here you can keep the present of a world, with its traffic, lights, weather and whatever a scenario has planned, and continue from it as often as you like.
+
+![One moment, continued in four ways. Only braking spares the child. The camera hangs above and behind the car, which is not drawn itself.](what_if.webp)
+
+## Compare ways to go on
+
+```python
+import streetloom
+
+env = streetloom.make(worlds=4, scenario="child_runs_out", cameras=None, device="cpu", auto_reset=False)
+env.reset(seed=3)
+for _ in range(60): env.step()
+
+for way in env.what_if({
+    "brake": (-1, 0),                       # throttle and steering, held
+    "swerve": [(0, .15)] * 10 + [(0, 0)],   # one pair for each step, the last one is held
+    "policy": lambda obs: [[.2, 0]],        # any function of the observations
+    "as usual": None,                       # the built-in driver
+}, seconds=4):
+    print(way, way.crashed, way.closest)
+```
+
+Each result is an `Outcome`: whether and when it crashed, how far it got, how close it came to anybody, the path, and with `images=True` the pictures. As many options run side by side as there are worlds, the rest follow in turn. Afterwards every world is where it was, as if you had never asked.
+
+## Keep a moment and return to it
+
+```python
+now = env.save(0)                           # the present of world 0
+for _ in range(40): env.step()
+obs = env.restore(now)                      # back again
+obs = env.restore(now, worlds=[1, 2, 3])    # or into other worlds
+
+obs = env.branch(0)                         # all worlds go on from the present of world 0
+```
+
+A moment takes about 50 kB of memory and is freed when nothing refers to it any more.
+
+## What it is good for
+
+- Planning: try candidate actions in the real simulator before taking one.
+- Training from the hard part: start episodes a second before the crash and not a minute.
+- Counterfactual data: the same picture with several futures, and a label for each.
+- Finding out whether a crash could have been avoided, and until when. [The search for failures](find-failures) does this for you.
+
+## How exact it is
+
+- A restored world repeats itself exactly, in numbers and in pictures.
+- Worlds that continue from the same moment with the same actions stay exactly the same in all numbers of the simulation. Their pictures may differ in a few of a thousand pixels, at edges, and LiDAR points by hundredths of a millimetre, because each world is computed in a place of its own.
+- Triggers that a scenario has set with `when` are copied with the variables they use. Global variables of your module are not copied, all worlds share them.
+- A policy with a memory of its own, such as a recurrent network, has to store and restore that itself.
+- [Neural rendering](neural-rendering) smooths over time and starts anew after `restore`.
+
+It also works over a [remote connection](remote), where `what_if` takes numbers but no functions, in [recordings](recording), and for [AI assistants](mcp) with the tools `what_if`, `remember` and `go_back`.
+
+
+---
+
+# Reinforcement learning
+
+> Many worlds at once, Gymnasium environments, rewards, and tensors that never leave the GPU.
+
+## Gymnasium
+
+```bash
+pip install ".[gym]"    # in the folder you cloned
+```
+
+```python
+import gymnasium, streetloom.gym
+
+env = gymnasium.make("streetloom/Drive-v0")                       # one world, vectors only
+obs, info = env.reset(seed=0)
+obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
+env.close()
+
+envs = gymnasium.make_vec("streetloom/Drive-v0", num_envs=64)     # 64 worlds in one simulator
+obs, info = envs.reset(seed=0)
+envs.close()
+```
+
+Every setting of [`make`](settings) can be passed on: `gymnasium.make("streetloom/Drive-v0", cameras="front", width=128, height=72, outputs=("rgb",))`.
+
+`VectorEnv` steps all worlds in one call. Do not wrap it in processes: one simulator with 64 worlds is far cheaper than 64 simulators.
+
+| `autoreset_mode` | What happens to a finished world |
+|---|---|
+| `NextStep` | starts again on the following step, whose action it ignores. Gymnasium's default |
+| `SameStep` | starts again at once; the last observation is in `info["final_obs"]` |
+| `Disabled` | you call `reset(options={"reset_mask": mask})` |
+
+## Pictures on the GPU
+
+```python notest
+from streetloom.gym import VectorEnv
+
+env = VectorEnv(64, cameras="front", width=128, height=72, outputs=("rgb",), device="cuda")
+obs, info = env.reset(seed=0)
+obs["rgb"].device                        # cuda:0, a tensor of its own that you may keep
+```
+
+`copy=False` hands out the simulator's own memory, which the next step overwrites. It saves a copy when you process pictures at once.
+
+## Reward
+
+The default is metres of progress along the route, less 0.05 for each metre beside the middle of the lane, 20 for a crash and 5 for a red light. `reward="progress"` and `"comfort"` are other choices, and a function is a third:
+
+```python
+import numpy as np, streetloom
+
+def reward(ego, flags):
+    """`ego`: (worlds, 15), see streetloom.EGO. `flags`: what happened, one number for each world."""
+    crash = (flags & (streetloom.HIT_VEHICLE | streetloom.HIT_PERSON | streetloom.HIT_STATIC | streetloom.OFF_ROAD)) != 0
+    too_fast = np.maximum(ego[:, 3] - ego[:, 8], 0)
+    return ego[:, 11] - 0.1 * too_fast - 20.0 * crash
+
+env = streetloom.make(worlds=8, reward=reward, cameras=None, device="cpu")
+env.reset(seed=0); env.step(); env.close()
+```
+
+## A complete example
+
+`examples/train_ppo.py` learns to drive from vectors with PPO in one file of plain PyTorch, then compares itself with the hand-written driver of `examples/drive.py`, on seeds that training never saw.
+
+```bash
+python examples/train_ppo.py
+python examples/train_ppo.py --eval policy.pt
+```
+
+## Advice
+
+- Start with vectors and `tyres=False`, then switch on tyres, then pictures.
+- Small pictures without shadows are fastest: 64 worlds of 128 x 72 take 23 ms on an RTX 4060 Laptop.
+- Add `scenario="all"` once normal traffic works. Rare situations then come at every start.
+- Keep separate seeds for evaluation: episodes are exactly repeatable, so a comparison is fair.
+
+
+---
+
+# Find failures
+
+> Lets the simulator look for the situations in which your driver crashes, and tells how late each crash could still have been avoided.
+
+A good driver crashes rarely, so waiting for it takes long. `search` tries hundreds of situations at once, looks at which came closest to a crash, changes those a little and tries again.
+
+```python
+from streetloom.search import search
+
+def policy(obs):                                  # as for env.step: (worlds, 2), throttle and steering
+    speed = obs["ego"][:, 3:4]
+    return (6 - speed) * [[.5, 0]]                # goes straight on at 6 m/s, whatever comes
+
+report = search(policy, "surprises", tries=60, worlds=16, seconds=8)
+print(report)
+```
+
+```text
+76 crashes in 600 tries; by chance 16 in 318
+  child_runs_out       14 in 30
+  person_steps_out     20 in 49
+  black_ice             8 in 45
+  ...
+0. child_runs_out (seed 1091057060, clear): hit_person after 4.60 s at 30 km/h; braking 1.0 s before still avoids it
+1. child_runs_out (seed 177501036, clear): hit_person after 5.80 s at 30 km/h; swerving hard left 0.8 s before still avoids it
+```
+
+This is from `examples/find_failures.py`, a driver that brakes only for people who are already in its way.
+
+## Without code
+
+```bash
+streetloom search --policy my_driver:policy --tries 1000 --weather random --out failures
+streetloom replay failures/report.json 0 worst.mp4 --policy my_driver:policy
+```
+
+The first writes the report and films the three worst crashes.
+
+## Look at a failure
+
+```python
+if report.failures:
+    worst = report.failures[0]
+    for env, obs, flags in report.replay(worst, policy, width=320, height=180): pass          # step by step, with any sensors
+
+    env = report.before(worst, policy, seconds=1.5, cameras=None)                             # stands 1.5 s before the crash
+    print(env.what_if({"brake": (-1, 0), "as usual": None}, seconds=3))
+    env.close()
+report.save("report.json")                                                                    # and Report.load
+```
+
+A failure holds the scenario, the seed, the weather and the numbers that the scenario drew. That is all it takes to play it again, in the same version of Streetloom and with a policy that gives the same answers.
+
+## Read the report
+
+- **By chance** counts only the tries that were drawn at random. Use this to say how often a driver crashes. The others were aimed at its weak spots, so the total says nothing about how good it is.
+- **Failures** come with the hardest first, at most three of each kind.
+- **Avoidable** is measured: the crash is driven again, and from moments ever closer to it, a quarter of a second apart, nine simple manoeuvres are tried. "No way out found" means that none of these worked within the last four seconds; a better manoeuvre may exist.
+
+## Settings that matter
+
+- `scenarios`: `"surprises"` can be mastered by a good driver. In `"accidents"` others drive into the car, which is often nobody's fault but theirs. A list of names works too, also with your own [scenarios](plugins).
+- `aimed`: the share of tries that follow up on earlier ones, half by default. In our tests with two simple drivers this found about twice as many crashes as chance alone in the same number of tries, but not more kinds of crashes. Use 0 for the widest view.
+- `cameras` or `rig`: gives the policy pictures. Without them it gets numbers only, and 600 tries of 12 seconds take about 15 seconds on an RTX 4060 Laptop.
+
+The search knows the situations that the scenarios can produce. It cannot find what no scenario describes, and a driver that passes here has not been shown to be safe on a road.
+
+
+---
+
+# Recording and replay
+
+> Keep a drive in a small file and look at it again with other sensors.
+
+```python
+import os, streetloom, tempfile
+
+path = os.path.join(tempfile.mkdtemp(), "drive.lsr")
+env = streetloom.make(map="hills", cameras=None, device="cpu")
+env.record(path)                                             # all worlds start again
+for _ in range(50): env.step()
+env.stop_recording(); env.close()
+
+for obs in streetloom.Replay(path, cameras="surround", width=320, height=180, weather="rain", device="cpu"):
+    pass                                                     # the same drive, seen by six cameras in the rain
+```
+
+A recording holds what the drive was made of: settings, seeds, actions and orders. That takes about 0.6 MB for an hour of one world. Playing it back drives it again, with the sensors you ask for then.
+
+## What it is good for
+
+- Drive quickly without pictures, then render only the drives that turned out interesting.
+- Render the same drive in ten kinds of weather, or with the [sensors](rigs) of another car.
+- Send somebody a problem that they can watch.
+
+## Across versions
+
+Driving again gives the same result only with the same version of Streetloom. A check every 50 steps tells you if it does not. To play a recording with later versions, store where everybody was as well:
+
+```python
+env = streetloom.make(cameras=None, device="cpu")
+env.record(path, poses=True)
+for _ in range(20): env.step()
+env.close()
+for obs in streetloom.Replay(path, poses=True, cameras="front", width=320, height=180, device="cpu"): pass
+```
+
+
+---
+
+# Performance and memory
+
+> What costs time and memory, and how to get more of both.
+
+[Colab, Kaggle and servers](platforms#measured-speeds) has measured speeds for three graphics cards.
+
+## Look first
+
+```python
+import streetloom
+
+env = streetloom.make(cameras="surround", width=640, height=360, device="cpu")
+env.reset(seed=0); env.step()
+stats = env.stats()              # gpu_ms, the milliseconds of each pass, and vram_mib
+env.close()
+```
+
+## Faster
+
+| Change | Effect |
+|---|---|
+| `device="cuda"` | no copy to the processor: about 4 ms for six pictures of 1280 x 720 |
+| fewer `outputs` | saves memory at once; without `rgb` and `events` most of the drawing time too |
+| `step(images=False)` | no drawing in this step |
+| more `worlds`, smaller pictures | one simulator with many worlds shares everything |
+| `shadows=False` | good for pictures of 128 x 72 and less |
+| `indirect_light=False`, `ambient_occlusion=False` | flatter light |
+| `antialias=False` | jagged edges |
+| `lod_pixels=1.5` | coarser meshes in the distance |
+
+## Smaller
+
+Only the parts of textures that a camera sees are loaded, and unloaded again. That is why the size of the city hardly matters. What does take memory is pictures: their number, size and outputs.
+
+`vram_budget=600` sets a limit in MiB for everything the simulator uses. If the settings do not fit, `make` says so at once.
+
+## Many worlds
+
+All worlds share the map, meshes and textures. The second world of the same picture size costs only its pictures and shadows. Traffic is computed on the processor, one thread for each core, so on machines with few cores the number of `vehicles` and `pedestrians` matters more than the pictures.
+
+## Measure it yourself
+
+```python
+import time
+
+env = streetloom.make(worlds=16, cameras="front", width=320, height=180, device="cpu")
+env.reset(seed=0)
+for _ in range(20): env.step()                # textures arrive in the first steps
+t = time.perf_counter()
+for _ in range(50): env.step()
+print((time.perf_counter() - t) / 50 * 1000, "ms", env.stats()["vram_mib"], "MiB")
+env.close()
+```
+
+Laptops lower their clocks when warm or on battery. Compare only numbers from the same minute.
+
+
+---
+
+# Datasets
+
+> Labelled data in the formats that training code already reads, and a way to find the frames that matter.
+
+## Without code
+
+```bash
+streetloom dataset make out --map region --frames 500 --formats coco,yolo,vqa --scenario all --weather random
+streetloom dataset find out --class person --nearer 15 --weather rain
+```
+
+`streetloom dataset make --help` lists the options. For runs that you want to repeat, use a [configuration file](configuration).
+
+## From Python
+
+```python
+import os, streetloom, tempfile
+
+out = os.path.join(tempfile.mkdtemp(), "out")
+env = streetloom.make(map="region", cameras="front", width=640, height=360, outputs=streetloom.dataset.OUTPUTS,
+                      scenario="all", weather="random", max_steps=100, device="cpu")
+with streetloom.Dataset(out, env, formats=("coco", "yolo", "vqa"), every=10) as d:
+    env.reset(seed=1)
+    for _ in range(60): d.step()                     # as env.step; every tenth step is written
+env.close()
+```
+
+`d.step(actions)` lets your own driver drive. A folder that already holds a dataset is refused.
+
+## Formats
+
+| Name | Contents |
+|---|---|
+| `coco` | boxes, masks (RLE), track, distance, speed, visible share, 3D box |
+| `yolo`, `yolo_seg` | boxes or outlines for Ultralytics, with `data.yaml` |
+| `kitti` | 3D labels, calibration and LiDAR. Only cameras without distortion |
+| `nuscenes` | the tables of nuScenes v1.0 with all cameras and the LiDAR |
+| `mmdet3d` | the same, and the info files that [MMDetection3D](mmdetection3d) reads |
+| `video` | an mp4 for each scene and camera |
+| `vqa` | questions with answers about pictures and scenes, in the layout of LLaVA |
+| `maps` | depth, classes and instances as PNG |
+
+Several can be written at once, from the same pictures.
+
+Two objects from a `vqa` file:
+
+```json
+{"from": "human", "value": "What should the car do next, and why?"}
+{"from": "gpt", "value": "Brake: a child is on the road ahead."}
+```
+
+Answers follow from what the simulator knows, and nothing is asked about things that can hardly be seen.
+
+## Scenes and splits
+
+A scene is what one world does from one start to the next. Whole scenes go to `train` or `val`, so no scene is in both. `val=.2` keeps a fifth for validation.
+
+## Find frames
+
+`frames.jsonl` is always written, and holds everything known about each frame. `Frames` searches it:
+
+```python
+frames = streetloom.dataset.Frames(out)
+near = frames.find(classes=("person", "bicycle"), nearer=20)
+rain = frames.find(weather=("rain", "storm"), light="red")
+odd = frames.find(where=lambda row: row["ego"]["speed"] > 10 and len(row["cameras"][0]["objects"]) > 5)
+[row["cameras"][0]["file"] for row in near[:5]]
+```
+
+| Argument | Meaning |
+|---|---|
+| `classes`, `at_least` | what must be there, and how many |
+| `nearer`, `farther`, `visibility`, `moving` | distance in metres, visible share, whether it moves |
+| `weather`, `light`, `scenario`, `split`, `camera` | names, one or several |
+| `event` | something that happened since the frame before, such as `hit_person` |
+| `speed` | least and most speed of the car |
+| `where` | a function of your own |
+
+## Train on it
+
+::: cards
+- [Perception models](models) Which format suits which task, and how known networks do.
+- [PyTorch](pytorch) A dataset for your `DataLoader`.
+- [MMDetection3D](mmdetection3d) From the command to the config.
+:::
+
+## Good to know
+
+- The visible share is an estimate: visible pixels against what such an object usually fills of its outer rectangle.
+- The nuScenes tables were read with the official devkit 1.2, and its LiDAR points lie in its boxes.
+- With [neural rendering](neural-rendering) you can write repainted pictures yourself; the labels fit.
+
+
+---
+
+# Perception models
+
+> Train, test and compare detectors, segmentation and depth networks on data from the simulator.
+
+![Boxes in the picture, and the same objects as boxes in space.](boxes_2d_3d.webp)
+
+Streetloom gives a label for every pixel and every object, in 2D and in 3D. You can read them from files in a known format, or directly from the observations without writing anything.
+
+| Task | Format for files | Directly in `obs` |
+|---|---|---|
+| Object detection | `coco`, `yolo` | `boxes`, columns `x0` to `y1` |
+| Instance segmentation | `coco` with masks, `yolo_seg` with outlines | `instance` |
+| Semantic segmentation | `maps` | `semantic` |
+| 3D detection | `mmdet3d`, `nuscenes`, `kitti`, `box3d` in `coco` | `boxes`, columns `x` to `yaw` |
+| Depth | `maps`, 16 bit PNG | `depth`, in metres |
+| Tracking | `track_id` in `coco` | `id` in `boxes` |
+
+## Choose your framework
+
+::: cards
+- [PyTorch](pytorch) Datasets for a `DataLoader`, from files or straight from the simulator.
+- [MMDetection3D](mmdetection3d) LiDAR and camera detection in 3D, with the info files already made.
+- [ONNX, TensorRT and OpenVINO](model-formats) Run and write networks in the format in which you ship them.
+- [Datasets](datasets) All formats, and how to find the frames that matter.
+:::
+
+## Train a detector
+
+```bash
+pip install ultralytics
+streetloom dataset make data --frames 1200 --formats yolo --scenario all --weather random
+yolo detect train data=data/data.yaml model=yolo11n.pt epochs=20
+```
+
+`examples/yolo.py` does the same from Python and reports the accuracy on scenes that the detector has not seen. `--masks` trains on outlines.
+
+We trained on 950 pictures and tested on 250 pictures of other scenes, on an RTX 4060 Laptop:
+
+| Starting point | Rounds | mAP50, all 8 classes |
+|---|---|---|
+| `yolo11n.pt`, trained on photographs | 20 | 0.54 |
+| `yolo11n.yaml`, untrained | 25 | 0.14 |
+
+Start from trained weights unless you have many more pictures. The score includes small and half hidden objects.
+
+::: note
+Ultralytics is licensed under AGPL-3.0. Check that this suits your product.
+:::
+
+## Test a network that already exists
+
+These networks learned from photographs only and were not trained on the simulator.
+
+### Detection
+
+![What YOLO11m finds in the rain, after learning from photographs only.](yolo_rain.webp)
+
+YOLO11m on the same 250 pictures:
+
+| Class | AP50 |
+|---|---|
+| Vehicles | 0.95 |
+| Bicycles | 0.76 |
+| People | 0.72 |
+| Traffic lights | 0.71 |
+
+Cars, trucks and buses count as one class. Objects lower than 20 pixels or mostly hidden were left out.
+
+### Segmentation
+
+`examples/segmentation.py` compares DeepLabV3 of torchvision with the exact classes, up to 40 m away:
+
+| Class | IoU |
+|---|---|
+| Car, truck, bus | 0.69 |
+| Person | 0.60 |
+| Bicycle | 0.49 |
+
+### Depth
+
+![The camera, the exact depth, and what Depth Anything V2 guesses. Near is bright.](depth_guess.webp)
+
+`examples/depth.py` compares Depth Anything V2 (small, metric, outdoor) with the exact depth, up to 80 m away:
+
+| Prediction | Mean error | Within 25 % |
+|---|---|---|
+| As it comes | 40.9 % | 17.6 % |
+| Scaled to fit each picture | 10.4 % | 84.9 % |
+
+The shape of the scene is right and the scale is not. The likely reason is the focal length, which differs from that of the pictures it was trained on.
+
+### Your own network
+
+A picture is `obs["rgb"][world, camera]`: height by width by RGB, 8 bit. With `device="cuda"` it is a PyTorch tensor that stays on the GPU. For networks in a file, see [ONNX, TensorRT and OpenVINO](model-formats).
+
+## How boxes are defined
+
+- A 2D box encloses the visible pixels of one object.
+- A 3D box has a centre, a length, a width, a height and a yaw, in the frame of the car. Dataset formats convert it to their own convention.
+- The box of a traffic light holds the housing only, without the post or the arm. A post with two lights gives two boxes.
+
+Draw 3D boxes into a picture:
+
+```python
+import streetloom
+
+env = streetloom.make(cameras="front", width=640, height=360, outputs=("rgb", "boxes"), device="cpu")
+obs = env.reset(seed=1)
+boxes = obs["boxes"][0, 0]
+boxes = boxes[boxes[:, 1] > 0]                                                      # empty rows have class 0
+points, seen = streetloom.project(env.camera_list[0], streetloom.corners(boxes))    # 8 corners of each box, in pixels
+env.close()
+```
+
+## What to expect on real roads
+
+A network that has only seen the simulator performs worse on photographs. Mix in real pictures, or start from weights that were trained on them. [Neural rendering](neural-rendering) narrows the gap in some respects.
+
+
+---
+
+# PyTorch
+
+> Datasets for a DataLoader, read from files or made by the simulator while you train.
+
+`streetloom.torch_data` has two datasets with the same items.
+
+| Class | Pictures come from | Use it when |
+|---|---|---|
+| `Files` | a folder written by `streetloom dataset make` | you want the same data in every run, or read it more than once |
+| `Live` | the simulator, during training | you want new pictures all the time and no files |
+
+An item is a pair of a picture, `(3, height, width)` in 8 bit, and a target.
+
+## From files
+
+```bash
+streetloom dataset make out --frames 500 --formats coco,maps --scenario all --weather random
+```
+
+```python notest
+from torch.utils.data import DataLoader
+from streetloom.torch_data import Files, collate
+
+train = Files("out", "train", ("boxes", "masks"))
+loader = DataLoader(train, batch_size=4, shuffle=True, collate_fn=collate)
+
+for pictures, targets in loader:            # lists, as the detectors of torchvision take them
+    print(pictures[0].shape, targets[0]["boxes"].shape)
+    break
+```
+
+| Argument | Meaning |
+|---|---|
+| `split` | `"train"`, `"val"`, or `None` for both |
+| `target` | one or several names from the table below |
+| `classes` | names of the classes to keep, all unless given |
+| `camera` | labels of the cameras to use |
+| `where` | a function that gets a row of `frames.jsonl` and says whether to keep it |
+| `transform` | a function that gets the picture and the target and returns both |
+
+## From the simulator
+
+```python notest
+from torch.utils.data import DataLoader
+from streetloom.torch_data import Live
+
+fresh = Live(dict(worlds=4, cameras="front", width=640, height=360, scenario="all"), "semantic", frames=64)
+
+for pictures, classes in DataLoader(fresh, batch_size=8):
+    print(pictures.shape, classes.shape)    # (8, 3, 360, 640) and (8, 360, 640)
+    break
+```
+
+The first argument holds settings of [`streetloom.make`](settings). `every` is the number of steps between two pictures, `frames` the number of items, endless unless given. The same `seed` gives the same items.
+
+::: note
+Each worker of a `DataLoader` opens a simulator of its own, with a seed of its own. Mind the memory of the GPU, or keep `num_workers=0`.
+:::
+
+## Targets
+
+| Name | Contents | In files, needs |
+|---|---|---|
+| `boxes` | `boxes` as x0, y0, x1, y1, `labels` counted from 1, `track` | any format |
+| `masks` | one mask for each object, and the boxes | `maps` |
+| `boxes3d` | centre in the frame of the camera, length, width, height, rotation, and the camera matrix `K` | any format |
+| `semantic` | class numbers of the simulator, one for each pixel | `maps` |
+| `depth` | metres, 0 where nothing is | `maps` |
+
+If you ask for `semantic` or `depth` alone, the target is that map. Otherwise it is a dict, and the `DataLoader` needs `collate_fn=collate`, because the number of objects differs between pictures.
+
+## Read the files with other tools
+
+COCO files work with the usual tools. `torchvision.datasets.CocoDetection`, Detectron2 and MMDetection read them as well.
+
+```python notest
+from pycocotools.coco import COCO
+
+coco = COCO("out/annotations/instances_train.json")
+for a in coco.loadAnns(coco.getAnnIds(imgIds=1)):
+    box, mask, centre = a["bbox"], coco.annToMask(a), a["box3d"]["center"]    # the centre in metres: right, down, forward
+```
+
+Depth and classes are PNG files:
+
+```python notest
+import cv2, glob
+
+for file in sorted(glob.glob("out/images/train/*.jpg")):
+    name = file.replace("images", "depth", 1)[:-4] + ".png"
+    metres = cv2.imread(name, cv2.IMREAD_UNCHANGED) / 256.                    # 16 bit; 0 where nothing is, as in the sky
+    classes = cv2.imread(name.replace("depth", "semantic", 1), cv2.IMREAD_UNCHANGED)
+```
+
+
+---
+
+# MMDetection3D
+
+> 3D detection from LiDAR and cameras, with info files that MMDetection3D reads without a conversion step.
+
+The format `mmdet3d` writes the tables of nuScenes and, next to them, the info files that MMDetection3D otherwise makes with `create_data.py`.
+
+::: steps
+### Write the dataset
+
+```bash
+streetloom dataset make data --rig nuscenes --formats mmdet3d --frames 500 --scenario all
+```
+
+The rig `nuscenes` has six cameras and a LiDAR in the places of the real car. Other [rigs](rigs) work too.
+
+### Point the config at it
+
+```python notest
+train_dataloader = dict(dataset=dict(
+    type="NuScenesDataset",
+    data_root="data/nuscenes/",
+    ann_file="nuscenes_infos_train.pkl",
+    box_type_3d="LiDAR",
+    data_prefix=dict(
+        pts="samples/LIDAR_TOP",
+        CAM_FRONT="samples/CAM_FRONT",
+        # ... and the other cameras
+    )))
+```
+
+The files for validation are in `nuscenes_infos_val.pkl`.
+
+### Adapt the pipeline
+
+Remove `LoadPointsFromMultiSweeps`: only whole frames are written, without sweeps between them.
+:::
+
+## What the files hold
+
+| Part | Contents |
+|---|---|
+| Points | x, y, z, intensity and ring, in the frame of the LiDAR |
+| LiDAR boxes | centre, length, width, height, yaw, velocity, and the number of points inside |
+| Camera boxes | the same objects in the frame of each camera, with 2D box, depth and attribute |
+| Classes | the ten of the nuScenes detection task. Those that the simulator does not have stay empty |
+
+::: warning
+Without a LiDAR on the car, set `use_valid_flag=True`. Otherwise all boxes are dropped, because none contains any points.
+:::
+
+## What was tested
+
+| Tool | Result |
+|---|---|
+| `NuScenesDataset` of MMDetection3D 1.4.0 | loads the LiDAR and the camera boxes |
+| nuScenes devkit 1.2.0 | loads the tables, and 95 % of the labelled points lie in the boxes it computes |
+| Training a 3D detector | not tried yet |
+
+
+---
+
+# ONNX, TensorRT and OpenVINO
+
+> Run networks in the format in which you ship them, on what the simulator sees, and write your own in the same formats.
+
+| Ending | Runs with | Package | Hardware |
+|---|---|---|---|
+| `.onnx` | ONNX Runtime | `onnxruntime-gpu` or `onnxruntime` | NVIDIA GPU, any processor |
+| `.engine` | TensorRT | `tensorrt` | the type of NVIDIA GPU it was made on |
+| `.xml` | OpenVINO | `openvino` | processors, graphics and NPUs of Intel |
+| `.ts` | TorchScript | `torch` | whatever PyTorch supports |
+| `.pt2` | `torch.export` | `torch` | whatever PyTorch supports |
+
+You only need the packages of the formats that you use.
+
+## Run a network
+
+```python notest
+import streetloom
+from streetloom import models
+
+net = models.load("detector.onnx")
+env = streetloom.make(cameras="front", width=640, height=640, device="cuda")
+obs = env.reset(seed=0)
+
+answer = net(models.pictures(obs["rgb"][:, 0]))      # tensors in, tensors out, on the same device
+```
+
+`models.pictures` turns pictures into `(n, 3, height, width)` between 0 and 1. It also takes the `mean` and `std` that your network was trained with. `net.device` tells where the network really runs.
+
+::: warning
+Files ending in `.engine`, `.ts` and `.pt2` can contain code. Load them only from people you trust.
+:::
+
+## Write a network
+
+Writing `.onnx`, `.engine` and `.xml` also needs the package `onnx`.
+
+::: tabs
+== ONNX
+```python notest
+models.export(my_network, "mine.onnx", (1, 3, 640, 640))
+```
+== TensorRT
+```python notest
+models.export(my_network, "mine.engine", (1, 3, 640, 640), half=True)
+```
+== OpenVINO
+```python notest
+models.export(my_network, "mine.xml", (1, 3, 640, 640))
+```
+== From a file
+```python notest
+models.export("mine.onnx", "mine.engine", (1, 3, 640, 640))
+```
+:::
+
+| Argument | Meaning |
+|---|---|
+| `example` | a tensor, or the shape of one |
+| `half` | 16 bit numbers: faster on a GPU, and a smaller file |
+| `dynamic` | any number of pictures at a time, and not only that of the example |
+| `outputs` | names for the outputs |
+
+TensorRT builds an engine for the GPU in your machine. For a network of 25 MB this took 20 to 40 seconds.
+
+## Use it for neural rendering
+
+A network that repaints pictures goes straight into the simulator:
+
+```python notest
+env = streetloom.make(neural="natural.engine", device="cuda")
+```
+
+The [built-in networks](neural-rendering) can be written from the command line. The pictures of the simulator must then have the same size:
+
+```bash
+streetloom export natural natural.engine --size 1280x720 --half
+```
+
+## Speed
+
+The network `natural` on one picture of 1280 x 720, on an RTX 4060 Laptop. OpenVINO ran on the processor, a Core i7-13650HX.
+
+| Runs with | 32 bit | 16 bit |
+|---|---|---|
+| TensorRT 11.5 | 28 ms | 11 ms |
+| ONNX Runtime 1.23 | 84 ms | 15 ms |
+| PyTorch 2.7 | 88 ms | 21 ms |
+| OpenVINO 2026.5 | not measured | 413 ms |
+
+All results match PyTorch at 32 bit within 5 of 255 grey levels, and within 0.05 on average.
+
+## If ONNX Runtime uses the processor
+
+`onnxruntime-gpu` must fit your version of CUDA. Version 1.23 is for CUDA 12, version 1.32 needs CUDA 13. If it does not fit, the network still runs, but on the processor, and Streetloom warns.
+
+```bash
+pip install "onnxruntime-gpu==1.23.2"         # with PyTorch for CUDA 12
+```
+
+
+---
+
+# API reference
+
+> Every public function and class, written from the source of this version.
+
+The settings of `make` have a [page of their own](settings), and so do [observations](observations).
+
+The environment In streetloom . make make ( rig = None , rig_scale = 1.0 , ** k ) An Env. rig : the cameras, LiDARs and radars of a known dataset, one of RIGS, or a rig of a plugin, with pictures rig_scale times as wide and high; what else is given comes first. See streetloom.rigs. Env.reset Env . reset ( seed = None , worlds = None ) Starts all worlds (or those listed) again. The same seed gives the same episode. seed : a number, or one for each world that starts. Env.step Env . step ( actions = None , images = True ) actions : throttle and steering in [-1, 1] for each world, or None for the built-in driver; it also drives the worlds whose row is nan. Returns obs, reward, terminated, truncated, info. images=False skips rendering for this step. Env.set_weather Env . set_weather ( sky = 'clear' , wet = 0.0 , rain = 0.0 , fog = 0.0 , night = 0.0 , world = None ) Free mix instead of a preset. sky : clear, morning, cloudy, sunset, mist or night; fog : density per metre. Lasts until the next reset. Env.world Env . world ( i = 0 ) World i for scenarios: its cars, people and triggers. Env.lanes Env . lanes ( world = 0 , radius = 80.0 ) The lane map around the own car, for a world: a list of lines, each kind (one of streetloom.control.KINDS : the centre of a lane, a divider between lanes of one direction, the middle between two directions, the edge of the road, a way through a junction, a crossing, a stop line), lane (its number, or that of the crossing) and points (n, 3), forward, left and up from the car. Env.save Env . save ( world = 0 ) Keeps the present of a world for restore : cars, people, lights, weather, and what a scenario has planned. Env.restore Env . restore ( moment , worlds = None , images = True ) Puts a moment back, into the world it came from or into those listed, and returns the observations. Worlds that later start again do so with their own seeds. Env.branch Env . branch ( world = 0 , into = None , images = True ) Continues the present of world in all worlds, or in those listed in into , and returns the observations. Env.what_if Env . what_if ( options , seconds = 3.0 , world = 0 , images = False ) Tries each option from the present of world and returns an Outcome for each; afterwards everything is as before. options : a dict of names, or a list. An option is None (the built-in driver), (throttle, steering) to hold, an array of one such pair for each step (the last one is held), or a function as policy(obs), which gets the observations of its world alone, as if there were only one. As many options run at once as there are worlds. images : keep the pictures of the first camera; functions then see pictures too. Env.record Env . record ( path , poses = False ) Writes everything needed to drive all this again to path : about 1 MB per hour and world. poses : also where everybody was, which later versions of the simulator can still play back. All worlds start again. Ends with stop_recording() or close() . Env.stop_recording Env . stop_recording () Env.stats Env . stats () GPU milliseconds of the last render, by pass, and the video memory this process uses. Env.close Env . close () connect connect ( address = 'localhost:7077' , token = None , only = None , timeout = 300.0 , ** settings ) An Env on the server at address ("host:port"). settings : as for streetloom.make . only : send just these observations. timeout : seconds to wait for an answer. Worlds and actors In streetloom.scenario . World.car World . car ( ahead = None , lane = 0 , at = None , yaw = None , speed = 0.0 , kind = 'sedan' , ** tune ) A car on the ego's route ahead metres before it (negative: behind) or on the lane nearest to at . tune : see Car.tune. World.person World . person ( start , to = None , pace = 0.0 , who = None ) Someone who walks from start to to . With pace 0 they stand until walk is called. who : "adult", "child" or the number of a character. World.cars World . cars () World.people World . people () World.point World . point ( ahead , left = 0.0 ) A place relative to the ego, straight ahead. World.slippery World . slippery ( at , radius = 5.0 , grip = 0.15 ) A round patch with its own grip: 1 dry asphalt, 0.7 wet, 0.3 snow, 0.1 ice. Needs tyres=True. World.clear World . clear ( cars = True , people = True ) Removes everybody. World.when World . when ( condition , action , again = False ) Before each step condition(world) is asked; when it holds, action() is called, once unless again . Actor.hide Actor . hide () Actor.release Actor . release () Back into the ordinary traffic. Car.tune Car . tune ( ** k ) How this car drives: max_speed (m/s), braking (m/s², how hard it slows to that), gap (seconds to the car ahead), room (metres kept when standing), offset (metres left of the lane's centre), ignore_lights, ignore_signs, ignore_cars, ignore_people (chance from 0 to 1, drawn anew in every lane), change_lanes (on its own), briskness (share of the speed limit). Car.brake Car . brake ( hard = 6.0 , to = 0.0 ) Slows down at hard m/s² to the speed to and keeps it. Car.go_on Car . go_on () Car.change_lane Car . change_lane ( to , warn = 0.0 ) To the lane on the left (1) or right (-1) as soon as there is room. warn : seconds it indicates before. Car.set_speed Car . set_speed ( v ) Car.drive_to Car . drive_to ( x , y ) Car.put Car . put ( x , y , yaw , speed = 0.0 ) Anywhere, off the lanes. It goes straight on at speed ; call this on every step to lead it along a path of your own. Car.fall Car . fall ( side = 1 ) Only for cyclists: the bicycle goes over to the left (1) or right (-1) and its rider comes off, where a place among the pedestrians is free. If something stands on that side, both go to the other. Person.walk Person . walk ( pace = 1.4 , to = None ) Walks on, or with to straight to a new place. Pace 0 stops. Someone on the ground gets up first. Person.fall Person . fall ( side = 1 ) Stumbles and falls to the left (1) or right (-1), an arm out to break the fall, and stays down until walk is called. Ego.place Ego . place ( x , y , yaw , speed = 0.0 ) Ego.drive_to Ego . drive_to ( x , y ) Plans the route to a place. The autopilot follows it, and so does the route in the observations. Ego.set_speed Ego . set_speed ( v ) pick pick ( * scenarios ) One of these at random for every episode. Score Score ( metres ) Judges a drive: share of the route driven, divided by 1 + the sum of what went wrong. Call add(flags, progress) after every step. Moments and outcomes In streetloom.branching . Outcome Outcome ( name : str , crashed : bool = False , ended : str = None , seconds : float = 0.0 , metres : float = 0.0 , closest : float = inf , events : dict = < factory > , path : numpy . ndarray = None , pictures : list = < factory > ) -> None How one option went. events : seconds after the moment at which each first happened, of EVENTS. ended : the event that ended it, or None. seconds : how long it lasted. metres : how far along the route. closest : metres to the nearest vehicle or person at the tightest point. path : x, y, yaw and speed after every step. pictures : those of the first camera, if asked for. Moment Moment ( env , number , world ) What save returns. It belongs to the simulator that made it and takes about 50 kB of memory until nobody refers to it any more. Finding failures In streetloom.search . search search ( policy = None , scenarios = 'surprises' , tries = 500 , seconds = 12.0 , worlds = 32 , seed = 0 , weather = 'clear' , events = ( 'hit_vehicle' , 'hit_person' , 'hit_static' ), aimed = 0.5 , keep = 12 , explain = True , say = None , ** settings ) Tries tries situations of seconds each and returns a Report . scenarios : "surprises" (what a good driver can cope with), "accidents" (others drive into the car), "all", a name or a list of names ("traffic": nothing but ordinary traffic). weather : a name, a list to draw from or "random". events : what counts as a failure. aimed : share of the tries that vary earlier ones instead of being drawn at random. keep : how many failures to report, at most three of a kind. explain : look for ways out. say : called with a line of text now and then, such as print. settings : as for streetloom.make ; without cameras or rig the policy gets numbers only, which is fast. The same seed finds the same again if the policy answers the same. Report Report ( tries : int = 0 , crashes : int = 0 , by_chance : list = < factory > , scenarios : dict = < factory > , failures : list = < factory > , settings : dict = < factory > , seconds : float = 12.0 ) -> None tries and crashes : all of them. by_chance : tries and crashes among those drawn at random, which is what tells how often a driver crashes; the others were aimed. scenarios : tries and crashes of each. failures : the worst first. Report.replay Report . replay ( failure , policy = None , after = 1.0 , ** see ) Drives a failure again, one step after the other, and gives (env, obs, flags) for each. see : cameras, size, outputs ... to look at it with. Report.before Report . before ( failure , policy = None , seconds = 1.0 , ** see ) An Env whose world 0 stands seconds before the crash, to go on from there, for example with what_if . see : as for replay . Close it afterwards. Report.video Report . video ( path , failure , policy = None , after = 1.0 , size = ( 960 , 540 ), ** see ) The same as a film, from the first camera. Report.save Report . save ( path ) Report.load Report . load ( path ) Failure Failure ( scenario : str , seed : int , weather : str , dice : list , event : str , seconds : float , speed : float , avoidable : float = None , way_out : str = None , confirmed : bool = False ) -> None A crash and all it takes to see it again. seconds : after the start. speed : of the car just before, m/s. avoidable : seconds before the crash at which way_out still worked; None if nothing that was tried did. Datasets In streetloom.dataset . Dataset Dataset ( folder , env , formats = ( 'coco' ,), every = 10 , val = 0.2 , min_pixels = 30 , max_distance = 150.0 , image = 'jpg' , quality = 95 , classes = None , lanes = None , name = '' , questions = 6 ) Writes what env sees into folder . every : only each so-many-th step. val : share of the scenes kept for validation. min_pixels : objects of which less can be seen get no label, nor do those farther than max_distance . image : "jpg" or "png". classes : numbers of semantic to label, all of CLASSES unless given. lanes : metres round the car within which the lane map goes into frames.jsonl. name goes in front of all file names. A folder that already holds a dataset is refused. Dataset.step Dataset . step ( actions = None , images = False ) As env.step , but pictures are only drawn for the steps that are written, unless images . Frames Frames ( folder ) The frames of a dataset. rows : everything about each, as in frames.jsonl. Frames.find Frames . find ( classes = None , nearer = None , farther = None , at_least = 1 , visibility = 0.0 , moving = None , camera = None , weather = None , split = None , scenario = None , event = None , light = None , speed = None , where = None ) Frames where all of this holds: at_least so many objects of classes (a name or several) between farther and nearer metres, of which this share can be seen, moving or not, in one picture; weather , split , scenario , light (one or several names); event : happened since the frame before; speed : (least, most) of the car in m/s; where : a function of the row. PyTorch In streetloom.torch_data . Files Files ( folder , split = 'train' , target = 'boxes' , classes = None , camera = None , where = None , transform = None ) Pictures and labels from a folder. target : one or several of TARGETS. classes : names, all of the dataset unless given; other objects are left out. camera : labels of the cameras to use. where : a function of a row of frames.jsonl. transform : called with (picture, target), returns both. Live Live ( settings = None , target = 'boxes' , every = 10 , frames = None , seed = 0 , classes = None , restart = 30.0 , min_pixels = 30 , max_distance = 150.0 , transform = None ) Pictures and labels made while you train. settings : a dict for streetloom.make ; outputs and device are chosen here. every : steps between two pictures. frames : how many items, endless unless given. restart : seconds after which the worlds start anew elsewhere. The simulator opens in the process that reads: with workers, each opens one, with its own seed, so mind the memory of the GPU. collate collate ( batch ) For targets that are dicts: a list of pictures in [0, 1] and a list of targets, as the detectors of torchvision take them. Networks from files In streetloom.models . load load ( path , device = 'cuda' ) A network from a file, see FORMATS. device : "cuda" (falls back to the CPU where the format allows it; device of the result tells), "cpu", or for OpenVINO the name of a device, such as "GPU" or "NPU". export export ( net , path , example , half = False , dynamic = False , opset = 17 , outputs = None ) Writes a PyTorch network with one input as path ; the ending chooses the format, see FORMATS. example : a tensor, or its shape. half : 16 bit numbers, for GPUs. dynamic : any number of pictures at a time, else that of the example. outputs : names. An .engine is made by TensorRT for this GPU, which takes a minute or two; .engine and .xml can also be made from an .onnx file given as net . pictures pictures ( rgb , mean = None , std = None ) Pictures (n, h, w, 3) uint8 as most networks want them: (n, 3, h, w), in [0, 1], or shifted by mean and std (three numbers each). Plugins In streetloom.plugins . register register ( kind , name , value , replace = False ) Gives value a name. kind : one of KINDS. unregister unregister ( kind , name ) load load ( * modules ) Loads all installed plugins once, those named in STREETLOOM_PLUGINS, and modules . A broken installed plugin only warns; see failed . names names ( kind ) The names to choose from, those that come with streetloom first. get get ( kind , name ) catalog catalog () Everything that can be given by name, for menus and for programs that choose by themselves. Configuration In streetloom.config . load load ( source , changes = None ) A Config from a file or a dict. changes : {"env.worlds": 4, ...}. run run ( c , say =< built - in function print > ) Drives as the configuration says, and writes the dataset if it asks for one. Returns a summary. Config Config ( data ) env , run and dataset : dicts, checked. dataset is None if nothing is to be written. Config.make Config . make ( ** more ) The Env. Server In streetloom.remote . Server Server ( host = '127.0.0.1' , port = 7077 , token = None , most = 4 , say = None ) token : what clients must know; needed unless only this machine can connect. most : how many may be connected at the same time. Use serve or, in a program of your own, with Server(port=0) as s: ... s.port . serve serve ( host = '127.0.0.1' , port = 7077 , token = None , most = 4 , say =< built - in function print > ) Serves until Ctrl+C. Files In streetloom.assets . download_city download_city ( quiet = False ) pack pack () The city data: STREETLOOM_PACK, or in assets of a source checkout, or downloaded. None if there is none. maps maps () Maps that come along, by name. home home () Neural rendering In streetloom.neural . Painter Painter ( weights , amount = 1.0 , steady = 0.0 , half = True , device = None ) weights : a name from WEIGHTS or of a plugin, a file, or a function as above. amount : 1 takes what the network makes, less mixes the original in. steady : 0 paints each picture on its own, up to 1 keeps more of what was painted before, where the picture did not change. half : half precision on the GPU, twice as fast. Painter.__call__ Painter . __call__ ( rgb , flow = None , camera = 0 ) Pictures (..., h, w, 3) uint8, array or tensor, in; the same kind out. One after the other, which keeps the memory small. flow : as in obs , for steady ; the first axis of rgb is then the world. Painter.forget Painter . forget ( world = None ) What steady remembers of a world that starts again, or of all. download download ( name , quiet = False ) The file with the weights called name , fetched the first time. Cameras and guidance In streetloom . project project ( c , points ) Where points of the car's frame (forward, left, up, metres) land in the picture of camera c (one of env.camera_list ): x and y in pixels, and whether the lens sees them. corners corners ( box ) The 8 corners of boxes from obs["boxes"] , in the car's frame. Slopes are left out: boxes stand upright on the plane of the car. event_list event_list ( count , times , dt = 0.05 ) Single events of one picture in order of time: seconds since the last step, x, y and polarity (1 brighter, 0 darker). count and times : one camera of obs["events"] and obs["event_times"] . edges edges ( rgb , low = 0.06 , high = 0.16 , smooth = True ) Outlines of pictures (..., height, width, 3) of 8 bit, a tensor or an array: 255 on an outline, else 0. After Canny (1986): a line is as thin as one pixel; it starts where the brightness changes by high (a share of the whole range, per pixel) and goes on while it changes by low . smooth : blur a little first, so that noise and texture draw fewer lines. draw_lanes draw_lanes ( cam , lanes , kinds = ( 'divider' , 'middle' , 'edge' , 'crossing' , 'stop' ), image = None , near = 0.3 ) The lane map as camera cam (one of env.camera_list ) sees it, 8 bit colours on black or on a copy of image . Lines are painted on the road; houses and cars do not hide them. For any lens. lane_plan lane_plan ( lanes , size = 512 , reach = 60.0 , kinds = ( 'crossing' , 'way' , 'centre' , 'edge' , 'divider' , 'middle' , 'stop' )) The lane map from above: a picture of size x size pixels, the car in the middle, forward up, reach metres each way. rig rig ( name , scale = 1.0 ) The sensors of rig name (one of RIGS) as a dict: cameras, lidar and radar, for make , Env or Replay . scale : pictures so many times as wide and high, with the same view. Voxels In streetloom.voxel . occ3d occ3d ( voxel ) Labels of Occ3D-nuScenes (see OCC3D) instead of those of the simulator. Array or tensor in, the same out. centers centers ( env ) Middle of every cube in the car's frame: (x, y, z, 3). seen seen ( env , obs , world = 0 ) (x, y, z) bool: cubes of one world that at least one camera sees, filled or empty: their middle is in its picture and not behind what it sees there. Needs the "depth" output; takes about a second on the CPU. OpenStreetMap In streetloom.osm . convert convert ( source , target , left_hand = False , service = False , bounds = None , tracks = False ) Writes the OpenDRIVE map target from the OpenStreetMap file source and says what is in it. left_hand : traffic keeps left. The file does not say so; for Great Britain, Japan, Thailand and others it must be set. service : also take service roads, but not driveways and the aisles of car parks. tracks : also farm and forest tracks. bounds : (south, west, north, east) in degrees; by default the bounds of the file. At most 7.6 km fit. Replay In streetloom . Replay Replay ( path , poses = False , images = True , ** see ) Iterate over it to get the observations, first those of the start. Keywords replace what the simulator sees with, not what happened: cameras, lidar, outputs, device, weather ... env is the simulator: its steps , world(i) and so on work as usual, but do not step it yourself.
+
+
+---
+
+# Observations
+
+> Names, shapes, types and units of everything that reset and step return.
+
+In the shapes, W is the number of worlds, C of cameras. Everything is a numpy array with `device="cpu"` and a tensor with `device="cuda"`.
+
+## Pictures
+
+| Name | Shape | Type | Contents |
+|---|---|---|---|
+| `rgb` | W, C, height, width, 3 | uint8 | colour |
+| `depth` | W, C, height, width | float32 | metres along the axis of the camera; with a wide lens, the distance from it. 0 is sky |
+| `semantic` | W, C, height, width | uint8 | [class](#classes) |
+| `instance` | W, C, height, width | int32 | number of the object, 0 is sky |
+| `normal` | W, C, height, width, 3 | int8 | direction of the surface: right, down, away from the camera; 127 is 1 |
+| `flow` | W, C, height, width, 2 | float32 | pixels moved right and down since the last step |
+| `events` | W, C, height, width | int8 | brightness events since the last picture, above 0 is brighter |
+| `event_times` | W, C, height, width, 2 | uint8 | first and last of them, 1 to 255 over the step |
+| `boxes` | W, C, `max_boxes`, 20 | float32 | what the camera sees, nearest first, see [boxes](#boxes) |
+| `neural` | as `rgb` | uint8 | repainted by a [network](neural-rendering) |
+
+With cameras of different sizes each of these is a list with one array `(W, height, width, ...)` for each camera.
+
+## Range sensors and voxels
+
+| Name | Shape | Contents |
+|---|---|---|
+| `lidar` | W, rays, 4 | forward, left, up in metres, intensity; intensity 0 is no return |
+| `lidar_tag` | W, rays, 2 | class, instance |
+| `radar` | W, points, 4 | velocity away from the radar in m/s, azimuth to the left and altitude in radians, distance; 0 is no return |
+| `radar_tag` | W, points, 2 | class, instance |
+| `voxel` | W, x, y, z | class of each cube, 0 is nothing |
+| `voxel_instance` | W, x, y, z | number of the object |
+
+Several LiDARs or radars give lists.
+
+## Vectors
+
+`ego` is `(W, 15)`, with the columns of `streetloom.EGO`:
+
+| Column | Name | Unit |
+|---|---|---|
+| 0, 1 | `x`, `y` | metres on the map |
+| 2 | `yaw` | radians |
+| 3, 4 | `speed`, `acceleration` | m/s, m/s² |
+| 5 | `steer` | share of full steering |
+| 6 | `lateral` | metres left of the middle of the lane |
+| 7 | `heading_error` | radians against the lane |
+| 8 | `speed_limit` | m/s |
+| 9, 10 | `light`, `stop_distance` | 0 none, 1 green, 2 yellow, 3 red; metres to the stop line |
+| 11 | `progress` | metres along the route in this step |
+| 12, 13 | `yaw_rate`, `side_speed` | rad/s, m/s |
+| 14 | `grip` | 1 is dry asphalt |
+
+`route` is `(W, 20, 2)`: the next points of the route, forward and left of the car.
+
+`objects` is `(W, 32, 8)`: the nearest vehicles and people, nearest first, in the frame of the car: `kind` (1 vehicle, 2 person), `x`, `y`, `yaw`, `speed`, `length`, `width`, `valid`.
+
+## Boxes
+
+The columns of `streetloom.BOX`: `id`, `class`, the box round the visible pixels (`x0`, `y0`, `x1`, `y1`), the number of `pixels`, the box round the whole object (`full_x0` to `full_y1`), then in the frame of the car `x`, `y`, `z` of the centre, `length`, `width`, `height`, `yaw`, `speed` and `distance`. Unused rows are 0.
+
+## Classes
+
+| Number | Class | Number | Class | Number | Class |
+|---|---|---|---|---|---|
+| 1 | road | 8 | sign | 16 | bus |
+| 2 | pavement | 9 | vegetation | 19 | bicycle |
+| 3 | building | 10 | terrain | 20 | street furniture |
+| 4 | wall | 11 | sky | 21 | boat |
+| 5 | fence, railing | 12 | person | 23 | water |
+| 6 | pole | 13 | rider | 24 | road line |
+| 7 | traffic light | 14 | car | 26 | bridge |
+| | | 15 | truck | 28 | crash barrier |
+
+## Flags
+
+`info["flags"]` is a sum for each world:
+
+| Name | Value | Ends the episode |
+|---|---|---|
+| `HIT_VEHICLE` | 1 | yes |
+| `HIT_PERSON` | 2 | yes |
+| `HIT_STATIC` | 4 | yes |
+| `OFF_ROAD` | 8 | yes |
+| `RED_LIGHT` | 16 | no |
+| `OFF_ROUTE` | 32 | yes |
+| `TRIP_END` | 64 | as `truncated`: the road ends here |
+
+```python
+import streetloom
+
+with streetloom.make(cameras=None, device="cpu") as env:
+    env.reset(seed=0)
+    *_, info = env.step()
+    crashed_into_car = info["flags"] & streetloom.HIT_VEHICLE != 0
+```
+
+
+---
+
+# Settings
+
+> Everything that streetloom.make takes. The same names work under [env] in configuration files and in connect.
+
+All settings are optional. `rig` and `rig_scale`, which are not in the table, stand for `cameras`, `lidar` and `radar` together: see [Sensor rigs](rigs).
+
+Setting Default What it does worlds 1 How many independent worlds step together. They share one map; weather, traffic and the car are their own. cameras 'surround' "surround" (six), "front" , a list of dicts, or None for no pictures at all. See Cameras. width 1280 Width of the pictures in pixels, for cameras that do not set their own. height 720 Height of the pictures in pixels, for cameras that do not set their own. antialias True Smooth edges. Costs time, saves nothing else. vehicles 60 Cars, trucks, buses and cyclists in each world. pedestrians 60 People on foot in each world. lidar None None , True , a name, a dict or a list of those. See LiDAR and radar. radar None None , True , a name, a dict or a list of those. See LiDAR and radar. device 'cuda' "cuda" hands over PyTorch tensors that never leave the GPU, "cpu" numpy arrays. weather 'clear' A name, a list of names, or "random" , drawn again at every reset. See Weather and light. tiles 8 Size of the built-in city, in blocks of 128 m each way. map_seed 1 Another number builds other houses, trees and street furniture on the same roads. dt 0.05 Seconds of simulated time in one step. max_steps 2000 truncated becomes true after so many steps. auto_reset True Finished worlds start over at once, and obs is already the new start. shadows True Shadows of the sun or moon. shadow_resolution 2048 Edge of a shadow map in texels. sun_shadows 'auto' "auto" , "rays" or "map" : how the shadows of the sun are made. Rays are sharper and need a GPU with ray tracing. ambient_occlusion True Darker corners where little light gets in. indirect_light True light thrown back by streets and walls, and sky hidden by buildings; without it shading is faster but flatter. view_distance 480.0 Metres up to which things are drawn. lod_pixels 0.7 How large an error in pixels a simpler mesh may make. More is faster and coarser. pack None Path of the city data. Found by itself unless given. reward None a name ("default", "progress", "comfort") or a function called as reward(ego, flags) after every step. validate False Turns on the checks of the Vulkan validation layers, for work on the engine. vram_budget None limit in MiB for all GPU memory of the simulator; a clear error is raised when it is too small. full_textures False Load every texture instead of only what the cameras see. Needs far more memory. outputs ('rgb', 'depth', 'semantic', 'instance') Which images to make, of rgb , depth , semantic , instance , normal , flow , events , boxes . Leave out what you do not need: it saves memory and time. map None a name ("city", "region", "hills"), an OpenDRIVE file (.xodr) or an OpenStreetMap file (.osm, see streetloom.osm, which also has options for it) to drive on instead of the repeating city; tiles is then ignored and map_seed picks buildings and furniture. tyres True the ego has an engine with gears, and slides when it asks too much of its tyres, on wet roads sooner; without it the car always follows its wheels. scenario None a name, a function called as scenario(world, rng) whenever a world starts, or a list of which every start draws one, see streetloom.scenario. max_boxes 64 How many bounding boxes each camera returns at most. voxels None None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. True is -40 to 40, -40 to 40, -1 to 5.4 and .4. A cube counts as filled when a surface runs through it, so closed things are hollow; the car itself is left out. Needs a GPU with ray tracing. neural None None, a name ("natural", "cityscapes", "vistas"), a file of weights, a function or a dict (weights, amount, steady, half): also gives the pictures repainted by a neural network, see streetloom.neural. sensors None observations of your own: names ("bev", "imu", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins.
+
+
+---
+
+# Network protocol
+
+> How streetloom serve talks, for clients in other languages.
+
+A client opens a TCP connection, port 7077 unless told otherwise, sends one request at a time and waits for its answer.
+
+A message, in both directions: length of the header (4 bytes, big endian), the header (JSON, UTF-8), then the arrays one after the other (little endian, C order).
+The header has "arrays": [[name, type, shape], ...] with types as in numpy ("|u1", "<f4", "<i4", "<i8", ...). Requests have "op"; answers have "ok", and "error" if it is false.
+  hello      token, version                 -> version, names
+  make       settings, map (array, optional: a file), map_type  -> worlds, cameras, dt, cars, people, max_steps, voxels
+  reset      seed, worlds, only             -> the observations
+  step       actions (array, optional), images, only  -> the observations, _reward, _terminated, _truncated, _flags, _steps, _ego
+  weather    values, world      order  world, what, actor, numbers -> actor      actors  world -> rows, about      lanes  world, radius -> lines      stats -> stats
+  save       world, forget (numbers no longer needed)  -> moment (a number)     restore  moment, worlds, images, only  -> the observations
+  what_if    names, seconds, world, images, option arrays 0, 1 ... (throttle and steering for each step; none for the built-in driver)  -> outcomes, arrays path.0, pictures.0 ...
+
+## An exchange
+
+```text
+client  {"op": "hello", "version": 1, "token": "my-secret", "arrays": []}
+server  {"ok": true, "version": 1, "names": {"map": ["city", ...], ...}, "arrays": []}
+client  {"op": "make", "settings": {"map": "region", "cameras": "front"}, "arrays": []}
+server  {"ok": true, "worlds": 1, "cameras": [...], "dt": 0.05, ..., "arrays": []}
+client  {"op": "reset", "seed": 0, "worlds": null, "only": ["rgb", "ego"], "arrays": []}
+server  {"ok": true, "arrays": [["rgb", "|u1", [1, 1, 720, 1280, 3]], ["ego", "<f4", [1, 15]]]}   and 2764860 bytes
+client  {"op": "step", "arrays": [["actions", "<f4", [1, 2]]]}   and 8 bytes
+```
+
+Lists, as with cameras of different sizes, arrive as `rgb.0`, `rgb.1` and so on.
+
+## A client
+
+The core of one, in Python without Streetloom:
+
+```python
+import json, socket, struct
+
+def send(sock, header, *arrays):
+    head = json.dumps({**header, "arrays": [[n, a.dtype.str, a.shape] for n, a in arrays]}).encode()
+    sock.sendall(struct.pack(">I", len(head)) + head + b"".join(a.tobytes() for _, a in arrays))
+
+def receive(sock):
+    import numpy as np
+    def exactly(n):
+        data = bytearray()
+        while len(data) < n:
+            part = sock.recv(min(n - len(data), 1 << 20))
+            if not part: raise ConnectionError("closed")
+            data += part
+        return bytes(data)
+    header = json.loads(exactly(struct.unpack(">I", exactly(4))[0])); out = {}
+    for name, kind, shape in header["arrays"]:
+        d = np.dtype(kind); out[name] = np.frombuffer(exactly(d.itemsize * int(np.prod(shape))), d).reshape(shape)
+    if not header["ok"]: raise RuntimeError(header["error"])
+    return header, out
+
+import streetloom
+with streetloom.remote.Server(port=0) as server, socket.create_connection(("localhost", server.port)) as s:
+    send(s, dict(op="hello", version=1)); receive(s)
+    send(s, dict(op="make", settings=dict(cameras=None))); receive(s)
+    send(s, dict(op="reset", seed=0)); header, obs = receive(s)
+    assert obs["ego"].shape == (1, 15)
+```
+
+## Limits
+
+A header may have 16 MiB and the arrays of a request 64 MiB. Only integers and floating-point numbers are accepted. A wrong token or version ends the connection.
+
+
+---
+
+# Live window
+
+> A window for people, to try out a map or look at a scene. Programs do not need it.
+
+`cargo build --release` also makes `streetloom-viewer.exe` for Windows, in `target/release`. Copy it to `bin/streetloom.exe`. It opens a window on the running city.
+
+```bash
+streetloom.exe
+streetloom.exe --map region.xodr
+streetloom.exe 1280x720
+```
+
+Drop an OpenDRIVE file on the window to drive on it. A smaller size helps slower graphics cards. The city data is expected in `assets` beside the folder of the program.
+
+The built-in driver drives until you take the wheel. Move the mouse to see the bar at the bottom: it has menus for the view, the sensors, what is shown and the weather. It hides when the mouse rests.
+
+| Key | What it does |
+|---|---|
+| W A S D, arrows | drive |
+| Hold S at rest | reverse |
+| P | give the car back to the built-in driver |
+| 6, 7 | sensor rigs, voxels |
+| N, L | day or night, effects of the lens |
+| Drag, wheel | look around, distance |
+| H | the list of all keys |
+| Esc | close |
+
+On Linux and in notebooks use `streetloom render` for pictures and videos.
+
+
+---
+
+# Limits
+
+> What is simplified or missing, so that you can judge what a result is worth.
+
+## World
+
+- The default city is a grid of right-angled junctions on flat ground. `region` has the variety.
+- Land beside the roads rolls gently. There are no mountains.
+- Dirt roads look like dirt and drive like asphalt. Ferries sail but take no cars.
+- Maps from OpenStreetMap have no ground heights and invented houses. Very short distances between junctions cause trouble: cars there brush each other now and then.
+- All worlds of one environment share a map.
+
+## Traffic
+
+- People do not avoid each other.
+- Others follow their lanes until they are hit. Only your own car has a model of tyres and engine.
+- In bends too tight for two long vehicles the later one waits. Rarely, they still brush.
+- Riders and people who fall go through prepared poses. Cars do not dent or roll over.
+
+## Pictures
+
+- It is a rendered world, and networks notice. Test on real data before you trust a number. [Neural rendering](neural-rendering) narrows the gap and does not close it.
+- Reflections of what is outside the picture come from a simple stand-in for the surroundings.
+- Street lamps and headlamps cast no shadows.
+- Fisheye pictures are resampled from ordinary projections.
+- Pictures are taken at one instant. There is no rolling shutter.
+
+## Sensors
+
+- Events are computed once per step.
+- Radar rays travel straight, without echoes over several surfaces.
+- `imu` has no noise, and there is no GNSS. A few lines in a [sensor plugin](plugins) add either.
+
+## Platforms
+
+- Tried on NVIDIA cards only: RTX 4060 Laptop and Tesla T4.
+- There are packages for Windows and Linux on x86-64, not for macOS or ARM.
+- The live window is for Windows.
+
+
+---
+
+# Changelog
+
+> What changed between versions.
+
+## 0.2.0
+
+**Install and connect**
+
+- One Python package, on Windows and Linux, with the library inside. `streetloom download city` fetches the city.
+- Renders on Linux without a display or a Vulkan loader, tried on Colab and Kaggle.
+- The command `streetloom`, configuration files, `streetloom.connect` for simulators on other machines, an MCP server for AI assistants, and plugins.
+- Gymnasium environments.
+
+**What if, and finding failures**
+
+- `env.save`, `restore` and `branch` keep a moment of a world and continue it in others. `env.what_if` compares ways to go on. See [What if](what-if).
+- `streetloom.search` looks for the situations in which a driver crashes and measures how late each crash could still be avoided. See [Find failures](find-failures).
+
+**Data and models**
+
+- Each traffic light has a box and a number of its own, in 2D and 3D, in `instance` and for LiDAR. Until now the two lights of a post shared one box that held the space between them.
+- [Perception models](models): examples and results for YOLO, DeepLabV3 and Depth Anything.
+- [PyTorch datasets](pytorch) from files or straight from the simulator.
+- The dataset format `mmdet3d` for [MMDetection3D](mmdetection3d).
+- `streetloom.models` and `streetloom export` run and write [ONNX, TensorRT, OpenVINO and TorchScript](model-formats).
+- Fixed: LiDAR points in the formats `kitti` and `nuscenes` were shifted by the place of the sensor. Write such datasets again.
+
+**World**
+
+- The region map: motorway, tunnel, bridges, ferry, suburbs, farmland and dirt roads.
+- OpenStreetMap files.
+- 18 scenarios with surprises and accidents. People and cyclists fall. Collisions by mass.
+- Cyclists come off by physics: they let go, put out an arm and a foot, land on their side, slide, and lie apart from the bicycle. This also works in the country, where no pedestrians live.
+- People on foot fall by physics too, when they stumble and when a car hits them, and get up from where they lie.
+- Fixed: LiDAR and ray-traced shadows missed cyclists and anybody lying on the road. Record such LiDAR data again.
+- Less video memory: the poses of a person share what is the same in all of them, and LiDAR keeps smaller shapes. Images and points are unchanged.
+- Fixed: drivers could overlook somebody lying across the road beside the middle of the lane.
+- Where roads lie over each other, cars and people placed by a scenario stand on the level of the ego. Until now they could float above an underpass.
+- A model of tyres, engine and gearbox for the own car.
+
+**Sensors and data**
+
+- Rigs of nine known cars. Voxels. Optical flow, normals, events and boxes. Radar and several LiDARs.
+- Lens models, exposure, noise, motion blur, flare and raindrops.
+- Neural rendering with three networks, and less flicker.
+- Outlines and lane maps.
+- Datasets in COCO, YOLO, KITTI, nuScenes, video and questions with answers, and a search over them.
+- Recording and replay.
+
+## 0.1.0
+
+First release: city, traffic, cameras, LiDAR and many worlds on Windows.
+
+
+---
+
+# Licence and credits
+
+> MIT for everything made for this project, and where the rest comes from.
+
+Streetloom is under the [MIT licence](https://github.com/anhduckkzz/streetloom/blob/main/LICENSE). You may use it in commercial work, change it and pass it on, as long as the licence text stays with it. Data that you make with it belongs to you.
+
+## What it is made of
+
+| Part | Source | Licence |
+|---|---|---|
+| Surfaces, plants, props | Poly Haven, ambientCG | CC0 |
+| People | made with data of MakeHuman | CC0 |
+| Shapes of most vehicles | free models from mint.gg and Blend Swap, listed in `THIRD_PARTY.md` | CC0 |
+| Other vehicles, signs, lights | made by tools in the repository; shop names are invented | MIT |
+| Networks of `neural` | HyPER-GAN, downloaded on request | MIT |
+| Rust libraries | listed in `THIRD_PARTY.md` | MIT, Apache 2.0 and similar |
+
+## Maps
+
+Maps that you convert from OpenStreetMap contain data of its contributors, under the [Open Database Licence](https://www.openstreetmap.org/copyright). Name the source, and share such maps under the same licence.
+
+## Names of others
+
+nuScenes, Waymo, Argoverse, KITTI and other names belong to their owners. They are used to say which sensor layout or file format is meant. None of these datasets is included.

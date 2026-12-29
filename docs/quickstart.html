@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quickstart | Streetloom docs</title>
+<meta name="description" content="A picture, a drive, a policy, a dangerous situation and a dataset, each in a few lines.">
+<meta property="og:title" content="Quickstart">
+<meta property="og:description" content="A picture, a drive, a policy, a dangerous situation and a dataset, each in a few lines.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="quickstart.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html" aria-current=page>Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Get started</p><button class="copy-page" type="button" data-md="quickstart.md">Copy page</button></div>
+    <h1>Quickstart</h1>
+    <p class="about">A picture, a drive, a policy, a dangerous situation and a dataset, each in a few lines.</p>
+    <article><p>This assumes that <code>streetloom doctor</code> is content. If not, see <a href="installation.html">Installation</a>.</p>
+<h2 id="see-something">See something</h2>
+<p>Without any code:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>render<span class="w"> </span>street.jpg<span class="w"> </span>--map<span class="w"> </span>region<span class="w"> </span>--weather<span class="w"> </span>sunset
+streetloom<span class="w"> </span>render<span class="w"> </span>drive.mp4<span class="w"> </span>--scenario<span class="w"> </span>cyclist_falls<span class="w"> </span>--seconds<span class="w"> </span><span class="m">8</span></code></pre></figure>
+
+<figure class="shot"><img alt="The six cameras of the &quot;surround&quot; setting." src="../assets/img/surround.webp" loading="lazy" /><figcaption>The six cameras of the &quot;surround&quot; setting.</figcaption></figure>
+<h2 id="drive">Drive</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;region&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">):</span>
+    <span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>        <span class="c1"># no action: the built-in driver drives</span>
+
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">):</span>
+    <span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">([[</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">]])</span>   <span class="c1"># throttle, steering, both -1 to 1</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">obs</span><span class="p">[</span><span class="s2">&quot;ego&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="s2">&quot;m/s&quot;</span><span class="p">,</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>Every array starts with the world, then the camera: <code>obs["rgb"]</code> is <code>(1, 1, 360, 640, 3)</code> here.</p>
+<h2 id="set-up-something-dangerous">Set up something dangerous</h2>
+<p>A scenario is a function that is called whenever a world starts. Many are <a href="scenarios.html">ready-made</a>, and your own is a few lines:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="k">def</span><span class="w"> </span><span class="nf">van_and_child</span><span class="p">(</span><span class="n">world</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+    <span class="n">van</span> <span class="o">=</span> <span class="n">world</span><span class="o">.</span><span class="n">car</span><span class="p">(</span><span class="n">ahead</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">&quot;van&quot;</span><span class="p">)</span>
+    <span class="n">child</span> <span class="o">=</span> <span class="n">world</span><span class="o">.</span><span class="n">person</span><span class="p">(</span><span class="n">world</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="mi">33</span><span class="p">,</span> <span class="o">-</span><span class="mi">3</span><span class="p">),</span> <span class="n">who</span><span class="o">=</span><span class="s2">&quot;child&quot;</span><span class="p">)</span>
+    <span class="n">world</span><span class="o">.</span><span class="n">when</span><span class="p">(</span><span class="k">lambda</span> <span class="n">w</span><span class="p">:</span> <span class="n">w</span><span class="o">.</span><span class="n">ego</span><span class="o">.</span><span class="n">seconds_away</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">van</span><span class="o">.</span><span class="n">ahead</span> <span class="o">&lt;</span> <span class="mi">18</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">child</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">world</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="mi">20</span><span class="p">,</span> <span class="mi">6</span><span class="p">)))</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">scenario</span><span class="o">=</span><span class="n">van_and_child</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">60</span><span class="p">):</span> <span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="o">*</span><span class="n">_</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<h2 id="train-on-it">Train on it</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">gymnasium</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom.gym</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">gymnasium</span><span class="o">.</span><span class="n">make_vec</span><span class="p">(</span><span class="s2">&quot;streetloom/Drive-v0&quot;</span><span class="p">,</span> <span class="n">num_envs</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>     <span class="c1"># vectors only: runs without a GPU</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">action_space</span><span class="o">.</span><span class="n">sample</span><span class="p">())</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p><a href="reinforcement-learning.html">Reinforcement learning</a> goes on from here, with pictures on the GPU and a complete PPO example.</p>
+<h2 id="collect-data">Collect data</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>dataset<span class="w"> </span>make<span class="w"> </span>out<span class="w"> </span>--map<span class="w"> </span>region<span class="w"> </span>--frames<span class="w"> </span><span class="m">200</span><span class="w"> </span>--formats<span class="w"> </span>coco,yolo<span class="w"> </span>--scenario<span class="w"> </span>all<span class="w"> </span>--weather<span class="w"> </span>random
+streetloom<span class="w"> </span>dataset<span class="w"> </span>find<span class="w"> </span>out<span class="w"> </span>--class<span class="w"> </span>person<span class="w"> </span>--nearer<span class="w"> </span><span class="m">15</span></code></pre></figure>
+
+<h2 id="let-an-assistant-do-it">Let an assistant do it</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;.[mcp]&quot;</span><span class="w">    </span><span class="c1"># in the folder you cloned</span>
+claude<span class="w"> </span>mcp<span class="w"> </span>add<span class="w"> </span>streetloom<span class="w"> </span>--<span class="w"> </span>streetloom<span class="w"> </span>mcp</code></pre></figure>
+
+<p>Then ask: "Start the region map in the rain, put a stopped bus 40 metres ahead, drive for five seconds and show me what the camera sees." More in <a href="mcp.html">MCP</a>.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="installation.html"><small>Previous</small>Installation</a><a class="next" href="concepts.html"><small>Next</small>Concepts</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="quickstart.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#see-something">See something</a></li><li class="d2"><a href="#drive">Drive</a></li><li class="d2"><a href="#set-up-something-dangerous">Set up something dangerous</a></li><li class="d2"><a href="#train-on-it">Train on it</a></li><li class="d2"><a href="#collect-data">Collect data</a></li><li class="d2"><a href="#let-an-assistant-do-it">Let an assistant do it</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

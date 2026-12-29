@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What if | Streetloom docs</title>
+<meta name="description" content="Stop at a moment, go on from it in several ways, and compare how each one ends.">
+<meta property="og:title" content="What if">
+<meta property="og:description" content="Stop at a moment, go on from it in several ways, and compare how each one ends.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="what-if.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html" aria-current=page>What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">World</p><button class="copy-page" type="button" data-md="what-if.md">Copy page</button></div>
+    <h1>What if</h1>
+    <p class="about">Stop at a moment, go on from it in several ways, and compare how each one ends.</p>
+    <article><p>A drive usually happens once. Here you can keep the present of a world, with its traffic, lights, weather and whatever a scenario has planned, and continue from it as often as you like.</p>
+<figure class="shot"><img alt="One moment, continued in four ways. Only braking spares the child. The camera hangs above and behind the car, which is not drawn itself." src="../assets/img/what_if.webp" loading="lazy" /><figcaption>One moment, continued in four ways. Only braking spares the child. The camera hangs above and behind the car, which is not drawn itself.</figcaption></figure>
+<h2 id="compare-ways-to-go-on">Compare ways to go on</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">worlds</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">scenario</span><span class="o">=</span><span class="s2">&quot;child_runs_out&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">auto_reset</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">60</span><span class="p">):</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+
+<span class="k">for</span> <span class="n">way</span> <span class="ow">in</span> <span class="n">env</span><span class="o">.</span><span class="n">what_if</span><span class="p">({</span>
+    <span class="s2">&quot;brake&quot;</span><span class="p">:</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>                       <span class="c1"># throttle and steering, held</span>
+    <span class="s2">&quot;swerve&quot;</span><span class="p">:</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">.15</span><span class="p">)]</span> <span class="o">*</span> <span class="mi">10</span> <span class="o">+</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span>   <span class="c1"># one pair for each step, the last one is held</span>
+    <span class="s2">&quot;policy&quot;</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">obs</span><span class="p">:</span> <span class="p">[[</span><span class="mf">.2</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span>        <span class="c1"># any function of the observations</span>
+    <span class="s2">&quot;as usual&quot;</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>                       <span class="c1"># the built-in driver</span>
+<span class="p">},</span> <span class="n">seconds</span><span class="o">=</span><span class="mi">4</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">way</span><span class="p">,</span> <span class="n">way</span><span class="o">.</span><span class="n">crashed</span><span class="p">,</span> <span class="n">way</span><span class="o">.</span><span class="n">closest</span><span class="p">)</span></code></pre></figure>
+
+<p>Each result is an <code>Outcome</code>: whether and when it crashed, how far it got, how close it came to anybody, the path, and with <code>images=True</code> the pictures. As many options run side by side as there are worlds, the rest follow in turn. Afterwards every world is where it was, as if you had never asked.</p>
+<h2 id="keep-a-moment-and-return-to-it">Keep a moment and return to it</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">now</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>                           <span class="c1"># the present of world 0</span>
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">40</span><span class="p">):</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">restore</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>                      <span class="c1"># back again</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">restore</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">worlds</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>    <span class="c1"># or into other worlds</span>
+
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">branch</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>                         <span class="c1"># all worlds go on from the present of world 0</span></code></pre></figure>
+
+<p>A moment takes about 50 kB of memory and is freed when nothing refers to it any more.</p>
+<h2 id="what-it-is-good-for">What it is good for</h2>
+<ul>
+<li>Planning: try candidate actions in the real simulator before taking one.</li>
+<li>Training from the hard part: start episodes a second before the crash and not a minute.</li>
+<li>Counterfactual data: the same picture with several futures, and a label for each.</li>
+<li>Finding out whether a crash could have been avoided, and until when. <a href="find-failures.html">The search for failures</a> does this for you.</li>
+</ul>
+<h2 id="how-exact-it-is">How exact it is</h2>
+<ul>
+<li>A restored world repeats itself exactly, in numbers and in pictures.</li>
+<li>Worlds that continue from the same moment with the same actions stay exactly the same in all numbers of the simulation. Their pictures may differ in a few of a thousand pixels, at edges, and LiDAR points by hundredths of a millimetre, because each world is computed in a place of its own.</li>
+<li>Triggers that a scenario has set with <code>when</code> are copied with the variables they use. Global variables of your module are not copied, all worlds share them.</li>
+<li>A policy with a memory of its own, such as a recurrent network, has to store and restore that itself.</li>
+<li><a href="neural-rendering.html">Neural rendering</a> smooths over time and starts anew after <code>restore</code>.</li>
+</ul>
+<p>It also works over a <a href="remote.html">remote connection</a>, where <code>what_if</code> takes numbers but no functions, in <a href="recording.html">recordings</a>, and for <a href="mcp.html">AI assistants</a> with the tools <code>what_if</code>, <code>remember</code> and <code>go_back</code>.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="driving.html"><small>Previous</small>The car you drive</a><a class="next" href="reinforcement-learning.html"><small>Next</small>Reinforcement learning</a></nav>
+    <footer>Streetloom 0.2.0. MIT licence. <a href="what-if.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#compare-ways-to-go-on">Compare ways to go on</a></li><li class="d2"><a href="#keep-a-moment-and-return-to-it">Keep a moment and return to it</a></li><li class="d2"><a href="#what-it-is-good-for">What it is good for</a></li><li class="d2"><a href="#how-exact-it-is">How exact it is</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>
