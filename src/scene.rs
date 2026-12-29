@@ -16,7 +16,7 @@ pub struct View {
 }
 const _: () = assert!(size_of::<Instance>() == 64 && size_of::<Material>() == 48 && size_of::<View>() == 224);
 
-pub struct Rng(u64);
+#[derive(Clone)] pub struct Rng(u64);
 impl Rng {
     pub fn new(seed: u64) -> Self { Rng(seed) }
     pub fn next(&mut self) -> u64 {

@@ -1,0 +1,105 @@
+title: Cameras
+description: Place, lens, exposure, noise and size, for each camera on its own.
+
+## Ready-made sets
+
+`cameras="front"` is one camera behind the windscreen. `cameras="surround"` is six that see all the way round. `cameras=None` makes no pictures. [Sensor rigs](rigs) have the cameras of known datasets.
+
+## Your own
+
+Give a list with one dict for each camera. What you leave out has a default.
+
+```python
+import streetloom
+
+env = streetloom.make(device="cpu", width=640, height=360, cameras=[
+    dict(label="front", x=1.6, z=1.5, fov=60),
+    dict(label="left", x=1.0, y=0.8, yaw=70, fov=100),
+    dict(label="fisheye", x=2.2, z=0.9, lens="equidistant", fov=190, width=480, height=480),
+])
+obs = env.reset(seed=0)
+[c["label"] for c in env.camera_list]
+[picture.shape for picture in obs["rgb"]]       # different sizes: a list, one array for each camera
+env.close()
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `x`, `y`, `z` | 0, 0, 1.75 | metres forward and left of the middle of the car, and above the road |
+| `yaw`, `pitch`, `roll` | 0 | degrees; yaw to the left |
+| `fov` | 70 | horizontal field of view in degrees; 190 for fisheye lenses |
+| `width`, `height` | those of the environment | pixels |
+| `label` | none | a name of your own |
+
+If all cameras have the same size, a picture output is one array `(worlds, cameras, height, width, ...)`. Otherwise it is a list with one entry for each camera.
+
+## Outputs
+
+`outputs` says which pictures are made: `rgb`, `depth`, `semantic`, `instance`, `normal`, `flow`, `events` and `boxes`. The first four are on by default. They all come from the same geometry, so they fit to the pixel. [Observations](observations) has their types and units.
+
+![Classes, as in obs["semantic"].](semantic.webp)
+
+![Depth: near is bright.](depth.webp)
+
+![Optical flow: the colour shows the direction, the strength how fast.](flow.webp)
+
+## Lenses
+
+| `lens` | Parameters |
+|---|---|
+| `pinhole` | `fov`, or `focal` and `center` in pixels |
+| `radial` | `focal`, `center`, `k` = k1, k2, k3 |
+| `kannala_brandt` | `focal`, `center`, `k` = k1 to k4, as in OpenCV's fisheye model |
+| `ftheta` | `center`, `k`: the angle as a polynomial of the distance from the centre in pixels |
+| `equidistant`, `equisolid`, `stereographic` | `fov` or `focal` |
+
+![An equidistant fisheye of 200 degrees.](fisheye.webp)
+
+With a wide lens, `depth` is the distance from the camera and not along its axis. Fisheye pictures are put together from several ordinary projections and resampled, so they are a little softer.
+
+`streetloom.project(camera, points)` tells where points of the car's frame appear in a picture, for every lens:
+
+```python
+env = streetloom.make(cameras=[dict(lens="kannala_brandt", focal=300, k=(-.02, .003), width=640, height=480)], device="cpu")
+pixels, visible = streetloom.project(env.camera_list[0], [[20.0, 1.0, 0.5]])
+env.close()
+```
+
+## Exposure and colour
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `exposure` | `"fixed"` | `"auto"` measures each picture, as a real camera does |
+| `ev` | 0 | brighter or darker, in stops |
+| `tone` | `"film"` | also `standard`, `vivid`, `flat`, `clipped`, `log`, `raw` |
+| `contrast`, `saturation` | from `tone` | 1 is neutral |
+| `white` | (1, 1, 1) | gain of red, green and blue |
+| `vignette` | 0 | darker corners |
+| `noise` | off | `True`, or two shares: from light and from the sensor |
+
+## Effects of the lens
+
+These change colours only. Labels, depth and boxes stay as they are.
+
+| Setting | What it does |
+|---|---|
+| `shutter` | seconds the shutter is open: motion blur that follows each pixel, up to 32 pixels to either side |
+| `flare` | glare, star and reflections when the sun shines into the lens; 1 as in a common lens |
+| `drops` | raindrops on the glass while it rains; they sit, dry up or run down |
+
+```python
+env = streetloom.make(cameras=[dict(shutter=.02, flare=1, drops=1, exposure="auto", noise=True)], weather="rain", width=640, height=360, device="cpu")
+env.reset(seed=0); env.close()
+```
+
+For six cameras of 1280 x 720 on an RTX 4060 Laptop, blur takes about 3.5 ms, flare and drops under 1 ms each.
+
+## Event cameras
+
+With `"events"` in `outputs` you get the brightness events since the last picture, and `event_times`. `event_threshold` sets the change of log brightness that triggers one, `event_spread` how much it differs between pixels. `streetloom.event_list` turns the pictures into a list of events. They are computed once per step, not for each microsecond.
+
+## Bounding boxes
+
+`"boxes"` in `outputs` gives, for each camera, up to `max_boxes` objects, nearest first: the box round the visible pixels, the box round the whole object, and its 3D box in the car's frame. The columns are listed in `streetloom.BOX`; `streetloom.corners` gives the eight corners.
+
+![Boxes round what the camera sees, with the distance of each.](boxes.webp)

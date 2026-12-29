@@ -27,6 +27,26 @@ impl Town {
     pub(super) fn grip(&self, w: &World, x: f64, y: f64) -> f64 { let mut g = w.grip; for p in &w.patches { if wrap(p.x - x, self.size).hypot(wrap(p.y - y, self.size)) < p.r { g = g.min(p.grip) } } g }
     /// One step under `a` (-1 full brake to 1 full throttle) and the wheels turned by `turn` radians. Position is the car's centre.
     pub(super) fn slide(&self, w: &mut World, a: f64, turn: f64, dt: f64) {
+        // Low-speed bicycle model in parking gear. Keep collision and route handling in Town::step.
+        if w.ego.reverse && w.ego.v <= 0.0 {
+            let grip = self.grip(w, w.ego.x, w.ego.y).max(0.0) * G;
+            let g = &mut w.ego;
+            let v0 = g.v;
+            let accel = if a < 0.0 { 2.4 * a - G * g.slope } else { 1.6 + 6.0 * a };
+            g.v = (v0 + accel.clamp(-grip, grip) * dt).clamp(-4.0, 0.0);
+            let distance = (v0 + g.v) * 0.5 * dt;
+            let curvature = turn.tan() / (2.0 * HALF);
+            let angle = distance * curvature;
+            let mid = g.yaw + angle * 0.5;
+            g.x += distance * mid.cos() + HALF * ((g.yaw + angle).cos() - g.yaw.cos());
+            g.y += distance * mid.sin() + HALF * ((g.yaw + angle).sin() - g.yaw.sin());
+            g.yaw += angle;
+            g.acc = (g.v - v0) / dt;
+            g.spin = g.v * curvature;
+            g.vy = HALF * g.spin;
+            g.gear = Gear::default();
+            return;
+        }
         let n = (dt / 0.002).ceil() as usize; let h = dt / n as f64; let v0 = w.ego.v; if v0 > 1.0 && w.ego.gear.since == 0.0 { w.ego.gear.gear = (0..5).find(|g| v0 * RATIO[*g] * 60.0 / TAU < 2200.0).unwrap_or(5) }
         for _ in 0..n { let g = &w.ego; let (sn, c) = g.yaw.sin_cos(); let mu: [f64; 4] = if w.patches.is_empty() { [w.grip; 4] } else { std::array::from_fn(|i| { let (l, m) = ([HALF, HALF, -HALF, -HALF][i], [TRACK, -TRACK, TRACK, -TRACK][i] * 0.5); self.grip(w, g.x + c * l - sn * m, g.y + sn * l + c * m) }) };
             let mut k = g.gear; for (p, want, lag) in [(0, a.max(0.0), 0.1), (1, (-a).max(0.0), 0.06)] { k.pedal[p] += (want - k.pedal[p]) * h / lag } let (vx, vy, r) = (g.v, g.vy, g.spin); let brake = k.pedal[1] * BRAKES * MASS; let engine = k.drive(vx, h); let air = 0.39 * vx * vx + 0.012 * MASS * G; // and rolling
@@ -50,6 +70,25 @@ impl Town {
 #[cfg(test)] mod tests {
     use super::*;
     fn sim(grip: f64, v: f64) -> Sim { let mut s = super::super::tests::plain(1); s.tyres = true; s.worlds[0].grip = grip; s.worlds[0].ego.v = v; s }
+    #[test]
+    fn parking_gear_is_opt_in_and_brakes_before_forward_drive() {
+        let mut s = sim(1., 0.);
+        s.worlds[0].cars.clear();
+        s.worlds[0].peds.clear();
+        for _ in 0..12 { s.step(Some(&[-1., 0.])); }
+        assert_eq!(s.worlds[0].ego.v, 0.);
+        let start = s.worlds[0].ego.clone();
+        s.worlds[0].ego.reverse = true;
+        for _ in 0..20 { s.step(Some(&[-1., 0.3])); }
+        let g = &s.worlds[0].ego;
+        let back = wrap(g.x-start.x,s.town.size)*start.yaw.cos() + wrap(g.y-start.y,s.town.size)*start.yaw.sin();
+        assert!(back < -0.9 && g.v < -1. && wrap(g.yaw-start.yaw,TAU) < 0.);
+        for _ in 0..12 { s.step(Some(&[1., 0.])); }
+        assert_eq!(s.worlds[0].ego.v, 0.);
+        s.worlds[0].ego.reverse = false;
+        for _ in 0..10 { s.step(Some(&[1., 0.])); }
+        assert!(s.worlds[0].ego.v > 0.);
+    }
     /// Metres and seconds to a stop, and how far the car turned.
     fn brake(s: &mut Sim) -> (f64, f64, f64) { let (x, y, yaw) = { let g = &s.worlds[0].ego; (g.x, g.y, g.yaw) }; let mut n = 0; while s.worlds[0].ego.v > 0.0 && n < 2000 { s.step(Some(&[-1.0, 0.0])); n += 1 } let g = &s.worlds[0].ego; (wrap(g.x - x, s.town.size).hypot(wrap(g.y - y, s.town.size)), n as f64 * 0.05, (g.yaw - yaw).abs()) }
     #[test] fn stopping_distance_follows_the_grip() { let v: f64 = 25.0; let mut last = 0.0; for mu in [1.0, 0.7, 0.4, 0.15] { let (d, t, turned) = brake(&mut sim(mu, v)); let ideal = { let (mut u, mut x) = (v, 0.0); while u > 0.0 { x += u * 1e-3; u -= (G * mu.min(BRAKES / G) + 0.12 + 2.6e-4 * u * u) * 1e-3 } x + v * 0.06 }; println!("grip {mu}: {d:.1} m in {t:.1} s, physics allows {ideal:.1} m"); assert!(d > ideal * 0.98 && d < ideal * 1.1 && d > last && turned < 0.01); last = d } }

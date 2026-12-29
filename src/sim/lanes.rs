@@ -29,21 +29,23 @@ const SHOW: f64 = 1.0; const LOOK: f64 = 0.5;
 /// Acceleration behind a leader `gap` metres ahead that is slower by `dv`.
 pub(super) fn follow(c: &Car, heavy: bool, gap: f64, dv: f64, room: f64, v0: f64) -> f64 { let a = AMAX[heavy as usize]; let want = room + (c.v * c.will.gap + c.v * dv / (2.0 * (a * BRAKE).sqrt())).max(0.0); a * (1.0 - (c.v / v0).powi(4) - (want / gap.max(0.05)).powi(2)) }
 
+/// Half the room somebody takes up across the road. People and bicycles may lie turned any way.
+fn across(o: &Obb) -> f64 { if o.hx < 1.0 { o.hx.max(o.hy) } else { o.hy } }
 impl Town {
     pub(super) fn placed(&self, path: u32, s: f64, side: f64, swap: &Option<Swap>) -> Pose {
         let mut p = self.path(path).pose(s); let (y, t) = swap.map_or((0.0, 0.0), |w| w.side()); let y = y + side; if y == 0.0 && t == 0.0 { return p }
         let (sn, c) = p.yaw.sin_cos(); p.x -= sn * y; p.y += c * y; p.z += p.bank * y; let a = t.atan(); let (sa, ca) = a.sin_cos(); (p.yaw, p.slope, p.bank) = (p.yaw + a, p.slope * ca + p.bank * sa, p.bank * ca - p.slope * sa); p
     }
-    pub(super) fn car_pose(&self, c: &Car) -> Pose { c.free.unwrap_or_else(|| self.placed(c.path, c.s, c.side + self.lean(c), &c.swap)) }
-    /// See `Path::lean`. Not in junctions, whose conflicts are worked out for the middle of the way.
-    fn lean(&self, c: &Car) -> f64 { let (k, p) = (self.kind(c), self.path(c.path)); if k.heavy && p.junction.is_none() { p.lean(c.s, k.l, k.w) } else { 0.0 } }
+    pub(super) fn car_pose(&self, c: &Car) -> Pose { c.free.unwrap_or_else(|| {
+        let k = self.kind(c); let (y, t) = if k.heavy { self.net.long(c.path, c.next, c.s, k.l, k.w) } else { (0.0, 0.0) }; let mut p = self.placed(c.path, c.s, c.side + y, &c.swap); p.yaw += t.atan() + c.veer.atan(); p }) }
     /// Metres until `me` has to wait for somebody who comes the other way through a bend where there is no room for both. `off`: from the start of `path` to the start of the car's own.
     /// Whoever is in the bend, or too close to stop, goes first; then whoever is there sooner.
     pub(super) fn squeeze(&self, w: &World, me: u16, path: u32, off: f64, v0: f64) -> Option<f64> {
         let c = &w.cars[me as usize]; let heavy = self.kind(c).heavy as usize; let mut least: Option<f64> = None; let soon = |d: f64, v: f64| d < v * v / 5.0 + 0.5;
         for x in &self.path(path).narrows {
             let d = off + x.zone[heavy * 2][0].min(x.zone[heavy * 2 + 1][0]) as f64 - c.s; if d > c.v * c.v / 4.0 + 25.0 { continue }
-            let blocks = |o: u16, s: f64| -> Option<f64> { let q = &w.cars[o as usize]; if o == me || q.stands() { return None } let z = x.zone[heavy * 2 + self.kind(q).heavy as usize].map(|v| v as f64); if z[0] > z[1] || s > z[3] { return None }
+            let blocks = |o: u16, s: f64| -> Option<f64> { let q = &w.cars[o as usize]; if o == me || q.stands() || c.still > 15.0 && q.v < 0.05 && me < o { return None } // two who wait for each other: one of them squeezes through
+                let z = x.zone[heavy * 2 + self.kind(q).heavy as usize].map(|v| v as f64); if z[0] > z[1] || s > z[3] { return None }
                 let (mine, theirs) = (off + z[0] - c.s, z[2] - s); if mine <= 0.0 { return None } let gap = Some(mine - 1.5); if theirs <= 0.0 { return gap } if theirs > 3.0 && q.v < 0.3 { return None }
                 let (a, b) = (mine / c.v.max(3.0), theirs / q.v.max(3.0)); match (soon(mine, c.v), soon(theirs, q.v)) { (false, true) => return gap, (true, false) => return None, _ => {} }
                 ((b, o) < (a, me) && b < (off + z[1] - c.s) / c.v.max(0.5 * v0).max(2.0) + 1.5).then_some(mine - 1.5) };
@@ -58,7 +60,9 @@ impl Town {
         self.path(path).narrows.iter().any(|x| { let inside = |k: usize, t: f64| { let z = x.zone[self.cast.cars[kind].heavy as usize * 2 + self.cast.cars[k].heavy as usize].map(|v| v as f64); s >= z[0] - 12.0 && s <= z[1] && t >= z[2] - 12.0 && t <= z[3] }; w.cars.iter().any(|c| c.path == x.other && inside(c.kind as usize, c.s)) || w.ego.plan.front() == Some(&x.other) && inside(0, w.ego.s) })
     }
     /// How fast this driver would like to go on `path`.
-    fn wish(&self, c: &Car, path: u32) -> f64 { let p = self.path(path); (p.limit * c.brisk).min(p.bend).min(c.will.cap).max(1.0) }
+    /// How fast somebody would like to go where so much is allowed. Cyclists keep to about 18 km/h.
+    pub(super) fn brisk(&self, c: &Car, limit: f64) -> f64 { let v = limit * c.brisk; if self.kind(c).bike.is_some() { v.min(5.8 * c.brisk) } else { v } }
+    fn wish(&self, c: &Car, path: u32) -> f64 { let p = self.path(path); self.brisk(c, p.limit).min(p.bend).min(c.will.cap).max(1.0) }
     /// Acceleration if nothing but the lane and its next car counted.
     fn pull(&self, w: &World, me: u16, path: u32, s: f64) -> f64 {
         let c = &w.cars[me as usize]; let k = self.kind(c); let v0 = self.wish(c, path); let (mut cur, mut from, mut off) = (path, s, 0.0); let half = 0.5 * k.l;
@@ -81,10 +85,10 @@ impl Town {
         // Whoever drives there: room ahead, and nobody behind has to brake hard.
         let hurry = if must { 3.5 } else { 2.0 }; let mine = self.pull(w, me, to, s); if mine < -hurry { return None } if let Some(a) = self.ahead(w, to, s, me) { if a.0 - s - half < 1.5 + 0.25 * c.v { return None } }
         let mut loss = 0.0; if let Some((o, d)) = self.behind(w, to, s, me) { let f = &w.cars[o as usize]; let fk = self.kind(f); let gap = d - half - 0.5 * fk.l; let v0 = self.wish(f, f.path); if gap < 1.5 + 0.25 * f.v { return None } let a = follow(f, fk.heavy, gap, f.v - c.v, f.will.room, v0); if a < -hurry { return None } loss = (self.pull(w, o, f.path, f.s) - a).max(0.0) }
-        for (o, v) in &w.loose { let (t, lat) = there.project(o.x, o.y, self.size, Some(s)); if lat.abs() < 1.6 + o.hy && (there.pose(t).z - o.z).abs() < 3.0 { let d = t - s; if d > -(o.hx + half + 4.0 + 1.5 * v) && d < o.hx + half + 4.0 + 1.5 * c.v { return None } } }
+        for (o, v) in &w.loose { let (t, lat) = there.project(o.x, o.y, self.size, Some(s)); if lat.abs() < 1.6 + across(o) && (there.pose(t).z - o.z).abs() < 3.0 { let d = t - s; if d > -(o.hx + half + 4.0 + 1.5 * v) && d < o.hx + half + 4.0 + 1.5 * c.v { return None } } }
         // The car ahead in the old lane must still be out of reach when I have left the lane.
         let swap = Swap { from: c.path, s: c.s, y, at: 0.0, len }; if let Some(a) = self.ahead(w, c.path, c.s, me) { if a.0 - c.s - half + a.1 * 0.5 < self.apart(&swap, me, a.2, w) + 0.5 { return None } }
-        for (o, _) in &w.loose { let (t, lat) = here.project(o.x, o.y, self.size, Some(c.s)); if lat.abs() < 1.2 + o.hy && t > c.s && t - o.hx - c.s - half < swap.until(0.5 * k.w + o.hy + 0.35 + lat.abs()) + 0.5 { return None } }
+        for (o, _) in &w.loose { let (t, lat) = here.project(o.x, o.y, self.size, Some(c.s)); if lat.abs() < 1.2 + across(o) && t > c.s && t - o.hx - c.s - half < swap.until(0.5 * k.w + across(o) + 0.35 + lat.abs()) + 0.5 { return None } }
         Some((s, swap, mine - 0.4 * loss))
     }
     /// Metres until `me` can pass beside car `o` in the old lane.

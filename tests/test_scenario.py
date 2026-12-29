@@ -15,11 +15,55 @@ def test_place_and_steer():
     p = w.person(w.point(20, 5), w.point(20, 9), pace=1.); y = p.left; run(env, 20); assert p.kind == 2 and math.hypot(p.x - w.point(0)[0], 0) >= 0 and p.speed == pytest.approx(1); run(env, 100); assert p.speed == 0
     w.clear(); assert not w.cars() and not w.people(); run(env, 5); assert not w.cars(); env.close()
 
-def test_every_scenario_runs_and_repeats():
-    for s in sc.ALL + (sc.pick(),):
-        a, b = (streetloom.make(worlds=3, scenario=s, tyres=True, auto_reset=False, **K) for _ in range(2)); a.reset(seed=4); b.reset(seed=4)
-        for _ in range(150): x, y = a.step()[0], b.step()[0]; assert all(np.array_equal(x[k], y[k]) for k in x), s
-        a.close(); b.close()
+@pytest.mark.parametrize("s", sc.ALL + (sc.pick(),), ids=lambda s: s.__name__)
+def test_every_scenario_runs_and_repeats(s):
+    a, b = (streetloom.make(worlds=3, scenario=s, tyres=True, auto_reset=False, **K) for _ in range(2)); a.reset(seed=4); b.reset(seed=4)
+    for _ in range(150): x, y = a.step()[0], b.step()[0]; assert all(np.array_equal(x[k], y[k]) for k in x), s
+    a.close(); b.close()
+
+@pytest.mark.parametrize("s, least", [(sc.rear_ended, 3), (sc.sideswiped, 5), (sc.t_boned, 5), (sc.pile_up, 4)], ids=lambda s: getattr(s, "__name__", None))
+def test_accidents_happen(s, least):
+    """The ego only follows its lane and still gets hit; in the chain accident the others hit each other."""
+    env = streetloom.make(worlds=8, scenario=s, tyres=True, auto_reset=False, cameras=None, device="cpu", vehicles=40, pedestrians=20); env.reset(seed=3); hit = np.zeros(8, bool)
+    for t in range(360):
+        f = env.step()[4]["flags"]
+        if s is not sc.pile_up: hit |= f & streetloom.HIT_VEHICLE > 0
+        elif t % 20 == 19: hit |= [sum(int(c.state) & sc.WRECK > 0 for c in env.world(w).cars()) >= 2 for w in range(8)]
+    assert hit.sum() >= least, hit; env.close()
+
+def test_people_and_cyclists_fall():
+    env = streetloom.make(auto_reset=False, **K); w = env.world(); w.clear(); p = w.person(w.point(20, 5), w.point(20, 9), who="child"); assert p.type >= sc.ADULTS; p.fall(); c = w.car(ahead=30, speed=4., kind="cyclist"); run(env, 20); assert int(p.state) & sc.FALLEN and p.height < .8
+    c.fall(); run(env, 60); assert c.speed == 0 and int(c.state) & sc.WRECK and sum(int(q.state) & sc.FALLEN > 0 for q in w.people()) == 2; p.walk(1.4, w.point(20, 9)); run(env, 80); assert not int(p.state) & sc.FALLEN and p.height > .8
+    with pytest.raises(ValueError): w.car(ahead=60).fall()
+
+def test_a_rider_comes_off_where_nobody_walks():
+    """In the country there are no pavements and so no pedestrians, but there is a place for the rider."""
+    env = streetloom.make(map="region", worlds=10, scenario="cyclist_falls", auto_reset=False, dt=1 / 24, **{**K, "vehicles": 30}); env.reset(seed=5); run(env, 170); down = [sum(int(p.state) & sc.FALLEN > 0 for p in env.world(i).people()) for i in range(10)]
+    assert down[3] == 1 and all(down[i] >= any(int(c.state) & sc.WRECK for c in env.world(i).cars() if c.type >= len(sc.KINDS) - 3) for i in range(10)); env.close()
+
+@pytest.mark.parametrize("left", (-1.1, 0., 1.1))
+@pytest.mark.parametrize("along", (False, True))
+def test_drivers_stop_for_who_lies_on_the_road(left, along):
+    """Whichever way they lie, and also when they lie towards one side of the lane."""
+    env = streetloom.make(auto_reset=False, **K); w = env.world(); w.clear(); run(env, 60); p = w.person(w.point(45, left), w.point(60, left) if along else w.point(45, left + 9), pace=1.); p.fall(); run(env, 300)
+    assert p.ahead > 2.3 and w.ego.speed < .5; env.close()
+
+@pytest.mark.parametrize("who", ("adult", "child"))
+@pytest.mark.parametrize("side", (1, -1))
+def test_somebody_trips(who, side):
+    """They fall to the side that was asked for, lie still, and get up where they lay."""
+    env = streetloom.make(auto_reset=False, **K); w = env.world(); w.clear(); p = w.person(w.point(20, 0), w.point(60, 0), pace=1.4, who=who); run(env, 10); y = p.left; p.fall(side); run(env, 60)
+    assert side * (p.left - y) > .4 and p.height < .7 and max(p.length, p.width) > .7 and int(p.state) & sc.FALLEN; a = p.x, p.y; run(env, 30); assert math.hypot(p.x - a[0], p.y - a[1]) < .02
+    p.walk(0., w.point(60, 0)); run(env, 60); assert not int(p.state) & sc.FALLEN and p.height > .9 and math.hypot(p.x - a[0], p.y - a[1]) < 1.6; env.close()
+
+@pytest.mark.parametrize("kind", ("cyclist", "cyclist_woman", "cyclist_child"))
+@pytest.mark.parametrize("side", (1, -1))
+def test_a_rider_comes_off(kind, side):
+    """The rider leaves the bicycle, slides, lies beside it at rest, and can get up and walk away."""
+    env = streetloom.make(auto_reset=False, **K); w = env.world(); w.clear(); c = w.car(ahead=25, speed=4.5, kind=kind); run(env, 5); c.fall(side); run(env, 60); (p,) = w.people()
+    d = lambda: math.hypot(p.x - c.x, p.y - c.y); assert .7 < d() < 3.5 and p.height < .7 and max(p.length, p.width) > .8 and int(p.state) & sc.FALLEN; x, y = p.x, p.y; run(env, 40); assert math.hypot(p.x - x, p.y - y) < .02
+    p.walk(1.4, w.point(40, 6)); run(env, 80); assert not int(p.state) & sc.FALLEN and p.height > .8 and p.speed > 1; env.close()
+    env.close()
 
 def test_hard_brake_ends_in_a_crash_for_who_does_not_look():
     env = streetloom.make(worlds=8, scenario=sc.broken_down, auto_reset=False, **K); env.reset(seed=1); hit = 0

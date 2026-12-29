@@ -19,15 +19,15 @@ type H = *mut c_void;
 }
 #[link(name = "gdi32")] extern "system" {
     fn CreateCompatibleDC(d: H) -> H; fn CreateDIBSection(d: H, b: *const Bitmap, u: u32, bits: *mut *mut c_void, s: H, o: u32) -> H; fn SelectObject(d: H, o: H) -> H; fn DeleteObject(o: H) -> i32; fn DeleteDC(d: H) -> i32; fn GetStockObject(i: i32) -> H; fn GdiFlush() -> i32;
-    fn StretchBlt(d: H, x: i32, y: i32, w: i32, h: i32, s: H, sx: i32, sy: i32, sw: i32, sh: i32, rop: u32) -> i32; fn SetStretchBltMode(d: H, m: i32) -> i32; fn SetTextColor(d: H, c: u32) -> u32; fn SetBkMode(d: H, m: i32) -> i32; fn TextOutW(d: H, x: i32, y: i32, s: *const u16, n: i32) -> i32;
+    fn StretchBlt(d: H, x: i32, y: i32, w: i32, h: i32, s: H, sx: i32, sy: i32, sw: i32, sh: i32, rop: u32) -> i32; fn SetStretchBltMode(d: H, m: i32) -> i32; fn SetTextColor(d: H, c: u32) -> u32; fn SetBkMode(d: H, m: i32) -> i32; fn GetTextExtentPoint32W(d: H, s: *const u16, n: i32, p: *mut Point) -> i32; fn TextOutW(d: H, x: i32, y: i32, s: *const u16, n: i32) -> i32;
     fn CreateFontW(h: i32, w: i32, e: i32, o: i32, weight: i32, i: u32, u: u32, s: u32, c: u32, op: u32, cp: u32, q: u32, p: u32, f: *const u16) -> H;
 }
 #[link(name = "shell32")] extern "system" { fn DragAcceptFiles(h: H, a: i32); fn DragQueryFileW(d: H, i: u32, s: *mut u16, n: u32) -> u32; fn DragFinish(d: H); }
 #[link(name = "dwmapi")] extern "system" { fn DwmFlush() -> i32; }
 #[link(name = "kernel32")] extern "system" { fn GetModuleHandleW(n: *const u16) -> H; }
 
-/// What happened since the last look. `down` are the keys held now, `hit` those pressed since.
-#[derive(Default)] pub struct Input { pub down: Vec<u32>, pub hit: Vec<u32>, pub drag: [i32; 2], pub wheel: i32, pub dropped: Option<PathBuf>, pub closed: bool, held: bool, at: [i32; 2] }
+/// What happened since the last look. `down` are the keys held now, `hit` those pressed since. `mouse` and `click` are places in the picture, `held`: the left button is.
+#[derive(Default)] pub struct Input { pub down: Vec<u32>, pub hit: Vec<u32>, pub drag: [i32; 2], pub wheel: i32, pub dropped: Option<PathBuf>, pub closed: bool, pub held: bool, pub moved: bool, pub mouse: [i32; 2], pub click: Option<[i32; 2]>, at: [i32; 2] }
 thread_local! { static IN: RefCell<Input> = RefCell::new(Input::default()) }
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
 pub fn message(s: &str) { unsafe { MessageBoxW(null_mut(), wide(s).as_ptr(), wide("Streetloom").as_ptr(), 0x10); } }
@@ -39,9 +39,9 @@ unsafe extern "system" fn on(h: H, m: u32, w: usize, l: isize) -> isize {
         0x0100 | 0x0104 if w != 0x73 => IN.with(|i| { let mut i = i.borrow_mut(); let k = w as u32; if !i.down.contains(&k) { i.down.push(k); i.hit.push(k) } }), // 0x73 is F4, so Alt+F4 still closes
         0x0101 | 0x0105 => IN.with(|i| i.borrow_mut().down.retain(|k| *k != w as u32)),
         0x0008 => IN.with(|i| { let mut i = i.borrow_mut(); i.down.clear(); i.held = false }), // another window has the keyboard now
-        0x0201 => { SetCapture(h); IN.with(|i| { let mut i = i.borrow_mut(); i.held = true; i.at = at }) }
+        0x0201 => { SetCapture(h); IN.with(|i| { let mut i = i.borrow_mut(); i.held = true; i.at = at; i.click = Some(at) }) }
         0x0202 => { ReleaseCapture(); IN.with(|i| i.borrow_mut().held = false) }
-        0x0200 => IN.with(|i| { let mut i = i.borrow_mut(); if i.held { for k in 0..2 { i.drag[k] += at[k] - i.at[k] } i.at = at } }),
+        0x0200 => IN.with(|i| { let mut i = i.borrow_mut(); if i.held { for k in 0..2 { i.drag[k] += at[k] - i.at[k] } } i.moved |= i.at != at; i.at = at }),
         0x020A => IN.with(|i| i.borrow_mut().wheel += (w >> 16) as u16 as i16 as i32 / 120),
         0x0233 => { let d = w as H; let mut s = [0u16; 1024]; let n = DragQueryFileW(d, 0, s.as_mut_ptr(), 1024) as usize; DragFinish(d); IN.with(|i| i.borrow_mut().dropped = Some(String::from_utf16_lossy(&s[..n]).into())) }
         0x000F => { ValidateRect(h, std::ptr::null()); }
@@ -52,7 +52,9 @@ unsafe extern "system" fn on(h: H, m: u32, w: usize, l: isize) -> isize {
 }
 
 const STYLE: u32 = 0x10CF_0000;
-pub struct Window { h: H, dc: H, bmp: H, font: H, bits: *mut u32, pub w: usize, pub ht: usize, full: Option<Placement> }
+/// Height of the letters on a picture that is `ht` pixels high.
+fn letters(ht: usize) -> i32 { (ht as i32 / 56).max(13) }
+pub struct Window { h: H, dc: H, bmp: H, /** Normal and bold. */ fonts: [H; 2], bits: *mut u32, pub w: usize, pub ht: usize, full: Option<Placement> }
 impl Window {
     /// A window for pictures of `w` x `ht` pixels. The window can be resized, the picture is scaled to fit.
     pub fn new(title: &str, w: usize, ht: usize) -> Result<Window, String> { unsafe {
@@ -63,14 +65,20 @@ impl Window {
         let mut m = Monitor { size: size_of::<Monitor>() as u32, all: Rect::default(), work: Rect::default(), flags: 0 }; GetMonitorInfoW(MonitorFromWindow(h, 2), &mut m); let mut e = Rect::default(); AdjustWindowRectExForDpi(&mut e, STYLE, 0, 0, GetDpiForWindow(h)); let (fx, fy) = (e.r - e.l, e.b - e.t); let (rw, rh) = (m.work.r - m.work.l, m.work.b - m.work.t);
         let k = (((rw - fx) as f64 * 0.95) / w as f64).min(((rh - fy) as f64 * 0.95) / ht as f64).min(1.0); let (cw, ch) = ((w as f64 * k) as i32 + fx, (ht as f64 * k) as i32 + fy); SetWindowPos(h, null_mut(), m.work.l + (rw - cw) / 2, m.work.t + (rh - ch) / 2, cw, ch, 4); DragAcceptFiles(h, 1); ShowWindow(h, 5);
         let dc = CreateCompatibleDC(null_mut()); let b = Bitmap { size: 40, w: w as i32, h: -(ht as i32), planes: 1, bits: 32, compression: 0, bytes: 0, x: 0, y: 0, used: 0, important: 0, colour: 0 }; let mut bits = null_mut(); let bmp = CreateDIBSection(dc, &b, 0, &mut bits, null_mut(), 0); if bmp.is_null() { return Err("not enough memory for the picture".into()) }
-        SelectObject(dc, bmp); let font = CreateFontW(-(ht as i32 / 42).max(12), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 4, 0, wide("Segoe UI").as_ptr()); SelectObject(dc, font); SetBkMode(dc, 1); Ok(Window { h, dc, bmp, font, bits: bits as *mut u32, w, ht, full: None }) } }
+        SelectObject(dc, bmp); let fonts = [400, 600].map(|weight| CreateFontW(-letters(ht), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, wide("Segoe UI").as_ptr())); SetBkMode(dc, 1); Ok(Window { h, dc, bmp, fonts, bits: bits as *mut u32, w, ht, full: None }) } }
     /// Handles what Windows has sent and says what the user did.
     pub fn input<T>(&self, f: impl FnOnce(&mut Input) -> T) -> T { unsafe { let mut m: Msg = std::mem::zeroed(); while PeekMessageW(&mut m, null_mut(), 0, 0, 1) != 0 { TranslateMessage(&m); DispatchMessageW(&m); } }
-        IN.with(|i| { let mut i = i.borrow_mut(); let r = f(&mut i); i.hit.clear(); (i.drag, i.wheel, i.dropped) = ([0; 2], 0, None); r }) }
+        IN.with(|i| { let mut i = i.borrow_mut(); let (k, x, y) = self.place(); let there = |p: [i32; 2]| [((p[0] - x) as f64 / k) as i32, ((p[1] - y) as f64 / k) as i32]; i.mouse = there(i.at); i.click = i.click.map(there); let r = f(&mut i); i.hit.clear(); (i.moved, i.click) = (false, None); (i.drag, i.wheel, i.dropped) = ([0; 2], 0, None); r }) }
+    /// How much larger than the picture it is shown, and where in the window.
+    fn place(&self) -> (f64, i32, i32) { let mut r = Rect::default(); unsafe { GetClientRect(self.h, &mut r); } let k = (r.r as f64 / self.w as f64).min(r.b as f64 / self.ht as f64).max(1e-6); (k, (r.r - (self.w as f64 * k).round() as i32) / 2, (r.b - (self.ht as f64 * k).round() as i32) / 2) }
     /// The picture, one 0xRRGGBB number per pixel, row by row from the top.
     pub fn pixels(&mut self) -> &mut [u32] { unsafe { GdiFlush(); std::slice::from_raw_parts_mut(self.bits, self.w * self.ht) } }
-    pub fn line(&self) -> i32 { (self.ht as i32 / 42).max(12) * 4 / 3 }
-    pub fn text(&self, x: i32, y: i32, s: &str) { let v: Vec<u16> = s.encode_utf16().collect(); unsafe { for (d, c) in [(1, 0x000000), (0, 0xffffff)] { SetTextColor(self.dc, c); TextOutW(self.dc, x + d, y + d, v.as_ptr(), v.len() as i32); } } }
+    pub fn line(&self) -> i32 { letters(self.ht) * 4 / 3 }
+    pub fn measure(&self, s: &str, bold: bool) -> i32 { let v: Vec<u16> = s.encode_utf16().collect(); let mut p = Point::default(); unsafe { SelectObject(self.dc, self.fonts[bold as usize]); GetTextExtentPoint32W(self.dc, v.as_ptr(), v.len() as i32, &mut p); } p.x }
+    /// Text in a colour, 0xRRGGBB, for places that are dark already.
+    pub fn label(&self, x: i32, y: i32, s: &str, bold: bool, rgb: u32) { let v: Vec<u16> = s.encode_utf16().collect(); unsafe { SelectObject(self.dc, self.fonts[bold as usize]); SetTextColor(self.dc, rgb.swap_bytes() >> 8); TextOutW(self.dc, x, y, v.as_ptr(), v.len() as i32); } }
+    /// White text with a shadow.
+    pub fn text(&self, x: i32, y: i32, s: &str) { for (d, c) in [(1, 0x000000), (0, 0xffffff)] { self.label(x + d, y + d, s, true, c) } }
     /// Puts the picture on the screen. `wait`: until the next refresh, for pictures that come faster than the screen can show them.
     pub fn show(&self, wait: bool) { unsafe {
         let mut r = Rect::default(); GetClientRect(self.h, &mut r); if r.r > 0 && r.b > 0 { let d = GetDC(self.h); let k = (r.r as f64 / self.w as f64).min(r.b as f64 / self.ht as f64); let (w, h) = ((self.w as f64 * k).round() as i32, (self.ht as f64 * k).round() as i32); let (x, y) = ((r.r - w) / 2, (r.b - h) / 2);
@@ -82,4 +90,4 @@ impl Window {
         None => { let mut p: Placement = std::mem::zeroed(); p.len = size_of::<Placement>() as u32; GetWindowPlacement(self.h, &mut p); let mut m = Monitor { size: size_of::<Monitor>() as u32, all: Rect::default(), work: Rect::default(), flags: 0 }; GetMonitorInfoW(MonitorFromWindow(self.h, 2), &mut m); let a = m.all;
             SetWindowLongPtrW(self.h, -16, GetWindowLongPtrW(self.h, -16) & !0x00CF_0000); SetWindowPos(self.h, null_mut(), a.l, a.t, a.r - a.l, a.b - a.t, 0x24); self.full = Some(p) } } } }
 }
-impl Drop for Window { fn drop(&mut self) { unsafe { DeleteDC(self.dc); DeleteObject(self.bmp); DeleteObject(self.font); DestroyWindow(self.h); } } }
+impl Drop for Window { fn drop(&mut self) { unsafe { DeleteDC(self.dc); DeleteObject(self.bmp); for f in self.fonts { DeleteObject(f); } DestroyWindow(self.h); } } }

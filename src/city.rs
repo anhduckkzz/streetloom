@@ -1,13 +1,14 @@
 //! The city scene: a repeating (toroidal) grid of 128 m tiles with several block types, street furniture, decals and lamps.
 use crate::{gpu::R, pack::Pack, scene::{self, Instance, Rng, ROAD, TILE}, net::Obb};
 use bytemuck::{Pod, Zeroable};
+use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2 as Q, PI};
 
 /// A texture projected onto static surfaces. Rows map tile-relative metres to (u, v, depth), each in [-0.5, 0.5] inside.
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct Decal { pub rows: [[f32; 4]; 3], pub tile: u32, pub material: u32, pub marking: u32, pub pad: u32 }
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct Light { pub pos: [f32; 3], pub radius: f32, pub dir: [f32; 3], pub cone: f32, pub color: [f32; 3], pub tile: u32 }
 /// Everything that does not move. `wrap`: the city repeats, so there is no edge to drive off.
-#[derive(Default)] pub struct Scene { pub instances: Vec<Instance>, pub side: usize, pub wrap: bool, pub objects: u32, pub decals: Vec<Decal>, pub lights: Vec<Light>, pub obstacles: Vec<Obb> }
+#[derive(Default)] pub struct Scene { pub instances: Vec<Instance>, pub side: usize, pub wrap: bool, pub objects: u32, pub decals: Vec<Decal>, pub lights: Vec<Light>, pub obstacles: Vec<Obb>, /** Courses of ferries. */ pub ferries: Vec<Vec<[f64; 3]>>, /** Of a map: the land between the roads. */ pub land: Option<std::sync::Arc<crate::ground::Land>> }
 
 const WALK: f64 = 3.6;
 const LEN: f64 = TILE - ROAD;
@@ -53,14 +54,32 @@ impl Tile<'_> {
         self.out.lights.push(Light { pos: [x as f32, y as f32, (self.up + z) as f32], radius: radius as f32, dir: [0.0, 0.0, -1.0], cone: -0.25, color: [p * 1.7, p * 1.2, p * 0.68], tile: tx | ty << 16 });
     }
     /// A building of `w` modules of 3 m, from module `from` of the front of side `sd`, `deep` metres deep; `at`: module of the door, if it matters.
-    pub fn house(&mut self, k: &Kit, sd: usize, margin: f64, from: usize, w: usize, deep: f64, at: Option<usize>, most: usize, low: bool) {
-        let (o, st) = (self.id(), &k.styles[self.r.below(k.styles.len())]); let floors = if low { 2 + self.r.below(3) } else if self.r.f() < 0.15 { 9 + self.r.below(4) } else { 3 + self.r.below(5) }.min(most);
+    pub fn house(&mut self, k: &Kit, sd: usize, margin: f64, from: usize, w: usize, deep: f64, at: Option<usize>, most: usize, low: bool) -> (usize, usize, u32) {
+        let (o, which) = (self.id(), self.r.below(k.styles.len())); let st = &k.styles[which]; let floors = if low { 2 + self.r.below(3) } else if self.r.f() < 0.15 { 9 + self.r.below(4) } else { 3 + self.r.below(5) }.min(most);
         let (door, ac, base) = (self.r.below(w), self.r.f() < 0.4, 0.12); let door = at.unwrap_or(door); let shop = self.r.f() < 0.55; let (gk, uk, sign, awn) = (self.r.below(st.g.len()), self.r.below(4), self.pick(&k.signs), self.pick(&k.awnings)); let aws = self.r.f() < 0.5;
+        // Colours and added details come from the building's number, so the layout's random stream stays as it is.
+        let dice = (o.wrapping_mul(0x9E37_79B1) >> 8) as usize; let new = !k.shops.is_empty(); let look = |m: u32| if new && dice % 3 > 0 { k.looks.get(&m).map_or(m, |v| v[dice % 3 - 1]) } else { m };
         for c in 0..w { let a = margin + (from + c) as f64 * 3.0 + 3.0;
-            for f in 0..floors { let z = base + f as f64 * 3.0; let mesh = if f == 0 { if c == door { st.door } else { st.g[gk] } } else if (c == 0 || c == w - 1) && w > 5 { st.wall } else { st.up[(uk + (c % 3 == 1) as usize) % st.up.len()] }; self.side(sd, a, WALK, z, 1.0, 0.0, mesh, o);
+            for f in 0..floors { let z = base + f as f64 * 3.0; let mesh = if f == 0 { if c == door { st.door } else { st.g[gk] } } else if (c == 0 || c == w - 1) && w > 5 { st.wall } else { st.up[(uk + (c % 3 == 1) as usize) % st.up.len()] }; let front = shop && new && f == 0 && c != door; self.side(sd, a, WALK, z, 1.0, 0.0, look(if front { st.wall } else { mesh }), o);
+                if front { self.side(sd, a, WALK, z, 1.0, 0.0, k.shops[dice / 3 % k.shops.len()], o) }
+                if new && f == 1 && dice / 7 % 3 > 0 { self.side(sd, a, WALK, z, 1.0, 0.0, k.belt[dice / 11 % k.belt.len()], o) }
+                if new && c == w - 1 && dice / 13 % 2 == 0 && (f > 0 || !shop) { self.side(sd, a - 0.42, WALK, z, 1.0, 0.0, k.pipe[0], o) }
+                // Select vertical stacks without consuming the traffic or layout random streams.
+                let stack = !ac && w >= 3 && c > 0 && c+1 < w && (c+o as usize)%2 == 0;
+                if stack && f >= 1 + shop as usize && f <= 5 && mesh != st.wall {
+                    for &part in &k.balcony {
+                        self.side(sd, a-3., WALK-1.08, z+0.02, 1., 0., part, o);
+                    }
+                }
+                if f == 0 && !aws && shop && c == door {
+                    for &part in &k.canopy {
+                        self.side(sd, a-3., WALK-1.18, z+2.52, 1., 0., part, o);
+                    }
+                }
                 if ac && f > 0 && mesh != st.wall && self.r.f() < 0.25 { let m = self.pick(&k.aircon); self.side(sd, a - 0.45, WALK - 0.22, z + 0.35, 1.0, 0.0, m, o) }
-                if c == 0 { self.side(sd, a - 3.0 + 0.16, WALK, z, 1.0, 0.0, st.pier, o) } if c == w - 1 { self.side(sd, a - 0.16, WALK, z, 1.0, 0.0, st.pier, o) } }
-            self.side(sd, a, WALK, base + floors as f64 * 3.0, 1.0, 0.0, st.crown, o);
+                if c == 0 { self.side(sd, a - 3.0 + 0.16, WALK, z, 1.0, 0.0, look(st.pier), o) } if c == w - 1 { self.side(sd, a - 0.16, WALK, z, 1.0, 0.0, look(st.pier), o) } }
+            self.side(sd, a, WALK, base + floors as f64 * 3.0, 1.0, 0.0, look(st.crown), o);
+            if new && (!st.plaster || dice / 17 % 2 == 0) { self.side(sd, a, WALK, base + floors as f64 * 3.0, 1.0, 0.0, k.cornice[dice / 19 % k.cornice.len()], o) }
             if shop && c != door { if aws { let o2 = self.id(); self.side(sd, a - 1.5, WALK - 0.03, 3.02, 0.98, 0.0, awn, o2) } if c == (door + 1) % w || w > 6 && c == (door + 4) % w { let o2 = self.id(); self.side(sd, a - 1.5, WALK - 0.3, 3.28, 1.0, 0.0, sign, o2) } }
             if !shop && self.r.f() < 0.12 && c != door { let (m, o2) = (self.pick(&k.posters), self.id()); self.side(sd, a - 0.55, WALK - 0.02, 0.9, 0.8, 0.0, m, o2) }
             if self.r.f() < 0.16 { let m = self.pick(&k.leaks); self.on_wall(sd, a - 1.5, WALK, base + floors as f64 * 3.0 - 1.4, 2.9, 2.9, m) }
@@ -69,20 +88,36 @@ impl Tile<'_> {
         if self.r.f() < 0.5 { let (m, o2) = (self.pick(&k.mounted), self.id()); self.side(sd, margin + from as f64 * 3.0 + 0.2, WALK - 0.02, 2.4, 1.0, 0.0, m, o2) }
         // The body behind the facade: visible where a neighbour is lower.
         let (h, wide, deep) = (floors as f64 * 3.0 + if st.plaster { 0.6 } else { 0.25 }, w as f64 * 3.0, deep); let c = margin + from as f64 * 3.0 + wide / 2.0; let (cx, cy) = self.at(sd, c, WALK + 0.3 + deep / 2.0); let (sx, sy) = if sd % 2 == 0 { (wide - 0.04, deep) } else { (deep, wide - 0.04) };
-        let (wm, rm) = (self.pick(&k.wall), self.pick(&k.roof)); let q = if sd == FREE { self.front[2] } else { 0.0 }; self.slab_at(cx, cy, base - 0.3, [sx, sy, h + 0.3], q, wm, o); self.slab_at(cx, cy, base + h, [sx - 0.5, sy - 0.5, 0.06], q, rm, o);
+        let (wm, rm) = (self.pick(&k.wall), self.pick(&k.roof)); let wm = if new { k.plain[dice / 23 % k.plain.len()] } else { wm }; let q = if sd == FREE { self.front[2] } else { 0.0 }; self.slab_at(cx, cy, base - 0.3, [sx, sy, h + 0.3], q, wm, o); self.slab_at(cx, cy, base + h, [sx - 0.5, sy - 0.5, 0.06], q, rm, o);
         if self.r.f() < 0.6 { let e = c + wide * self.r.range(-0.2, 0.2); let (cx, cy) = self.at(sd, e, WALK + 6.0); self.slab_at(cx, cy, base + h, [3.4, 3.0, 2.5], q, wm, o) }
         for _ in 0..self.r.below(4) { let (m, a, d, y) = (self.pick(&k.rooftop), c + wide * self.r.range(-0.36, 0.36), WALK + self.r.range(2.0, deep - 2.0), self.r.below(4) as f64 * Q); self.side(sd, a, d, base + h + 0.05, 1.3, y, m, o) }
+        (which, floors, o)
+    }
+    /// A small house that stands alone: `w` by `d` modules of 3 m, with its front along `front`. Roof and walls behind the windows are the caller's.
+    pub fn cottage(&mut self, k: &Kit, w: usize, d: usize, floors: usize, door: Option<usize>) -> u32 {
+        let o = self.id(); let dice = (o.wrapping_mul(0x9E37_79B1) >> 8) as usize; let st = &k.styles[dice / 5 % k.styles.len()]; let look = |m: u32| if dice % 3 > 0 { k.looks.get(&m).map_or(m, |v| v[dice % 3 - 1]) } else { m }; let [x, y, yaw] = self.front; let (s, c) = yaw.sin_cos(); let (l, b) = (w as f64 * 3.0, d as f64 * 3.0); let at = |a: f64, d: f64| [x + c * a - s * d, y + s * a + c * d];
+        for (i, (p, n)) in [(at(0.0, 0.0), w), (at(l, 0.0), d), (at(l, b), w), (at(0.0, b), d)].into_iter().enumerate() { self.front = [p[0], p[1], yaw + i as f64 * Q];
+            for c in 0..n { for f in 0..floors { let open = i % 2 == 0 && (c + dice / 29 + i) % 4 > 0 || i % 2 == 1 && (c + dice / 37) % 3 == 1; let m = if i == 0 && f == 0 && Some(c) == door { st.door } else if open { st.up[(dice / 31 + f) % st.up.len()] } else { st.wall }; self.side(FREE, c as f64 * 3.0 + 3.0, WALK, 0.12 + f as f64 * 3.0, 1.0, 0.0, look(m), o) } } }
+        self.front = [x, y, yaw]; o
+    }
+    /// A plain side or back of a building, `w` modules wide, along `front`: some columns of windows, no doors or shops.
+    pub fn flank(&mut self, k: &Kit, (which, floors, o): (usize, usize, u32), w: usize) {
+        let st = &k.styles[which]; let dice = (o.wrapping_mul(0x9E37_79B1) >> 8) as usize; let new = !k.shops.is_empty(); let look = |m: u32| if new && dice % 3 > 0 { k.looks.get(&m).map_or(m, |v| v[dice % 3 - 1]) } else { m };
+        for c in 0..w { let a = c as f64 * 3.0 + 3.0; let open = w < 3 || (c + dice / 29) % 3 > 0;
+            for f in 0..floors { self.side(FREE, a, WALK, 0.12 + f as f64 * 3.0, 1.0, 0.0, look(if f > 0 && open { st.up[dice / 31 % st.up.len()] } else { st.wall }), o) }
+            self.side(FREE, a, WALK, 0.12 + floors as f64 * 3.0, 1.0, 0.0, look(st.crown), o) }
     }
 }
 
 /// The meshes everything is made of, by use.
-pub(crate) struct Kit { pub styles: Vec<Style>, pub wall: Vec<u32>, pub roof: Vec<u32>, pub aircon: Vec<u32>, pub signs: Vec<u32>, pub awnings: Vec<u32>, pub posters: Vec<u32>, pub leaks: Vec<u32>, pub graffiti: Vec<u32>, pub mounted: Vec<u32>, pub rooftop: Vec<u32>, pub towers: Vec<u32>, pub trees: Vec<u32>, pub lamp: u32, pub kerbside: Vec<u32>, pub by_wall: Vec<u32>, pub shrubs: Vec<u32>, pub garden: Vec<u32>, pub cone: Vec<u32>, pub bench: u32, pub parked: Vec<u32>, pub cracks: Vec<u32>, pub patches: Vec<u32>, pub oil: Vec<u32>, pub tyre: Vec<u32>, pub holes: Vec<u32>, pub fence: Vec<u32>, pub grass: Vec<u32>, pub gravel: Vec<u32>, pub lot: Vec<u32>, pub road: Vec<u32>, pub walk: Vec<u32>, pub kerb: u32, pub white: u32, pub yellow: u32, pub cafe: Vec<u32>, pub cart: Vec<u32>, pub barrier: Vec<u32>, pub picnic: Vec<u32>, pub shutters: Vec<u32>, pub plates: Vec<u32>, pub left: Vec<u32>, pub ahead: Vec<u32>, pub left_ahead: Vec<u32> }
-impl Kit { pub fn new(p: &Pack) -> R<Kit> {
+pub(crate) struct Kit { looks: HashMap<u32, [u32; 2]>, shops: Vec<u32>, belt: Vec<u32>, cornice: Vec<u32>, pipe: Vec<u32>, plain: Vec<u32>, balcony: Vec<u32>, canopy: Vec<u32>, pub styles: Vec<Style>, pub wall: Vec<u32>, pub roof: Vec<u32>, pub aircon: Vec<u32>, pub signs: Vec<u32>, pub awnings: Vec<u32>, pub posters: Vec<u32>, pub leaks: Vec<u32>, pub graffiti: Vec<u32>, pub mounted: Vec<u32>, pub rooftop: Vec<u32>, pub towers: Vec<u32>, pub trees: Vec<u32>, /** Those one can drive under. */ pub tall: Vec<u32>, pub lamp: u32, pub kerbside: Vec<u32>, pub by_wall: Vec<u32>, pub shrubs: Vec<u32>, pub garden: Vec<u32>, pub cone: Vec<u32>, pub bench: u32, pub parked: Vec<u32>, pub cracks: Vec<u32>, pub patches: Vec<u32>, pub oil: Vec<u32>, pub tyre: Vec<u32>, pub holes: Vec<u32>, pub fence: Vec<u32>, pub grass: Vec<u32>, pub gravel: Vec<u32>, pub lot: Vec<u32>, pub road: Vec<u32>, pub walk: Vec<u32>, pub kerb: u32, pub white: u32, pub yellow: u32, pub cafe: Vec<u32>, pub cart: Vec<u32>, pub barrier: Vec<u32>, pub picnic: Vec<u32>, pub shutters: Vec<u32>, pub plates: Vec<u32>, pub left: Vec<u32>, pub ahead: Vec<u32>, pub left_ahead: Vec<u32> }
+impl Kit { pub fn plain(&self) -> &[u32] { &self.plain }
+    pub fn new(p: &Pack) -> R<Kit> {
     let sets = Sets { all: p.meshes.iter().enumerate().map(|(i, m)| (String::from_utf8_lossy(m.name.split(|c| *c == 0).next().unwrap()).into_owned(), i as u32)).collect() };
     let s = |a: &[&str]| sets.any(a); let one = |n: &str| p.mesh(n);
     let (road, walk, grass, roof, wall) = (s(&["box_road_asphalt_02"])?, s(&["box_walk_"])?, s(&["box_grass_leafy", "box_grass_sparse", "box_grass_grass"])?, s(&["box_roof_"])?, s(&["box_wall_"])?);
     let (gravel, lot) = (s(&["box_grass_gravel", "box_grass_brown", "box_walk_concrete"])?, s(&["box_road_"])?); let (kerb, white, yellow) = (s(&["box_kerb_"])?[0], one("box_paint_white")?, one("box_paint_yellow")?);
-    let towers = s(&["tower_"])?; let trees = s(&["tree_"])?; let lamp = s(&["lamp_"])?[0];
+    let towers = s(&["tower_"])?; let trees = s(&["tree_"])?; let tall: Vec<u32> = trees.iter().copied().filter(|m| p.meshes[*m as usize].ext[2] > 6.0).collect(); let tall = if tall.is_empty() { trees.clone() } else { tall }; let lamp = s(&["lamp_"])?[0];
     let mut styles = vec![];
     for f in ["a", "f"] { for i in 0..12 { let n = |k: &str| one(&format!("{f}{i}_{k}")); if n("wall").is_err() { continue }
         let mut up = vec![n("large")?, n("double")?, n(if f == "a" { "small" } else { "medium" })?]; if f == "a" { up.push(n("plain")?) }
@@ -91,11 +126,114 @@ impl Kit { pub fn new(p: &Pack) -> R<Kit> {
     let by_wall = s(&["w_"])?; let kerbside = s(&["k_fire", "k_planter", "k_standing", "k_adboard", "k_metal", "k_bench"])?; let bench = one("k_bench")?; let cone = s(&["k_wet"])?; let cafe = s(&["c_"])?; let cart = s(&["k_coffeecart"])?; let barrier = s(&["k_concrete_road_barrier"])?;
     let shrubs = s(&["p_shrub", "p_fern", "p_anth", "p_cala", "p_weed", "p_nettle", "p_peri", "p_pach"])?; let garden = s(&["p_horse", "p_gothic", "p_marble", "p_lion", "p_boulder", "p_rock", "p_stone", "p_tree_stump", "p_dead"])?; let picnic = s(&["p_wooden_picnic"])?;
     let (signs, awnings, posters) = (s(&["s_"])?, s(&["aw_"])?, s(&["m_poster"])?); let mounted = s(&["m_security", "m_power", "m_garden", "m_industrial", "m_fire"])?; let shutters = s(&["m_rollershutter"])?; let ext = |m: &u32| p.meshes[*m as usize].ext; let rooftop: Vec<u32> = s(&["r_"])?.into_iter().filter(|m| ext(m)[2] > 0.3).collect(); let aircon = s(&["r_exterior"])?; let fence: Vec<u32> = s(&["fence_"])?.into_iter().filter(|m| ext(m)[0] > 0.9 && ext(m)[1] < 0.3 && ext(m)[2] > 1.5).collect(); let plates = s(&["ts_limit", "ts_noparking", "ts_parking", "ts_oneway", "ts_crossing"])?;
-    let parked = s(&["car_sedan", "car_coupe", "car_hatch", "car_wagon", "car_suv", "car_mini", "car_pickup", "car_van", "car_taxi", "parked_"])?;
+    let parked = s(&["car_sedan", "car_coupe", "car_hatch", "car_wagon", "car_suv", "car_mini", "car_pickup", "car_van", "car_taxi", "car_crossover", "car_esuv", "car_bigsuv", "car_offroad", "car_compact", "car_hothatch", "car_fastback", "car_saloon", "car_classic", "car_boxy", "car_mpv", "car_panel", "car_kei", "car_minitruck", "parked_"])?;
     let (cracks, patches, oil, tyre, holes, leaks, graffiti) = (s(&["d_crack"])?, s(&["d_patch"])?, s(&["d_oil"])?, s(&["d_tyre"])?, s(&["d_manhole"])?, s(&["d_leak_leaking"])?, s(&["d_graffiti"])?);
     let arrow = |ids: &[&str]| -> Vec<u32> { ids.iter().flat_map(|n| sets.starting(&format!("d_mark_roadlines{n}"))).collect() }; let (left, ahead, left_ahead) = (arrow(ARROW_LEFT), arrow(ARROW_AHEAD), arrow(ARROW_LEFT_AHEAD));
-    Ok(Kit { styles, wall, roof, aircon, signs, awnings, posters, leaks, graffiti, mounted, rooftop, towers, trees, lamp, kerbside, by_wall, shrubs, garden, cone, bench, parked, cracks, patches, oil, tyre, holes, fence, grass, gravel, lot, road, walk, kerb, white, yellow, cafe, cart, barrier, picnic, shutters, plates, left, ahead, left_ahead })
+    let mut looks = HashMap::new(); for (n, i) in &sets.all { if let Some((style, part)) = n.split_once('_') { if let (Ok(a), Ok(b)) = (p.mesh(&format!("{style}v1_{part}")), p.mesh(&format!("{style}v2_{part}"))) { looks.insert(*i, [a, b]); } } }
+    // Blind walls beside and behind a building: plain brick, plaster and concrete only.
+    let plain: Vec<u32> = PLAIN.iter().filter_map(|n| p.mesh(&format!("box_wall_{n}")).ok()).collect();
+    Ok(Kit { looks, shops: sets.starting("shop_"), belt: sets.starting("belt_"), cornice: sets.starting("cornice_"), pipe: sets.starting("pipe_"), plain, balcony: sets.starting("balcony_"), canopy: sets.starting("canopy_"), styles, wall, roof, aircon, signs, awnings, posters, leaks, graffiti, mounted, rooftop, towers, trees, tall, lamp, kerbside, by_wall, shrubs, garden, cone, bench, parked, cracks, patches, oil, tyre, holes, fence, grass, gravel, lot, road, walk, kerb, white, yellow, cafe, cart, barrier, picnic, shutters, plates, left, ahead, left_ahead })
 } }
+
+const PLAIN: &[&str] = &["brick_4", "brick_wall_001", "brick_wall_003", "brown_brick_02", "red_brick", "red_brick_03", "mixed_brick_wall", "grey_plaster", "grey_plaster_02", "plastered_wall", "plastered_wall_02", "worn_plaster_wall", "concrete_wall_003", "concrete_wall_006"];
+/// Colours of painted wood and metal, and factors on the colour of walls.
+const PAINTS: [[f32; 3]; 8] = [[0.60, 0.56, 0.47], [0.045, 0.085, 0.065], [0.66, 0.66, 0.63], [0.035, 0.05, 0.085], [0.13, 0.075, 0.045], [0.33, 0.35, 0.35], [0.16, 0.03, 0.028], [0.035, 0.036, 0.038]];
+const WALLS: [[f32; 3]; 5] = [[1.0, 0.90, 0.78], [0.80, 0.80, 0.80], [1.12, 1.08, 1.02], [0.86, 0.72, 0.62], [0.92, 0.98, 0.90]];
+
+/// A box from its centre and size.
+fn beam(b: &mut crate::ground::Builder, mat: u32, center: [f64;3], size: [f64;3]) {
+    for axis in 0..3 {
+        for side in [-1., 1.] {
+            let mut normal = [0.;3];
+            normal[axis] = side;
+            let corners = [[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.]].map(|[u,v]| {
+                let mut offset = normal;
+                offset[(axis+1)%3] = u;
+                offset[(axis+2)%3] = v;
+                std::array::from_fn(|k| center[k]+size[k]*offset[k]*0.5)
+            });
+            b.poly(mat, 0, &corners, normal);
+        }
+    }
+}
+
+/// Every facade style in two more colour schemes, then shop fronts, string courses, cornices and downpipes. They span x -3..0 like the facade modules, y points into the wall.
+fn facade_variety(pack: &mut Pack) -> R<()> {
+    use crate::ground::Builder; const NONE: u32 = u32::MAX;
+    let base = pack.materials().to_vec(); let glass = base.iter().position(|m| m.class == 3 && m.flags & 8 != 0).ok_or("the pack has no window glass")? as u32;
+    let paint = |like: u32, c: [f32; 3], rough: f32| { let mut m = base[like as usize]; m.tex[0] = NONE; m.flags &= !(4 | 16); (m.tint[0], m.tint[1], m.tint[2]) = (c[0], c[1], c[2]); if m.tex.iter().all(|t| *t == NONE) { m.rmnu[0] = rough } m };
+    let mut list = vec![];
+    for (fi, f) in ["a", "f"].iter().enumerate() { for i in 0..12usize { let Ok(wall) = pack.mesh(&format!("{f}{i}_wall")) else { continue }; let wm = pack.material(wall);
+        let parts: Vec<(u32, String)> = pack.meshes.iter().enumerate().filter_map(|(k, m)| { let n = String::from_utf8_lossy(m.name.split(|c| *c == 0).next().unwrap()).into_owned(); n.strip_prefix(&format!("{f}{i}_")).map(|p| (k as u32, p.to_string())) }).collect();
+        let frame: Vec<u32> = pack.materials_of(pack.mesh(&format!("{f}{i}_large"))?);
+        for v in 0..2usize { let c = PAINTS[(i * 2 + v + fi * 3) % 6]; let t = WALLS[(i * 3 + v * 2 + fi) % 5]; let mut to: Vec<(u32, u32)> = vec![];
+            for (mesh, name) in &parts { for m in pack.materials_of(*mesh) { if m == glass || base[m as usize].flags & 8 != 0 || to.iter().any(|x| x.0 == m) { continue }
+                    if m == wm { let mut q = base[m as usize]; for k in 0..3 { q.tint[k] *= t[k] } to.push((m, pack.add_materials(&[q]))) } else if fi == 0 || frame.contains(&m) { let q = paint(m, c, 0.5); to.push((m, pack.add_materials(&[q]))) } }
+                list.push((*mesh, format!("{f}{i}v{}_{name}", v + 1), vec![])) }
+            let n = list.len(); for l in &mut list[n - parts.len()..] { l.2 = to.clone() } } } }
+    pack.repaint(&list);
+    let stone = pack.material(pack.mesh("box_wall_beige_wall_001")?); let coats: Vec<u32> = PAINTS.iter().map(|c| { let mut m = paint(stone, *c, 0.5); m.tex = [NONE; 4]; m.rmnu[0] = 0.42; m.rmnu[1] = 0.0; m }).collect::<Vec<_>>().into_iter().map(|m| pack.add_materials(&[m])).collect();
+    let part = |b: &mut Builder, m: u32, x: [f64; 2], y: [f64; 2], z: [f64; 2]| beam(b, m, [(x[0] + x[1]) / 2.0, (y[0] + y[1]) / 2.0, (z[0] + z[1]) / 2.0], [x[1] - x[0], y[1] - y[0], z[1] - z[0]]);
+    // Two layouts of shop front, each in three colours. The glow of the glass (`emit`) tells the shader to show a shop behind it instead of a flat.
+    let mut m = base[glass as usize]; m.pad[0] = 1f32.to_bits(); let window = pack.add_materials(&[m]);
+    for (n, c) in [1usize, 3, 6, 7, 0, 4].into_iter().enumerate() { let (m, wide) = (coats[c], n % 2 == 1); let mut b = Builder::default(); let riser = if wide { 0.30 } else { 0.55 };
+        for x in [[-3.0, -2.84], [-0.16, 0.0]] { part(&mut b, m, x, [-0.20, 0.0], [0.0, 2.46]); part(&mut b, m, [x[0] + 0.035, x[1] - 0.035], [-0.225, -0.2], [0.42, 2.30]); part(&mut b, m, x, [-0.24, 0.0], [0.0, 0.28]) }
+        part(&mut b, m, [-2.84, -0.16], [-0.14, 0.0], [0.0, riser]); part(&mut b, m, [-2.84, -0.16], [-0.19, 0.0], [riser, riser + 0.05]);
+        if !wide { for k in 0..3 { let x = -2.76 + k as f64 * 0.88; for (x, z) in [([x, x + 0.76], [0.10, 0.13]), ([x, x + 0.76], [0.45, 0.48]), ([x, x + 0.03], [0.13, 0.45]), ([x + 0.73, x + 0.76], [0.13, 0.45])] { part(&mut b, m, x, [-0.16, -0.14], z) } } }
+        for x in if wide { vec![-2.81, -1.5, -0.19] } else { vec![-2.81, -1.93, -1.07, -0.19] } { part(&mut b, m, [x - 0.03, x + 0.03], [-0.15, 0.0], [riser + 0.05, 2.30]) }
+        if !wide { part(&mut b, m, [-2.84, -0.16], [-0.14, 0.0], [1.88, 1.93]) }
+        part(&mut b, m, [-2.84, -0.16], [-0.17, 0.0], [2.26, 2.46]);
+        part(&mut b, m, [-3.0, 0.0], [-0.22, 0.0], [2.46, 2.86]); for z in [[2.46, 2.50], [2.82, 2.86]] { part(&mut b, m, [-3.0, 0.0], [-0.25, -0.22], z) }
+        part(&mut b, m, [-3.0, 0.0], [-0.30, 0.0], [2.86, 2.91]); part(&mut b, m, [-3.0, 0.0], [-0.36, 0.0], [2.91, 2.97]);
+        b.poly(window, 0, &[[-2.84, -0.10, riser + 0.05], [-0.16, -0.10, riser + 0.05], [-0.16, -0.10, 2.26], [-2.84, -0.10, 2.26]], [0.0, -1.0, 0.0]);
+        b.finish_whole(pack, "shop")? }
+    // String courses and cornices in stone and in dark brick red; downpipes in painted metal.
+    let mut dull = |c: [f32; 3]| { let mut q = base[stone as usize]; for k in 0..3 { q.tint[k] *= c[k] } pack.add_materials(&[q]) }; let stones = [stone, dull([0.72, 0.70, 0.68]), dull([0.62, 0.42, 0.34])];
+    for m in stones { let mut b = Builder::default(); part(&mut b, m, [-3.0, 0.0], [-0.07, 0.0], [-0.10, 0.06]); part(&mut b, m, [-3.0, 0.0], [-0.11, 0.0], [0.06, 0.11]); part(&mut b, m, [-3.0, 0.0], [-0.04, 0.0], [-0.17, -0.10]); b.finish_whole(pack, "belt")? }
+    for (n, m) in stones.into_iter().chain([coats[0], coats[7]]).enumerate() { let mut b = Builder::default(); let big = n % 2 == 0;
+        part(&mut b, m, [-3.0, 0.0], [-0.08, 0.0], [-0.62, -0.50]); part(&mut b, m, [-3.0, 0.0], [-0.13, 0.0], [-0.50, -0.46]);
+        let (count, wide, deep) = if big { (4, 0.17, 0.34) } else { (12, 0.11, 0.16) };
+        for k in 0..count { let x = -3.0 + (k as f64 + 0.5) * 3.0 / count as f64; part(&mut b, m, [x - wide / 2.0, x + wide / 2.0], [-deep, 0.0], [-0.17, -0.04]); if big { part(&mut b, m, [x - wide / 2.0, x + wide / 2.0], [-deep * 0.55, 0.0], [-0.42, -0.17]) } }
+        part(&mut b, m, [-3.0, 0.0], [-deep - 0.07, 0.0], [-0.04, 0.05]); part(&mut b, m, [-3.0, 0.0], [-deep - 0.13, 0.0], [0.05, 0.12]);
+        b.finish_whole(pack, "cornice")? }
+    let mut b = Builder::default(); let r = 0.05; let ring: Vec<[f64; 2]> = (0..8).map(|k| { let a = (k as f64 + 0.5) * PI / 4.0; [a.cos() * r, a.sin() * r - 0.09] }).collect();
+    for k in 0..8 { let (p, q) = (ring[k], ring[(k + 1) % 8]); b.poly(coats[7], 0, &[[p[0], p[1], 0.0], [q[0], q[1], 0.0], [q[0], q[1], 3.0], [p[0], p[1], 3.0]], [p[0] + q[0], p[1] + q[1] + 0.18, 0.0]) }
+    for z in [0.3, 1.8] { part(&mut b, coats[7], [-0.07, 0.07], [-0.16, 0.0], [z, z + 0.05]) }
+    b.finish_whole(pack, "pipe")
+}
+
+/// Instanced architectural details. Both templates face local -Y and fit a 3 m bay.
+pub(crate) fn facade_parts(pack: &mut Pack) -> R<()> {
+    use crate::ground::Builder;
+    let wall = pack.mesh("box_wall_beige_wall_001")?;
+    let stone = pack.material(wall);
+    let steel = pack.tinted(wall, [0.085,0.10,0.115]);
+    let mut b = Builder::default();
+    beam(&mut b, stone, [1.5,0.60,0.07], [2.56,1.16,0.14]);
+    for x in [0.32,2.68] {
+        beam(&mut b, steel, [x,0.59,1.11], [0.045,1.,0.052]);
+        for y in [0.10,0.57,1.05] {
+            beam(&mut b, steel, [x,y,0.62], [0.042,0.042,0.97]);
+        }
+        for z in [0.36,0.61,0.86] {
+            beam(&mut b, steel, [x,0.59,z], [0.026,1.,0.026]);
+        }
+    }
+    for z in [0.30,0.54,0.78,1.11] {
+        let d = if z > 1. { 0.052 } else { 0.026 };
+        beam(&mut b, steel, [1.5,0.10,z], [2.36,d,d]);
+    }
+    beam(&mut b, steel, [1.5,0.10,0.62], [0.04,0.04,0.97]);
+    b.finish_named(pack, &mut Scene::default(), "balcony")?;
+    let mut b = Builder::default();
+    beam(&mut b, steel, [1.5,0.65,0.12], [2.62,1.23,0.11]);
+    for x in [0.34,2.66] {
+        beam(&mut b, steel, [x,0.86,0.03], [0.065,0.79,0.065]);
+    }
+    beam(&mut b, stone, [1.5,0.04,0.13], [2.64,0.04,0.065]);
+    b.finish_named(pack, &mut Scene::default(), "canopy")?;
+    facade_variety(pack)
+}
 
 pub fn build(p: &Pack, side: usize, seed: u64) -> R<Scene> {
     let kit = Kit::new(p)?; let Kit { roof, rooftop, towers, trees, lamp, kerbside, by_wall, shrubs, garden, cone, bench, parked, cracks, patches, oil, tyre, holes, fence, grass, gravel, lot, road, walk, kerb, white, yellow, cafe, cart, barrier, picnic, shutters, plates, left, ahead, left_ahead, .. } = &kit; let (lamp, bench, kerb, white, yellow) = (*lamp, *bench, *kerb, *white, *yellow);
@@ -169,6 +307,29 @@ const ARROW_LEFT: &[&str] = &["012"]; const ARROW_AHEAD: &[&str] = &["013"]; con
 
 #[cfg(test)] mod tests {
     use super::*;
+    #[test]
+    fn facade_details_keep_layout_and_labels() {
+        let Ok(mut pack) = Pack::open(std::path::Path::new("assets/city.lsp")) else { return };
+        let base = build(&pack, 5, 3).unwrap();
+        let first = pack.meshes.len() as u32;
+        facade_parts(&mut pack).unwrap();
+        let detailed = build(&pack, 5, 3).unwrap();
+        assert_eq!(base.objects, detailed.objects);
+        let added = |o: &Instance| ["balcony_", "canopy_", "shop_", "belt_", "cornice_", "pipe_"].iter().any(|p| pack.meshes[o.mesh as usize].name.starts_with(p.as_bytes()));
+        let original: Vec<_> = detailed.instances.iter().copied().filter(|o| !added(o)).collect();
+        assert!(original.iter().any(|o| o.mesh >= first), "no building has another colour scheme");
+        assert_eq!(original.len(), base.instances.len());
+        for (a, b) in original.iter().zip(&base.instances) { assert!(a.rows == b.rows && a.tile == b.tile && a.object_id == b.object_id) }
+        let materials: &[crate::pack::Material] = bytemuck::cast_slice(pack.section(4));
+        for prefix in ["balcony_", "canopy_", "shop_", "belt_", "cornice_", "pipe_"] {
+            let parts: Vec<_> = detailed.instances.iter().filter(|o| pack.meshes[o.mesh as usize].name.starts_with(prefix.as_bytes())).collect();
+            assert!(!parts.is_empty());
+            for part in parts {
+                assert_eq!(materials[pack.material(part.mesh) as usize].class, 3);
+                assert!((part.rows[2][3] > 2.4 || matches!(prefix, "shop_" | "pipe_")) && part.object_id < base.objects);
+            }
+        }
+    }
     /// The repeating city must stay what earlier measurements used. Needs the asset pack; without it there is nothing to check.
     #[test] fn grid_city_stays_the_same() {
         let Ok(p) = Pack::open(std::path::Path::new("assets/city.lsp")) else { return }; let s = build(&p, 5, 3).unwrap(); let mut h = 0u64;

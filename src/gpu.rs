@@ -24,15 +24,31 @@ unsafe extern "system" fn on_msg(_s: vk::DebugUtilsMessageSeverityFlagsEXT, _t: 
     vk::FALSE
 }
 
+/// The driver of NVIDIA without a Vulkan loader in between, for Linux.
+unsafe fn bare_driver(info: &vk::InstanceCreateInfo, able: &dyn Fn(&VkInstance) -> bool) -> Option<(Entry, VkInstance)> {
+    for name in ["libEGL_nvidia.so.0", "libGLX_nvidia.so.0"] {   // the first works without the libraries of X11
+        let Ok(lib) = libloading::Library::new(name) else { continue };
+        if let Ok(agree) = lib.get::<unsafe extern "system" fn(*mut u32) -> vk::Result>(b"vk_icdNegotiateLoaderICDInterfaceVersion\0") { let mut v = 5; if agree(&mut v) != vk::Result::SUCCESS { continue } }
+        let Ok(get) = lib.get::<vk::PFN_vkGetInstanceProcAddr>(b"vk_icdGetInstanceProcAddr\0") else { continue };
+        let entry = Entry::from_static_fn(ash::StaticFn { get_instance_proc_addr: *get }); std::mem::forget(lib);   // stays loaded, as with the loader
+        if let Ok(i) = entry.create_instance(info, None) { if able(&i) { return Some((entry, i)) } i.destroy_instance(None) }
+    }
+    None
+}
+
 impl Gpu {
     /// `street` also turns on mesh shaders, buffer addresses and bindless textures.
     pub fn new(validate: bool, street: bool) -> R<Gpu> { unsafe {
-        let entry = Entry::load()?;
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
         let layer = CString::new("VK_LAYER_KHRONOS_validation")?;
         let (mut layers, mut exts) = (vec![], vec![]);
         if validate { layers.push(layer.as_ptr()); exts.push(ext::debug_utils::NAME.as_ptr()) }
-        let inst = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app).enabled_layer_names(&layers).enabled_extension_names(&exts), None)?;
+        let info = vk::InstanceCreateInfo::default().application_info(&app).enabled_layer_names(&layers).enabled_extension_names(&exts);
+        let able = |i: &VkInstance| i.enumerate_physical_devices().is_ok_and(|d| d.iter().any(|p| i.get_physical_device_properties(*p).api_version >= vk::API_VERSION_1_3 && (!street || i.enumerate_device_extension_properties(*p).is_ok_and(|e| e.iter().any(|e| e.extension_name_as_c_str() == Ok(ext::mesh_shader::NAME))))));
+        let usual = || -> R<(Entry, VkInstance)> { let e = Entry::load().map_err(|_| "no Vulkan loader found; update the graphics driver, or on Linux install libvulkan1")?; let i = e.create_instance(&info, None)?; Ok((e, i)) };
+        // In containers such as those of Colab the NVIDIA driver is there, but neither the Vulkan loader nor the file that tells it about the driver.
+        let found = match usual() { Ok((e, i)) => if able(&i) || cfg!(windows) { Ok((e, i)) } else { match bare_driver(&info, &able) { Some(b) => { i.destroy_instance(None); Ok(b) } None => Ok((e, i)) } }, Err(e) => if cfg!(windows) { Err(e) } else { bare_driver(&info, &able).ok_or(e) } };
+        let (entry, inst) = found?;
         let dbg = if validate {
             let d = ext::debug_utils::Instance::new(&entry, &inst);
             let ci = vk::DebugUtilsMessengerCreateInfoEXT::default()

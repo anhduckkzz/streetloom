@@ -1,6 +1,6 @@
 //! Street scene with real meshes, textures and shadows. Same idea as the box benchmark: every camera is drawn by one
 //! pass, and RGB, depth, semantics and instance ids all come from that pass.
-use crate::{city::{Light, Scene}, eyes::{self, Eye, EyeCfg, Film, Group, Plan, Pose}, gpu::*, lens, lidar::{Lidar, Ranger}, pack::*, scene::{self, Instance, Rng, Traffic, NEAR, ROAD, TILE}, stream::{Load, Stream, MIB}};
+use crate::{bounce, city::{Light, Scene}, eyes::{self, Eye, EyeCfg, Film, Group, Plan, Pose}, gpu::*, lens, lidar::{Lidar, Ranger, Voxels}, pack::*, scene::{self, Instance, Rng, Traffic, NEAR, ROAD, TILE}, stream::{Load, Stream, MIB}};
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
 
@@ -74,9 +74,11 @@ impl Street {
 // ---------- GPU structures (shaders/street/common.glsl) ----------
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct View { pub v: scene::View, pub ext: [f32; 4], pub ext2: [f32; 4] }
 /// What one world looks like: sky preset, wetness and rain in [0, 1], fog density per metre, artificial light in [0, 1].
-#[derive(Clone, Copy, Debug)] pub struct Weather { pub sky: u32, pub wet: f32, pub rain: f32, pub fog: f32, pub night: f32 }
+#[derive(Clone, Copy, Debug, PartialEq)] pub struct Weather { pub sky: u32, pub wet: f32, pub rain: f32, pub fog: f32, pub night: f32 }
 impl Weather {
     pub const NAMES: [&'static str; 10] = ["clear", "morning", "cloudy", "sunset", "mist", "night", "rain", "night_rain", "after_rain", "storm"];
+    /// Which preset this is, if one.
+    pub fn name(&self) -> Option<usize> { (0..Weather::NAMES.len()).find(|i| Weather::preset(*i) == *self) }
     pub fn preset(i: usize) -> Weather { let w = |sky, wet, rain, fog, night| Weather { sky, wet, rain, fog, night }; [w(0, 0.0, 0.0, 0.0, 0.0), w(1, 0.0, 0.0, 0.0003, 0.0), w(2, 0.0, 0.0, 0.0006, 0.0), w(3, 0.0, 0.0, 0.0008, 0.35), w(4, 0.15, 0.0, 0.011, 0.2), w(5, 0.0, 0.0, 0.0004, 1.0), w(2, 0.85, 0.6, 0.003, 0.0), w(5, 1.0, 0.7, 0.003, 1.0), w(1, 0.9, 0.0, 0.0006, 0.0), w(2, 1.0, 1.0, 0.009, 0.25)][i % 10] }
 }
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)]
@@ -86,15 +88,15 @@ struct Globals {
     o_rgb: u64, o_depth: u64, o_sem: u64, need: u64, o_inst: u64, decals: u64, lights: u64, moving: u64, cells: u64, items: u64,
     statics: u32, dyn_per_world: u32, views_cam: u32, cols: u32, view_w: u32, view_h: u32, cap_inst: u32, cap_cl: u32,
     atlas: [f32; 2], near: f32, small_px: f32, lod_px: f32, ss: u32, shadow_views: u32, sky_tex: u32, shadow_half: [f32; 4], shadow_res: f32, exposure: f32, features: u32, cams: u32, side: u32, n_moving: u32, shadow_atlas: [f32; 2], tex_dims: u64, n_tex: u32, cap_vis: u32, solids: u64, hzb: u64, rays: u64, before: u64,
-    eyes: u64, meters: u64, boxes: u64, labels: u64, film: u64, o_normal: u64, o_flow: u64, o_event: u64, n_labels: u32, pad: u32,
+    eyes: u64, meters: u64, boxes: u64, labels: u64, film: u64, o_normal: u64, o_flow: u64, o_event: u64, n_labels: u32, posts: u32, glow: u64, bounce: u64, optics: u64,
 }
 /// One copy per group of views, this far apart.
 const GLOBALS: u64 = 512;
-const _: () = assert!(size_of::<View>() == 256 && size_of::<Globals>() == 472);
+const _: () = assert!(size_of::<View>() == 256 && size_of::<Globals>() == 496);
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable)] struct Pc { g: u64, a: u32, b: u32, c: u32, d: u32 }
 
 #[derive(Clone)]
-pub struct Cfg { pub worlds: u32, pub cams: u32, pub w: u32, pub h: u32, pub ss: u32, pub actors: usize, pub far: f32, pub small_px: f32, pub lod_px: f32, pub shadows: bool, pub shadow_res: u32, pub ao: bool, pub hide_ego: bool, pub export: bool,
+pub struct Cfg { pub worlds: u32, pub cams: u32, pub w: u32, pub h: u32, pub ss: u32, pub actors: usize, pub far: f32, pub small_px: f32, pub lod_px: f32, pub shadows: bool, pub shadow_res: u32, pub ao: bool, /** Light thrown back by streets and walls, and sky hidden by buildings. */ pub bounce: bool, pub hide_ego: bool, pub export: bool,
     /// Texture pool in MiB, a limit for all GPU memory in MiB (0: none), and whether to load every texture in full instead of streaming.
     pub pool_mib: u32, pub vram_mib: u32, pub full_textures: bool,
     /// Skip what is wholly behind solid building bodies. The images are the same either way.
@@ -105,6 +107,8 @@ pub struct Cfg { pub worlds: u32, pub cams: u32, pub w: u32, pub h: u32, pub ss:
     pub outputs: u32,
     /// The cameras of each world. Empty: `cams` plain ones of `w` x `h`.
     pub eyes: Vec<EyeCfg>,
+    /// How many posts with two traffic lights each world shows, in its last slots, and how many the map has.
+    pub posts: [u32; 2],
     /// Static instances that get boxes.
     pub marked: Vec<u32>,
     /// Most clusters drawn at once, 0 for the default. When a batch of views has more it is split.
@@ -146,21 +150,22 @@ impl Lists {
 }
 
 pub struct Renderer<'g> {
-    g: &'g Gpu, pub cfg: Cfg, pub cols: u32, pub atlas: [u32; 2], statics: u32, suns: Vec<([f64; 3], bool)>, shadow_atlas: [u32; 2], sunny: std::cell::Cell<bool>, moving: usize, nviews: u32, nshadow: u32, groups_per_view: u32, /** Views per batch for cameras and shadows (lowered when a list overflows). */ batch: [std::cell::Cell<u32>; 2], lists: std::cell::RefCell<Lists>, shared: Globals, groups: u64, pub plan: Plan, /** Which copy of the globals the shaders read. */ group: std::cell::Cell<usize>, extra: [usize; 2], eyes: usize, lens_at: Vec<u64>, pub labels: usize, nsolid: u32, /** Whether to skip hidden things, for tests. */ pub occlude: std::cell::Cell<bool>, /** For tests: everything in the shade. */ pub no_sun: std::cell::Cell<bool>, /** Draw the ego too, although `hide_ego` is set. */ pub show_ego: std::cell::Cell<bool>,
+    g: &'g Gpu, pub cfg: Cfg, pub cols: u32, pub atlas: [u32; 2], statics: u32, suns: Vec<([f64; 3], bool)>, shadow_atlas: [u32; 2], sunny: std::cell::Cell<bool>, night: std::cell::Cell<bool>, moving: usize, nviews: u32, nshadow: u32, groups_per_view: u32, /** Views per batch for cameras and shadows (lowered when a list overflows). */ batch: [std::cell::Cell<u32>; 2], lists: std::cell::RefCell<Lists>, shared: Globals, groups: u64, pub plan: Plan, /** Which copy of the globals the shaders read. */ group: std::cell::Cell<usize>, extra: [usize; 2], eyes: usize, lens_at: Vec<u64>, pub labels: usize, nsolid: u32, /** Whether to skip hidden things, for tests. */ pub occlude: std::cell::Cell<bool>, /** Which effects of the lens to draw, of those the cameras have: blur, flare, drops. */ pub optics: std::cell::Cell<[bool; 3]>, /** For tests: everything in the shade. */ pub no_sun: std::cell::Cell<bool>, /** Draw the ego too, although `hide_ego` is set. */ pub show_ego: std::cell::Cell<bool>,
     bufs: Vec<Buf>, instances: usize, views: usize, before: usize, globals: usize, args: usize, draw: usize, stage: Buf, pub out: [Buf; 8], read: [Buf; 8], read_args: Buf,
     stream: std::cell::RefCell<Stream>, targets: Vec<Img>, /** The shadow map, made when the sun first shines and dropped after a long time without it. */ sun_map: std::cell::Cell<Option<Img>>, dark: std::cell::Cell<u32>, sampler: vk::Sampler, dsl: vk::DescriptorSetLayout, dpool: vk::DescriptorPool, sets: Vec<vk::DescriptorSet>, whole: Option<std::cell::RefCell<Stream>>, pub complete: std::cell::Cell<bool>, pl: vk::PipelineLayout, pipes: Vec<vk::Pipeline>,
     cb: std::cell::Cell<vk::CommandBuffer>, cbs: [vk::CommandBuffer; 4], fence: vk::Fence, seen: vk::Fence, qp: vk::QueryPool, pub lidar: Option<Lidar>, need: usize, read_need: Buf, textures: usize, skies: Vec<usize>, marks: std::cell::RefCell<Vec<usize>>,
 }
 // Pipeline indices.
 const CULL: usize = 0; const EMIT: usize = 4; const LOD: usize = 5; const CLC: usize = 6; const CLE: usize = 7; const AO: usize = 8; const SHADE: usize = 9; const NEED: usize = 10; const OPAQUE: usize = 11; const SOPAQUE: usize = 13; // each followed by its alpha-tested twin
-const SOLID: usize = 15; const SSOLID: usize = 16; const HZB: usize = 17; const NEED_LENS: usize = 18; const SHADE_LENS: usize = 19; const METER: usize = 20; const METER_LENS: usize = 21; const EXPOSE: usize = 22;
+const SOLID: usize = 15; const SSOLID: usize = 16; const HZB: usize = 17; const NEED_LENS: usize = 18; const SHADE_LENS: usize = 19; const METER: usize = 20; const METER_LENS: usize = 21; const EXPOSE: usize = 22; const GLOW: usize = 23; const OPTICS: usize = 27;
 const HZB_LEVELS: u32 = 8;
 macro_rules! spv { ($n:literal) => { include_bytes!(concat!("../shaders/street/", $n, ".spv")) } }
 
 impl<'g> Renderer<'g> {
     pub fn new(g: &'g Gpu, mut cfg: Cfg, pack: &Pack, city: &Scene) -> R<Self> { unsafe {
-        if cfg.outputs & 65 == 0 { (cfg.shadows, cfg.ao) = (false, false) } let draws = cfg.outputs & 255 != 0; // light only matters for colour and events
+        if cfg.outputs & 65 == 0 { (cfg.shadows, cfg.ao, cfg.bounce) = (false, false, false) } let draws = cfg.outputs & 255 != 0; // light only matters for colour and events
         if cfg.eyes.is_empty() { cfg.eyes = vec![EyeCfg { w: cfg.w, h: cfg.h, lens: None, film: Film::default() }; cfg.cams as usize] } cfg.cams = cfg.eyes.len() as u32;
+        if cfg.outputs & 1 != 0 { for e in &cfg.eyes { if e.film.blur > 0.0 { cfg.outputs |= 34; cfg.motion = true } if e.film.flare > 0.0 { cfg.outputs |= 2 } } } // these effects need depth and motion
         use vk::{BufferUsageFlags as U, MemoryPropertyFlags as M};
         let d = &g.dev;
         let mapped = cfg.shadows && !cfg.sun_rays; let nshadow = if mapped { 4 * cfg.worlds } else { 0 }; let sc = (cfg.worlds as f64).sqrt().ceil() as u32; let shadow_atlas = if mapped { [sc * 2 * cfg.shadow_res, cfg.worlds.div_ceil(sc) * 2 * cfg.shadow_res] } else { [4, 4] };
@@ -172,13 +177,15 @@ impl<'g> Renderer<'g> {
         let st = U::STORAGE_BUFFER | U::TRANSFER_DST;
         let mut bufs: Vec<Buf> = vec![]; let mut add = |size: u64, u| -> R<usize> { bufs.push(g.buffer(size, u, &local)?); Ok(bufs.len() - 1) };
         let instances = add((statics as u64 + dynamic) * 64, st)?;
-        let parts: Vec<usize> = [0, 1, 2, 3, 4, 6].iter().map(|s| add(if !draws && (1..4).contains(s) { 0 } else if *s == 2 { pack.section(2).len() as u64 / 16 * 12 } else { pack.section(*s).len() as u64 }, st)).collect::<R<_>>()?;
+        let (lets, words) = if draws { clusters(pack) } else { Default::default() }; let slim: Vec<u8> = if draws { pack.section(2).chunks_exact(16).flat_map(|v| v[..8].iter().copied()).collect() } else { vec![] };
+        let parts: Vec<usize> = [0, 1, 2, 3, 4, 6].iter().map(|s| add(if !draws && (1..4).contains(s) { 0 } else if *s == 2 { slim.len() as u64 } else if *s == 3 { words.len() as u64 * 4 } else { pack.section(*s).len() as u64 }, st)).collect::<R<_>>()?;
         let views = add((n + nshadow) as u64 * 256, st)?; let globals = add(plan.groups.len() as u64 * GLOBALS, st)?;
         let ind = st | U::INDIRECT_BUFFER | U::TRANSFER_SRC; let args = add(64, ind)?; let draw = add(DRAW, ind)?;
+        let sky: Vec<Option<[f64; 3]>> = bytemuck::cast_slice::<u8, f32>(pack.section(6)).chunks_exact(44).map(|e| (e[5] > 0.03).then(|| [e[0] as f64, e[1] as f64, e[2] as f64])).collect(); let nsun = sky.iter().flatten().count(); let field = (cfg.bounce && nsun <= bounce::SUNS).then(|| bounce::Field::new(pack, city)); let light = match &field { Some(f) => f.sizes(nsun).map(|n| add(n, st)).into_iter().collect::<R<Vec<_>>>()?, None => vec![] };
         let moving = add(cfg.worlds as u64 * MOVING as u64 * 48, st)?; let before = add(if cfg.motion { dynamic * 48 } else { 0 }, st)?;
         let solid_list = solid_boxes(pack, city); let nsolid = if cfg.occlusion && draws { solid_list.len() as u32 } else { 0 }; let solids = add(solid_list.len() as u64 * 4, st)?;
-        let n_labels = dpw + cfg.marked.len() as u32; let boxed = cfg.outputs & 128 != 0; let tables = plan.tables(); let px = plan.px * cfg.worlds as u64;
-        let eyes = add(n as u64 * 240, st)?; let meters = add(if cfg.eyes.iter().any(|e| e.film.auto) { ncam * 260 } else { 0 }, st)?; let film = add(if cfg.outputs & 64 != 0 { px * 8 } else { 0 }, st)?; let lens_tables = add(tables.len() as u64 * 4, st)?; let labels = add(if boxed { statics as u64 * 4 } else { 0 }, st)?;
+        let n_labels = dpw + cfg.marked.len() as u32 + cfg.posts[0]; let boxed = cfg.outputs & 128 != 0; let tables = plan.tables(); let px = plan.px * cfg.worlds as u64;
+        let eyes = add(n as u64 * 240, st)?; let meters = add(if cfg.eyes.iter().any(|e| e.film.auto) { ncam * 260 } else { 0 }, st)?; let glow = add(if cfg.outputs & 1 != 0 { plan.groups.iter().filter(|q| !q.lens).map(|q| q.block as u64 * q.w.div_ceil(8) as u64 * q.h.div_ceil(8) as u64 * 16).max().unwrap_or(0) } else { 0 }, st)?; let film = add(if cfg.outputs & 64 != 0 { px * 8 } else { 0 }, st)?; let shot = if cfg.outputs & 1 != 0 { cfg.eyes.iter().filter(|e| e.film.optics()).map(|e| (e.w as u64 * e.h as u64 + e.w.div_ceil(32) as u64 * e.h.div_ceil(32) as u64) * 4).max().unwrap_or(0) } else { 0 }; let optics = add(shot, st)?; let lens_tables = add(tables.len() as u64 * 4, st)?; let labels = add(if boxed { statics as u64 * 4 } else { 0 }, st)?;
         let lens_at = { let mut k = 0; plan.lenses.iter().map(|l| if l.is_some() { k += 1; bufs_addr(&bufs, lens_tables) + (k - 1) * eyes::TABLE as u64 * 4 } else { 0 }).collect::<Vec<_>>() }; let mut add = |size: u64, u| -> R<usize> { bufs.push(g.buffer(size, u, &local)?); Ok(bufs.len() - 1) };
         let hzb = add(if nsolid > 0 { hzb_size(atlas).max(hzb_size(shadow_atlas)) } else { 0 }, st)?;
         let (cells, items) = grid(city); let extra: Vec<(usize, &[u8])> = [bytemuck::cast_slice(&city.decals), bytemuck::cast_slice(&city.lights), bytemuck::cast_slice(&cells), bytemuck::cast_slice(&items)].into_iter().map(|b: &[u8]| Ok((add(b.len() as u64, st)?, b))).collect::<R<_>>()?;
@@ -223,7 +230,8 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
             let mss = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1); let ds = vk::PipelineDepthStencilStateCreateInfo::default().depth_test_enable(true).depth_write_enable(true).depth_compare_op(vk::CompareOp::GREATER);
             let ba = [vk::PipelineColorBlendAttachmentState::default().color_write_mask(vk::ColorComponentFlags::R)]; let cbs = vk::PipelineColorBlendStateCreateInfo::default().attachments(if shadow { &[] } else { &ba }); let fm = [vk::Format::R32_UINT];
             let mut rend = vk::PipelineRenderingCreateInfo::default().color_attachment_formats(if shadow { &[] } else { &fm }).depth_attachment_format(vk::Format::D32_SFLOAT);
-            let ci = vk::GraphicsPipelineCreateInfo::default().stages(&sg).viewport_state(&vps).rasterization_state(&rs).multisample_state(&mss).depth_stencil_state(&ds).color_blend_state(&cbs).layout(pl).push_next(&mut rend);
+            let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&[vk::DynamicState::VIEWPORT]);
+            let ci = vk::GraphicsPipelineCreateInfo::default().dynamic_state(&dynamic).stages(&sg).viewport_state(&vps).rasterization_state(&rs).multisample_state(&mss).depth_stencil_state(&ds).color_blend_state(&cbs).layout(pl).push_next(&mut rend);
             let p = d.create_graphics_pipelines(vk::PipelineCache::null(), &[ci], None).map_err(|e| e.1)?[0]; d.destroy_shader_module(ms, None); d.destroy_shader_module(fs, None); Ok(p) };
         let solid = |shadow: bool| -> R<vk::Pipeline> {
             let ms = g.shader(spv!("occluder.mesh"))?;
@@ -233,47 +241,50 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
             let rs = vk::PipelineRasterizationStateCreateInfo::default().cull_mode(vk::CullModeFlags::NONE).front_face(vk::FrontFace::COUNTER_CLOCKWISE).line_width(1.0).depth_clamp_enable(shadow);
             let mss = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1); let ds = vk::PipelineDepthStencilStateCreateInfo::default().depth_test_enable(true).depth_write_enable(true).depth_compare_op(vk::CompareOp::GREATER);
             let cbs = vk::PipelineColorBlendStateCreateInfo::default(); let mut rend = vk::PipelineRenderingCreateInfo::default().depth_attachment_format(vk::Format::D32_SFLOAT);
-            let ci = vk::GraphicsPipelineCreateInfo::default().stages(&sg).viewport_state(&vps).rasterization_state(&rs).multisample_state(&mss).depth_stencil_state(&ds).color_blend_state(&cbs).layout(pl).push_next(&mut rend);
+            let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&[vk::DynamicState::VIEWPORT]);
+            let ci = vk::GraphicsPipelineCreateInfo::default().dynamic_state(&dynamic).stages(&sg).viewport_state(&vps).rasterization_state(&rs).multisample_state(&mss).depth_stencil_state(&ds).color_blend_state(&cbs).layout(pl).push_next(&mut rend);
             let p = d.create_graphics_pipelines(vk::PipelineCache::null(), &[ci], None).map_err(|e| e.1)?[0]; d.destroy_shader_module(ms, None); Ok(p) };
         let pipes = vec![comp(spv!("inst_cull.comp"), 0)?, comp(spv!("scan.comp"), 0)?, comp(spv!("scan.comp"), 1)?, comp(spv!("scan.comp"), 2)?, comp(spv!("inst_emit.comp"), 0)?, comp(spv!("lod.comp"), 0)?, comp(spv!("cl_cull.comp"), 0)?, comp(spv!("cl_emit.comp"), 0)?, comp(spv!("ao.comp"), 0)?, comp(if cfg.sun_rays { spv!("shade_rays.comp") } else { spv!("shade.comp") }, 0)?, comp(spv!("need.comp"), 0)?,
             raster(false, false)?, raster(true, false)?, raster(false, true)?, raster(true, true)?, solid(false)?, solid(true)?, comp(spv!("hzb.comp"), 0)?]; let mut pipes = pipes; let (wide, metered, rays) = (plan.lenses.iter().any(|l| l.is_some()), cfg.eyes.iter().any(|e| e.film.auto), cfg.sun_rays);
-        for (want, code) in [(wide, spv!("need_lens.comp") as &[u8]), (wide, if rays { spv!("shade_rays_lens.comp") } else { spv!("shade_lens.comp") }), (metered, if rays { spv!("shade_rays_meter.comp") } else { spv!("shade_meter.comp") }), (metered && wide, if rays { spv!("shade_rays_lens_meter.comp") } else { spv!("shade_lens_meter.comp") }), (metered, spv!("expose.comp"))] { pipes.push(if want { comp(code, 0)? } else { vk::Pipeline::null() }) }
+        for (want, code) in [(wide, spv!("need_lens.comp") as &[u8]), (wide, if rays { spv!("shade_rays_lens.comp") } else { spv!("shade_lens.comp") }), (metered, if rays { spv!("shade_rays_meter.comp") } else { spv!("shade_meter.comp") }), (metered && wide, if rays { spv!("shade_rays_lens_meter.comp") } else { spv!("shade_lens_meter.comp") }), (metered, spv!("expose.comp"))] { pipes.push(if want { comp(code, 0)? } else { vk::Pipeline::null() }) } for step in 0..4 { pipes.push(comp(spv!("glow.comp"), step)?) } if shot > 0 { for step in 0..4 { pipes.push(comp(spv!("optics.comp"), step)?) } }
         let cbs: [vk::CommandBuffer; 4] = d.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(g.pool).command_buffer_count(4))?.try_into().map_err(|_| "command buffers")?; let cb = std::cell::Cell::new(cbs[0]); let mk_fence = || d.create_fence(&vk::FenceCreateInfo::default(), None); let (fence, seen) = (mk_fence()?, mk_fence()?);
         let qp = d.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(MARKS as u32), None)?;
         let mut env: Vec<f32> = bytemuck::cast_slice(pack.section(6)).to_vec(); let suns: Vec<([f64; 3], bool)> = env.chunks_exact(44).map(|e| ([e[0] as f64, e[1] as f64, e[2] as f64], e[5] > 0.03)).collect();
-        for e in env.chunks_exact_mut(44) { if e[3] == 0.0 { e[3] = (nt - 1) as f32; e[7] = 1.0 } e[11] = if e[7] < 0.1 { 1.7 } else { 0.85 * (0.9 / e[7].min(0.9)).powf(0.35) } } // sky texture, exposure
+        for e in env.chunks_exact_mut(44) { if e[3] == 0.0 { e[3] = (nt - 1) as f32; e[7] = 1.0 } e[11] = if e[7] < 0.1 { 0.95 } else { 0.85 * (0.9 / e[7].min(0.9)).powf(0.35) * if field.is_some() { 1.12 } else { 1.0 } } } // sky texture, exposure
         let skies = env.chunks_exact(44).map(|e| e[3] as usize).collect();
         let a = |i: usize| bufs[i].addr;
         let gl = Globals { instances: a(instances), meshes: a(parts[0]), meshlets: a(parts[1]), vertices: a(parts[2]), tris: a(parts[3]), materials: a(parts[4]), env: a(parts[5]), views: a(views),
             args: a(args), draw: a(draw),
             o_rgb: out[0].addr, o_depth: out[1].addr, o_sem: out[2].addr, need: a(need), o_inst: out[3].addr, decals: a(extra[0].0), lights: a(extra[1].0), moving: a(moving), cells: a(extra[2].0), items: a(extra[3].0), statics, dyn_per_world: dpw, views_cam: n, cols, view_w: cfg.w, view_h: cfg.h, atlas: [atlas[0] as f32, atlas[1] as f32], near: NEAR, small_px: cfg.small_px, lod_px: cfg.lod_px, ss: cfg.ss,
-            shadow_views: nshadow, sky_tex: nt - 1, shadow_half: CASCADE, shadow_res: cfg.shadow_res as f32, exposure: 0.85, features: cfg.shadows as u32 | (cfg.ao as u32) << 1 | (cfg.hide_ego as u32) << 2 | (!city.decals.is_empty() as u32) << 3 | (cfg.outputs & 255) << 4,
-            cams: cfg.cams, side: if city.wrap { city.side as u32 } else { 0 }, n_moving: MOVING as u32, shadow_atlas: shadow_atlas.map(|v| v as f32), tex_dims: a(tex_dims), n_tex: nt, solids: a(solids), hzb: a(hzb), before: if cfg.motion { a(before) } else { 0 }, eyes: a(eyes), meters: a(meters), boxes: out[7].addr, labels: a(labels), film: a(film), o_normal: out[4].addr, o_flow: out[5].addr, o_event: out[6].addr, n_labels, ..Default::default() };
+            shadow_views: nshadow, sky_tex: nt - 1, shadow_half: CASCADE, shadow_res: cfg.shadow_res as f32, exposure: 0.85, features: cfg.shadows as u32 | (cfg.ao as u32) << 1 | (cfg.hide_ego as u32) << 2 | (!city.decals.is_empty() as u32) << 3 | (cfg.outputs & 255) << 4 | (field.is_some() as u32) << 18,
+            cams: cfg.cams, side: if city.wrap { city.side as u32 } else { 0 }, n_moving: MOVING as u32, shadow_atlas: shadow_atlas.map(|v| v as f32), tex_dims: a(tex_dims), n_tex: nt, solids: a(solids), hzb: a(hzb), before: if cfg.motion { a(before) } else { 0 }, eyes: a(eyes), meters: a(meters), boxes: out[7].addr, labels: a(labels), film: a(film), o_normal: out[4].addr, o_flow: out[5].addr, o_event: out[6].addr, n_labels, posts: cfg.posts[1] << 8 | cfg.posts[0], glow: a(glow), bounce: if field.is_some() { a(light[0]) } else { 0 }, optics: a(optics), ..Default::default() };
         // Which meshes cast shadows into coarse cascades: facade modules stop once a texel passes 6 cm, because the solid
         // building body right behind them throws the same shadow. ext.w holds the largest texel a mesh still casts into.
         let mut meshes = pack.meshes.clone();
-        for m in &mut meshes { let n = m.name; m.ext[3] = if n.starts_with(b"apt_") || n.starts_with(b"fac_") || (matches!(n[0], b'a' | b'f') && n[1].is_ascii_digit()) { 0.06 } else { m.sphere[3] * 0.5 } }
+        for m in &mut meshes { let n = m.name; m.ext[3] = if [&b"apt_"[..], b"fac_", b"shop_", b"belt_", b"cornice_", b"pipe_"].iter().any(|p| n.starts_with(p)) || (matches!(n[0], b'a' | b'f') && n[1].is_ascii_digit()) { 0.06 } else { m.sphere[3] * 0.5 } }
         // Every texture image exists from the start; what a frame reads is loaded in `fetch`.
         let begin = || d.begin_command_buffer(cb.get(), &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)); let end = || -> R<()> { d.end_command_buffer(cb.get())?; d.queue_submit2(g.q, &[vk::SubmitInfo2::default().command_buffer_infos(&[vk::CommandBufferSubmitInfo::default().command_buffer(cb.get())])], fence)?; d.wait_for_fences(&[fence], true, 600_000_000_000)?; d.reset_fences(&[fence])?; Ok(()) };
         let load = |full| -> R<Stream> { begin()?; let s = Stream::new(g, pack, (cfg.pool_mib as u64) << 20, (cfg.vram_mib as u64) << 20, full, cb.get(), &|_| { end()?; begin()?; Ok(()) })?; end()?; Ok(s) };
         let stream = load(cfg.full_textures)?; let whole = if cfg.reference { Some(load(true)?) } else { None };
         for (s, set) in [&stream].into_iter().chain(&whole).zip(&sets) { let info: Vec<_> = s.views().map(|v| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: v, image_layout: vk::ImageLayout::READ_ONLY_OPTIMAL }).collect(); d.update_descriptor_sets(&[vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&info)], &[]) }
         let whole = whole.map(std::cell::RefCell::new);
-        let me = Renderer { g, cols, atlas, statics, suns, shadow_atlas, sunny: true.into(), moving, nviews: n, nshadow, groups_per_view: gv, batch: [block.into(), nshadow.into()], lists: std::cell::RefCell::new(Lists::new(g, caps, nv * gv as u64)?), shared: gl, groups: nv * gv as u64, plan, group: 0.into(), extra: [meters, film], eyes, lens_at, labels: n_labels as usize, nsolid, occlude: true.into(), no_sun: false.into(), show_ego: false.into(), bufs, instances, views, before, globals, args, draw, stage, out, read, read_args, stream: std::cell::RefCell::new(stream), targets, sun_map: None.into(), dark: 0.into(), sampler, dsl, dpool, sets, whole, complete: std::cell::Cell::new(false), pl, pipes, cb, cbs, fence, seen, qp, lidar: None, need, read_need, textures: nt as usize, skies, marks: Default::default(), cfg };
-        let slim: Vec<u8> = pack.section(2).chunks_exact(16).flat_map(|v| v[..12].iter().copied()).collect(); // the pack pads vertices to 16 bytes
+        let me = Renderer { g, cols, atlas, statics, suns, shadow_atlas, sunny: true.into(), night: false.into(), moving, nviews: n, nshadow, groups_per_view: gv, batch: [block.into(), nshadow.into()], lists: std::cell::RefCell::new(Lists::new(g, caps, nv * gv as u64)?), shared: gl, groups: nv * gv as u64, plan, group: 0.into(), extra: [meters, film], eyes, lens_at, labels: n_labels as usize, nsolid, occlude: true.into(), optics: [true; 3].into(), no_sun: false.into(), show_ego: false.into(), bufs, instances, views, before, globals, args, draw, stage, out, read, read_args, stream: std::cell::RefCell::new(stream), targets, sun_map: None.into(), dark: 0.into(), sampler, dsl, dpool, sets, whole, complete: std::cell::Cell::new(false), pl, pipes, cb, cbs, fence, seen, qp, lidar: None, need, read_need, textures: nt as usize, skies, marks: Default::default(), cfg };
         let slots: Vec<u32> = if boxed { let mut v = vec![u32::MAX; statics as usize]; for (i, s) in me.cfg.marked.iter().enumerate() { v[*s as usize] = dpw + i as u32 } v } else { vec![] };
         // Upload static data, one staging buffer per item so host memory stays small.
         let upload = |bytes: &[u8], rec: &dyn Fn(vk::Buffer)| -> R<()> { let s = g.buffer(bytes.len() as u64, U::TRANSFER_SRC, &host)?; s.slice::<u8>(bytes.len()).copy_from_slice(bytes); me.begin()?; rec(s.raw); me.submit()?; g.free(&s); Ok(()) };
         let whole = |b: usize| move |s: vk::Buffer, me: &Renderer, n: u64| me.g.dev.cmd_copy_buffer(me.cb.get(), s, me.bufs[b].raw, &[vk::BufferCopy { src_offset: 0, dst_offset: 0, size: n }]);
-        for (b, data) in [(instances, bytemuck::cast_slice(&city.instances)), (tex_dims, bytemuck::cast_slice(&dims)), (solids, bytemuck::cast_slice(&solid_list)), (lens_tables, bytemuck::cast_slice(&tables)), (labels, bytemuck::cast_slice(&slots))].into_iter().chain(extra.iter().copied()).filter(|e| !e.1.is_empty()).chain(parts.iter().zip([0, 1, 2, 3, 4, 6]).filter(|(_, s)| draws || !(1..4).contains(s)).map(|(b, s)| (*b, if s == 0 { bytemuck::cast_slice(&meshes) } else if s == 6 { bytemuck::cast_slice(&env) } else if s == 2 { &slim } else { pack.section(s) }))) { let f = whole(b); upload(data, &|s| f(s, &me, data.len() as u64))? }
+        for (b, data) in [(instances, bytemuck::cast_slice(&city.instances)), (tex_dims, bytemuck::cast_slice(&dims)), (solids, bytemuck::cast_slice(&solid_list)), (lens_tables, bytemuck::cast_slice(&tables)), (labels, bytemuck::cast_slice(&slots))].into_iter().chain(extra.iter().copied()).filter(|e| !e.1.is_empty()).chain(parts.iter().zip([0, 1, 2, 3, 4, 6]).filter(|(_, s)| draws || !(1..4).contains(s)).map(|(b, s)| (*b, if s == 0 { bytemuck::cast_slice(&meshes) } else if s == 6 { bytemuck::cast_slice(&env) } else if s == 2 { &slim } else if s == 1 { bytemuck::cast_slice(&lets) } else if s == 3 { bytemuck::cast_slice(&words) } else { pack.section(s) }))) { let f = whole(b); upload(data, &|s| f(s, &me, data.len() as u64))? }
+        if let Some(f) = &field { f.bake(g, me.pl, &sky, [0, 1, 2].map(|k| &me.bufs[light[k]]), &|rec| { me.begin()?; rec(me.cb.get()); me.sync(); me.submit() })? }
         Ok(me)
     } }
     /// Direction to the sun under this weather.
     pub fn sun_dir(&self, w: &Weather) -> [f64; 3] { self.suns[(w.sky as usize).min(self.suns.len() - 1)].0 }
     /// The LiDAR, if there is one: its structures may also exist for sun shadows alone.
-    pub fn scan(&self) -> Option<&Lidar> { self.lidar.as_ref().filter(|l| !l.sensors.is_empty()) }
+    /// Brings the ray tracing structures up to date, see `Lidar::update`.
+    pub fn trace(&self, dynamic: &[Instance], before: &[[[f32; 4]; 3]], anchor: &[[f64; 3]], places: &[crate::lidar::Place]) -> R<()> { self.lidar.as_ref().map_or(Ok(()), |l| l.update(self.g, dynamic, before, anchor, places)) }
+    pub fn scan(&self) -> Option<&Lidar> { self.lidar.as_ref().filter(|l| !l.sensors.is_empty() || l.voxels.is_some()) }
     /// Builds the ray tracing structures. No sensors: only for sun shadows.
-    pub fn add_lidar(&mut self, sensors: &[Ranger], dt: f64, pack: &Pack, city: &Scene) -> R<()> { self.lidar = Some(Lidar::new(self.g, sensors, dt, pack, city, self.cfg.worlds, self.cfg.actors as u32, self.cfg.export, self.cfg.sun_rays, self.pl, &|f| unsafe { self.begin()?; f(self.cb.get()); self.submit() })?); self.shared.rays = self.lidar.as_ref().unwrap().addr(); Ok(()) }
+    pub fn add_lidar(&mut self, sensors: &[Ranger], voxels: Option<Voxels>, dt: f64, pack: &Pack, city: &Scene) -> R<()> { self.lidar = Some(Lidar::new(self.g, sensors, voxels, dt, pack, city, self.cfg.worlds, self.cfg.actors as u32, self.cfg.export, self.cfg.sun_rays, self.pl, &|f| unsafe { self.begin()?; f(self.cb.get()); self.submit() })?); self.shared.rays = self.lidar.as_ref().unwrap().addr(); Ok(()) }
     const STAGES: vk::ShaderStageFlags = vk::ShaderStageFlags::from_raw(vk::ShaderStageFlags::COMPUTE.as_raw() | vk::ShaderStageFlags::MESH_EXT.as_raw() | vk::ShaderStageFlags::FRAGMENT.as_raw());
     unsafe fn begin(&self) -> R<()> { self.g.dev.begin_command_buffer(self.cb.get(), &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?; Ok(()) }
     unsafe fn submit(&self) -> R<()> { let w = self.stream.borrow_mut().pending(); self.send(w, self.fence) }
@@ -310,12 +321,24 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
         for s in 0..3 { self.bind(CULL + 1 + s, 2, 0, 0); if s == 1 { d.cmd_dispatch(cb, 1, 1, 1) } else { d.cmd_dispatch_indirect(cb, args, 32 + 16) } self.sync() }
         self.bind(CLE, 0, 0, 0); d.cmd_dispatch_indirect(cb, args, 32 + 4); self.sync();
     }
+    // Keep the projection and viewport independent of other camera sizes sharing the allocation.
+    fn camera_extent(&self, group: usize) -> [u32; 2] {
+        let q = &self.plan.groups[group];
+        [q.cols * q.w * self.cfg.ss, q.rows() * q.h * self.cfg.ss]
+    }
+    unsafe fn viewport(&self, extent: [u32; 2]) {
+        self.g.dev.cmd_set_viewport(self.cb.get(), 0, &[vk::Viewport {
+            x: 0., y: 0., width: extent[0] as f32, height: extent[1] as f32,
+            min_depth: 0., max_depth: 1.,
+        }]);
+    }
     /// Draws the solid bodies that views [first, first + n) see into the depth target and condenses it, for the tests in occlude.glsl.
     unsafe fn solids(&self, shadow: bool, first: u32, n: u32) {
         if self.nsolid == 0 || !self.occlude.get() { return }
-        let (d, cb) = (&self.g.dev, self.cb.get()); let at = vk::ImageLayout::ATTACHMENT_OPTIMAL; let da = range(vk::ImageAspectFlags::DEPTH); let sun = self.sun(); let (z, ext) = if shadow { (&sun, self.shadow_atlas) } else { (&self.targets[1], self.atlas) };
+        let (d, cb) = (&self.g.dev, self.cb.get()); let at = vk::ImageLayout::ATTACHMENT_OPTIMAL; let da = range(vk::ImageAspectFlags::DEPTH); let sun = self.sun(); let (z, ext) = if shadow { (&sun, self.shadow_atlas) } else { (&self.targets[1], self.camera_extent(self.group.get())) };
         self.sync(); self.image_barrier(z.0, da, vk::ImageLayout::UNDEFINED, at);
         let zz = vk::RenderingAttachmentInfo::default().image_view(z.2).image_layout(at).load_op(vk::AttachmentLoadOp::CLEAR).store_op(vk::AttachmentStoreOp::STORE).clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 } });
+        self.viewport(ext);
         d.cmd_begin_rendering(cb, &vk::RenderingInfo::default().render_area(vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: ext[0], height: ext[1] } }).layer_count(1).depth_attachment(&zz));
         self.bind(if shadow { SSOLID } else { SOLID }, first, 0, 0); self.g.mesh.as_ref().unwrap().cmd_draw_mesh_tasks(cb, self.nsolid, n, 1); d.cmd_end_rendering(cb); self.image_barrier(z.0, da, at, vk::ImageLayout::READ_ONLY_OPTIMAL);
         let mut s = ext.map(|e| e.div_ceil(8)); for k in 0..HZB_LEVELS { self.bind(HZB, k, shadow as u32, 0); d.cmd_dispatch(cb, s[0].div_ceil(8), s[1].div_ceil(8), 1); self.sync(); s = s.map(|v| v.div_ceil(2)) }
@@ -323,11 +346,12 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
     /// `clear`: false adds to what is already in the target.
     unsafe fn draw(&self, shadow: bool, clear: bool) {
         let (d, cb) = (&self.g.dev, self.cb.get()); let ms = self.g.mesh.as_ref().unwrap(); let at = vk::ImageLayout::ATTACHMENT_OPTIMAL; let (ca, da) = (range(vk::ImageAspectFlags::COLOR), range(vk::ImageAspectFlags::DEPTH));
-        let sun = self.sun(); let (z, ext) = if shadow { (&sun, self.shadow_atlas) } else { (&self.targets[1], self.atlas) };
+        let sun = self.sun(); let (z, ext) = if shadow { (&sun, self.shadow_atlas) } else { (&self.targets[1], self.camera_extent(self.group.get())) };
         self.image_barrier(z.0, da, if clear { vk::ImageLayout::UNDEFINED } else { vk::ImageLayout::READ_ONLY_OPTIMAL }, at); if !shadow { self.image_barrier(self.targets[0].0, ca, vk::ImageLayout::UNDEFINED, at) }
         let att = |v, c| vk::RenderingAttachmentInfo::default().image_view(v).image_layout(at).load_op(if clear { vk::AttachmentLoadOp::CLEAR } else { vk::AttachmentLoadOp::LOAD }).store_op(vk::AttachmentStoreOp::STORE).clear_value(c);
         let (c, zz) = ([att(self.targets[0].2, vk::ClearValue { color: vk::ClearColorValue { uint32: [u32::MAX; 4] } })], att(z.2, vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 } }));
         let area = vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: ext[0], height: ext[1] } };
+        self.viewport(ext);
         d.cmd_begin_rendering(cb, &vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(if shadow { &[] } else { &c }).depth_attachment(&zz));
         for m in 0..2 { self.bind(if shadow { SOPAQUE } else { OPAQUE } + m, m as u32, 0, 0); ms.cmd_draw_mesh_tasks_indirect(cb, self.bufs[self.draw].raw, 16 + m as u64 * CHUNKS as u64 * 12, CHUNKS, 12) }
         d.cmd_end_rendering(cb);
@@ -361,7 +385,7 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
         let c = &self.cfg; let mut v = vec![scene::View::default(); self.nviews as usize]; tr.views(c.cams as usize, c.w, c.h, self.cols, c.far, &mut v); self.set_cameras(&v, &vec![Weather::preset(0); c.worlds as usize], &vec![0.0; c.worlds as usize], &[]);
     }
     /// Camera views (in the order of `plan`), where each camera is (world by world, may be empty) and, around each world's first camera, one set of sun cascades shared by its cameras.
-    pub fn set_cameras(&self, v: &[scene::View], weather: &[Weather], time: &[f32], poses: &[Pose]) {
+    pub fn set_cameras(&self, v: &[scene::View], weather: &[Weather], time: &[f32], poses: &[Pose]) { self.night.set(weather.iter().any(|w| w.night > 0.0));
         let c = &self.cfg; let out = self.views(); let sky = |w: usize| (weather[w].sky as usize).min(self.suns.len() - 1);
         for (i, v) in v.iter().enumerate() { let mut v = *v; let s = self.plan.slots[i]; let g = &self.plan.groups[s.group as usize]; let at = (i as u32 - g.first) % g.block; v.rect = [at % g.cols * g.w, at / g.cols * g.h, g.w, g.h].map(|r| (r * c.ss) as f32); let w = s.world as usize; let k = weather[w]; out[i] = View { v, ext: [0.0, 0.0, sky(w) as f32, k.wet], ext2: [k.fog, k.rain, k.night, time[w]] } }
         for ((i, s), e) in self.plan.slots.iter().enumerate().zip(self.eyes()) { *e = self.eye(s, i, v, poses) }
@@ -377,15 +401,17 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
                 rect: [(i * res) as f32, (j * res) as f32, res as f32, res as f32], planes: [pl(r, 1.0), pl(r, -1.0), pl(u, 1.0), pl(u, -1.0)], fwd: [f[0] as f32, f[1] as f32, f[2] as f32, 1e9], ..Default::default() } };
         } }
     }
+    /// The film of a camera, without the effects that are switched off.
+    fn film(&self, cam: u32) -> Film { let f = self.cfg.eyes[cam as usize].film; let on = self.optics.get(); let k = |i: usize, v: f32| if on[i] { v } else { 0.0 }; Film { blur: k(0, f.blur), flare: k(1, f.flare), drops: k(2, f.drops), ..f } }
     fn eye(&self, s: &eyes::Slot, i: usize, v: &[scene::View], poses: &[Pose]) -> Eye {
-        let c = &self.cfg.eyes[s.cam as usize]; let f = &c.film; let cam = s.world * self.cfg.cams + s.cam; let v3 = |a: [f64; 3], w: f64| [a[0] as f32, a[1] as f32, a[2] as f32, w as f32]; let l = self.plan.lenses[s.cam as usize].as_ref();
+        let c = &self.cfg.eyes[s.cam as usize]; let f = &self.film(s.cam); let cam = s.world * self.cfg.cams + s.cam; let v3 = |a: [f64; 3], w: f64| [a[0] as f32, a[1] as f32, a[2] as f32, w as f32]; let l = self.plan.lenses[s.cam as usize].as_ref();
         let p = poses.get(cam as usize).copied().unwrap_or_else(|| { let q = &v[i]; let n = |a: [f32; 4]| { let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt(); [a[0] / l, a[1] / l, a[2] / l].map(|k| k as f64) }; let axes = [n(q.ray_x), n(q.ray_y), n(q.fwd)]; Pose { axes, old: axes, focal: [q.cam[3] as f64; 2], fresh: true, ..Default::default() } });
-        let look = Film { auto: false, ev: 0.0, shot: 0.0, read: 0.0, event: [0.0; 3], ..*f }; let plain = Film { event: [0.0; 3], ..Film::default() };
-        let (k, span) = match (l, &c.lens) { (Some(l), Some(q)) => ([l.f[0], l.f[1], l.c[0], l.c[1]], [(lens::N - 1) as f64 / l.far, l.most, (lens::N - 1) as f64 / l.end(q), 0.0]), _ => ([p.focal[0], p.focal[1], c.w as f64 * 0.5, c.h as f64 * 0.5], [0.0; 4]) };
-        Eye { size: [c.w, c.h], first: (s.world as u64 * self.plan.px + self.plan.at[s.cam as usize]) as u32, cam, flags: (look != plain) as u32 * eyes::TONE | f.auto as u32 * eyes::AUTO | (f.shot > 0.0 || f.read > 0.0) as u32 * eyes::NOISE | p.fresh as u32 * eyes::FRESH, face: s.face, faces: l.map_or(1, |l| l.faces.len()) as u32, seed: p.seed,
-            axes: p.axes.map(|a| v3(a, 0.0)), old: std::array::from_fn(|a| v3(p.old[a], p.moved[a])), k: k.map(|x| x as f32), span: span.map(|x| x as f32), ev: f.ev.exp2(), shot: f.shot, read: f.read, vignette: f.vignette, contrast: f.contrast, saturation: f.saturation, curve: f.curve, pad: 0, white: [f.white[0], f.white[1], f.white[2], 1.0], event: [f.event[0], f.event[1], f.event[2], 0.0], lens: self.lens_at[s.cam as usize], pad2: [0; 2] }
+        let look = Film { auto: false, ev: 0.0, shot: 0.0, read: 0.0, event: [0.0; 3], blur: 0.0, flare: 0.0, drops: 0.0, ..*f }; let plain = Film { event: [0.0; 3], ..Film::default() };
+        let (k, span) = match l { Some(l) => ([l.f[0], l.f[1], l.c[0], l.c[1]], [(lens::N - 1) as f64 / l.far, l.most, (lens::N - 1) as f64 / l.end, 0.0]), None => ([p.focal[0], p.focal[1], c.w as f64 * 0.5, c.h as f64 * 0.5], [0.0; 4]) };
+        Eye { size: [c.w, c.h], first: (s.world as u64 * self.plan.px + self.plan.at[s.cam as usize]) as u32, cam, flags: (look != plain) as u32 * eyes::TONE | f.auto as u32 * eyes::AUTO | (f.shot > 0.0 || f.read > 0.0) as u32 * eyes::NOISE | p.fresh as u32 * eyes::FRESH | (f.optics() && self.cfg.outputs & 1 != 0) as u32 * eyes::OPTICS, face: s.face, faces: l.map_or(1, |l| l.faces.len()) as u32, seed: p.seed,
+            axes: p.axes.map(|a| v3(a, 0.0)), old: std::array::from_fn(|a| v3(p.old[a], p.moved[a])), k: k.map(|x| x as f32), span: span.map(|x| x as f32), ev: f.ev.exp2(), shot: f.shot, read: f.read, vignette: f.vignette, contrast: f.contrast, saturation: f.saturation, curve: f.curve, blur: f.blur, white: [f.white[0], f.white[1], f.white[2], 1.0], event: [f.event[0], f.event[1], f.event[2], 0.0], lens: self.lens_at[s.cam as usize], flare: f.flare, drops: f.drops }
     }
-    /// For each camera and each thing with a label (the actors, then the marked static instances): 65535 minus the smallest x and y, the largest x and y plus 1, pixels.
+    /// For each camera and each thing with a label (the actors, then the marked static instances, then the traffic lights on arms): 65535 minus the smallest x and y, the largest x and y plus 1, pixels.
     pub fn found(&self) -> &[[u32; 5]] { self.read[7].slice(self.read[7].size as usize / 20) }
     /// Loads what this batch reads and is not there yet. The GPU is still busy with occlusion and LiDAR, which read no streamed texture.
     unsafe fn fetch(&self) -> R<()> {
@@ -424,7 +450,7 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
     unsafe fn attempt(&self, readback: bool) -> R<Option<Stats>> {
         let (d, c) = (&self.g.dev, &self.cfg); use vk::PipelineStageFlags2 as S; const N: usize = PASSES.len(); self.marks.borrow_mut().clear();
         self.cb.set(self.cbs[0]); self.begin()?; d.cmd_reset_query_pool(self.cb.get(), self.qp, 0, MARKS as u32); self.mark(0);
-        let mut gl = self.shared; self.lists.borrow().point(&mut gl); if self.nsolid > 0 && self.occlude.get() { gl.features |= 1 << 16 } if self.no_sun.get() { gl.features |= 1 << 17 } if self.show_ego.get() { gl.features &= !(1 << 2) } for (i, q) in self.plan.groups.iter().enumerate() { (gl.view_w, gl.view_h, gl.cols) = (q.w, q.h, q.cols); d.cmd_update_buffer(self.cb.get(), self.bufs[self.globals].raw, i as u64 * GLOBALS, bytemuck::bytes_of(&gl)) } self.group.set(0);
+        let mut gl = self.shared; self.lists.borrow().point(&mut gl); if self.nsolid > 0 && self.occlude.get() { gl.features |= 1 << 16 } if self.no_sun.get() { gl.features |= 1 << 17 } if self.show_ego.get() { gl.features &= !(1 << 2) } for (i, q) in self.plan.groups.iter().enumerate() { gl.atlas = self.camera_extent(i).map(|v| v as f32); (gl.view_w, gl.view_h, gl.cols) = (q.w, q.h, q.cols); d.cmd_update_buffer(self.cb.get(), self.bufs[self.globals].raw, i as u64 * GLOBALS, bytemuck::bytes_of(&gl)) } self.group.set(0);
         let dynb = (c.worlds as usize * c.actors * 64) as u64; if dynb > 0 { self.copy(self.stage.raw, self.bufs[self.instances].raw, 0, self.statics as u64 * 64, dynb) }
         let vb = (self.nviews + self.nshadow) as u64 * 256; self.copy(self.stage.raw, self.bufs[self.views].raw, dynb, 0, vb); self.copy(self.stage.raw, self.bufs[self.moving].raw, dynb + vb, 0, c.worlds as u64 * MOVING as u64 * 48); self.copy(self.stage.raw, self.bufs[self.eyes].raw, dynb + vb + c.worlds as u64 * MOVING as u64 * 48, 0, self.nviews as u64 * 240); for b in [&self.bufs[self.extra[0]], &self.out[7]] { if b.size > 16 { d.cmd_fill_buffer(self.cb.get(), b.raw, 0, vk::WHOLE_SIZE, 0) } } if c.motion && dynb > 0 { self.copy(self.stage.raw, self.bufs[self.before].raw, self.stage.size - dynb / 64 * 48, 0, dynb / 64 * 48) } self.sync(); self.bind_sets();
         let split = |from: u32, to: u32, size: u32| (from..to).step_by(size.max(1) as usize).map(move |a| (a, size.min(to - a)));
@@ -448,9 +474,11 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
             let clock = std::time::Instant::now(); self.next((k + 1) % 2, vk::Fence::null())?; d.wait_for_fences(&[self.seen], true, 600_000_000_000)?; d.reset_fences(&[self.seen])?; wait_ms += clock.elapsed().as_secs_f64() * 1e3;
             let mut again = false; if k == 0 { for (i, s) in shadows.iter().enumerate() { if self.too_full(i, 1, s.1)? { again = true; break } } } if self.too_full(slot, 0, n)? || again { for (_, _, a, n) in &cams[..k] { for e in &mut self.eyes()[*a as usize..(a + n) as usize] { e.flags |= eyes::DONE } } return Ok(None) }
             let clock = std::time::Instant::now(); self.fetch()?; stream_ms += clock.elapsed().as_secs_f64() * 1e3; self.bind_sets(); self.mark(7); if self.plan.slots[a as usize].face == 0 && self.plan.slots[a as usize..(a + n) as usize].iter().any(|s| c.eyes[s.cam as usize].film.auto) { per_block(if q.lens { METER_LENS } else { METER }, 64); self.bind(EXPOSE, 0, a, 0); d.cmd_dispatch(self.cb.get(), n, 1, 1); self.sync() }
-            per_block(if q.lens { SHADE_LENS } else { SHADE }, 8); self.mark(8);
+            per_block(if q.lens { SHADE_LENS } else { SHADE }, 8); if self.night.get() && !q.lens && c.outputs & 1 != 0 { for s in 0..3 { self.bind(GLOW + s, b, a, a + n); d.cmd_dispatch(self.cb.get(), q.cols * q.w.div_ceil(8).div_ceil(8), q.rows() * q.h.div_ceil(8).div_ceil(8), 1); self.sync() } per_block(GLOW + 3, 8) } self.mark(8);
         }
-        self.group.set(0); if c.outputs & 128 != 0 { self.copy(self.out[7].raw, self.read[7].raw, 0, 0, self.out[7].size) }
+        self.group.set(0); if c.outputs & 1 != 0 { for (i, s) in self.plan.slots.iter().enumerate().filter(|(_, s)| s.face == 0 && self.film(s.cam).optics()) { let e = &c.eyes[s.cam as usize]; let f = &self.film(s.cam); let wet = f.drops > 0.0 && self.views()[i].ext2[1] > 0.0;
+            for (step, on, size) in [(0, f.blur > 0.0, 8), (1, f.blur > 0.0, 256), (2, f.blur > 0.0, 8), (0, wet, 8), (3, true, 8)] { if on { self.bind(OPTICS + step, i as u32, 0, 0); d.cmd_dispatch(self.cb.get(), e.w.div_ceil(size), e.h.div_ceil(size), 1); self.sync() } } } self.mark(8) }
+        if c.outputs & 128 != 0 { self.copy(self.out[7].raw, self.read[7].raw, 0, 0, self.out[7].size) }
         if readback { let l = self.scan().into_iter().flat_map(|l| l.out.iter().zip(&l.read)); for (o, r) in self.out.iter().zip(&self.read).enumerate().filter(|(k, _)| *k < 7 && c.outputs >> k & 1 != 0).map(|x| x.1).chain(l) { self.copy(o.raw, r.raw, 0, 0, o.size) } }
         self.to_host(); self.mark(9); self.submit()?;
         let marks = self.marks.borrow(); let mut t = vec![0u64; marks.len()]; d.get_query_pool_results(self.qp, 0, &mut t, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?; let gap = |a: u64, b: u64| b.wrapping_sub(a) as f64 * self.g.period as f64 * 1e-6;
@@ -469,8 +497,16 @@ impl Drop for Renderer<'_> { fn drop(&mut self) { unsafe {
 fn bufs_addr(b: &[Buf], i: usize) -> u64 { b[i].addr }
 /// Bytes of the condensed depth of an atlas.
 fn hzb_size(atlas: [u32; 2]) -> u64 { let mut s = atlas.map(|e| e.div_ceil(8) as u64); let mut n = 0; for _ in 0..HZB_LEVELS { n += s[0] * s[1] * 4; s = s.map(|v| v.div_ceil(2)) } n }
+/// What the GPU holds of every cluster: the texture coordinates of its corners, then its triangles. Clusters where both are the same share them, as the many poses of a person do.
+fn clusters(pack: &Pack) -> (Vec<Meshlet>, Vec<u32>) {
+    let (vs, ts): (&[Vertex], &[u32]) = (bytemuck::cast_slice(pack.section(2)), bytemuck::cast_slice(pack.section(3))); let mut lets: Vec<Meshlet> = bytemuck::cast_slice(pack.section(1)).to_vec();
+    let mut words: Vec<u32> = Vec::with_capacity(ts.len() * 2); let mut seen: std::collections::HashMap<Vec<u32>, u32> = Default::default();
+    for l in &mut lets { let n = l.counts & 255; let all: Vec<u32> = vs[l.verts as usize..][..n as usize].iter().map(|v| v.uv[0] as u32 | (v.uv[1] as u32) << 16).chain(ts[l.tris as usize..][..(l.counts >> 8) as usize].iter().copied()).collect();
+        l.tris = n + *seen.entry(all).or_insert_with_key(|all| { let at = words.len() as u32; words.extend(all); at }) }
+    (lets, words)
+}
 /// Instances that are plain opaque closed boxes and big enough to hide things: the bodies of buildings.
-fn solid_boxes(pack: &Pack, city: &Scene) -> Vec<u32> {
+pub(crate) fn solid_boxes(pack: &Pack, city: &Scene) -> Vec<u32> {
     let ms: &[crate::pack::Meshlet] = bytemuck::cast_slice(pack.section(1)); let vs: &[crate::pack::Vertex] = bytemuck::cast_slice(pack.section(2)); let ts: &[u32] = bytemuck::cast_slice(pack.section(3)); let mt: &[crate::pack::Material] = bytemuck::cast_slice(pack.section(4));
     let boxy: Vec<bool> = pack.meshes.iter().map(|m| { let l = m.lods[0]; if m.lo[3] != 1.0 || l.tris != 12 { return false } let mut faces = 0u32;
         for c in &ms[l.first as usize..][..l.count as usize] { if mt[c.material as usize].flags & 1 != 0 { return false } for t in &ts[c.tris as usize..][..(c.counts >> 8) as usize] {

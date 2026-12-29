@@ -16,8 +16,14 @@ import numpy as np
 CREDIT = "Contains information from OpenStreetMap (https://www.openstreetmap.org/copyright), (c) OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0. This converted map is under the same licence."
 #: Kind of road: rank, lane width, speed in km/h, pavements, lanes per direction of a two-way and of a one-way road.
 KINDS = dict(motorway=(9, 3.75, 120, 0, 2, 2), trunk=(8, 3.5, 90, 0, 1, 2), primary=(7, 3.5, 50, 1, 1, 1), secondary=(6, 3.5, 50, 1, 1, 1), tertiary=(5, 3.25, 50, 1, 1, 1), unclassified=(4, 3.25, 50, 1, 1, 1), residential=(3, 3.25, 50, 1, 1, 1),
-             living_street=(2, 3.25, 10, 1, 1, 1), road=(3, 3.25, 50, 1, 1, 1), service=(1, 3.25, 20, 0, 1, 1), motorway_link=(6.5, 3.75, 60, 0, 1, 1), trunk_link=(6.4, 3.5, 60, 0, 1, 1), primary_link=(5.5, 3.5, 50, 0, 1, 1), secondary_link=(5.4, 3.5, 50, 0, 1, 1), tertiary_link=(4.5, 3.25, 50, 0, 1, 1))
+             living_street=(2, 3.25, 10, 1, 1, 1), road=(3, 3.25, 50, 1, 1, 1), service=(1, 3.25, 20, 0, 1, 1), track=(.5, 2.7, 30, 0, 1, 1), motorway_link=(6.5, 3.75, 60, 0, 1, 1), trunk_link=(6.4, 3.5, 60, 0, 1, 1), primary_link=(5.5, 3.5, 50, 0, 1, 1), secondary_link=(5.4, 3.5, 50, 0, 1, 1), tertiary_link=(4.5, 3.25, 50, 0, 1, 1))
 WALK, PARK, SHOULDER, CLEARANCE, SLOPE = 2.6, 2.2, 2.5, 5.7, .07
+#: Metres between the outermost crossings that are drawn as one junction, unless there is no room for a road between them; and how far the corners may shrink for that.
+WIDEST, LEAST = 20.0, .2
+#: Surfaces without asphalt.
+LOOSE = {"unpaved", "dirt", "ground", "earth", "mud", "grass", "sand", "gravel", "fine_gravel", "compacted", "pebblestone", "woodchips"}
+#: Metres: how deep the road of a covered tunnel lies at least, how high a road must be to stand on piers, how deep one lies under water, how much a bridge rises over it.
+COVERED, PIERS, UNDER_WATER, OVER_WATER = 5.6, 2.2, 10.6, 1.8
 pi = math.pi
 def wrap(a): return (a + pi) % (2 * pi) - pi
 def unit(h): return np.array([math.cos(h), math.sin(h)])
@@ -118,8 +124,9 @@ class Profile:
             return q if len(q) == n[i] else None
         shoulder = SHOULDER if motor else 0.0
         self.right, self.left = (Side(n[i], round(w, 3), parks[i] or (shoulder if n[i] else 0.0), parks[i] > 0, walks[i], turns(i)) for i in range(2))
+        self.dirt = t["surface"] in LOOSE if "surface" in t else k == "track"; self.built = 1 if t.get("bridge", "no") != "no" else -1 if t.get("tunnel", "no") not in ("no", "building_passage", "culvert") else 0
         self.level = int(number(t.get("layer"), 1 if t.get("bridge", "no") != "no" else -1 if t.get("tunnel", "no") not in ("no", "building_passage") else 0) or 0)
-    def key(self): return self.right.key(), self.left.key(), self.speed, self.kind
+    def key(self): return self.right.key(), self.left.key(), self.speed, self.kind, self.dirt
     @property
     def half(self): return (self.right.wide + self.left.wide) / 2 + (WALK if self.right.walk or self.left.walk else 0)
 
@@ -223,11 +230,12 @@ class Arm:
     def id_in(self, i): return -(i + 1) if self.end else i + 1
     def id_out(self, i): return i + 1 if self.end else -(i + 1)
 
-def read_net(nodes, ways, plane, box, service, left_hand, note):
+def read_net(nodes, ways, plane, box, service, left_hand, note, tracks=False):
     P = {}; used = []
     for w, refs, t in ways:
         k = t.get("highway")
         if k not in KINDS or t.get("area") == "yes" or t.get("access") in ("no", "private") or t.get("motor_vehicle") in ("no", "private") or t.get("motorcar") in ("no", "private"): continue
+        if k == "track" and not tracks: continue
         if k == "service" and (not service or t.get("service") in ("parking_aisle", "driveway", "drive-through", "emergency_access")): continue
         known = [n for n in refs if n in nodes]
         if len(known) < len(refs): note["way points that are missing from the file"] += len(refs) - len(known)
@@ -287,7 +295,7 @@ def shape(e, P, left_hand, note):
             if b - a > out[-1][1] - out[-1][0]: out[-1][2] = q
             out[-1][1] = b
         else: out.append([a, b, q])
-    e.spans = out; e.spans[0][0], e.spans[-1][1] = 0.0, e.len; e.level = [(at(i), at(i + 1), q.level) for i, q in enumerate(pro)]
+    e.spans = out; e.spans[0][0], e.spans[-1][1] = 0.0, e.len; e.level = [(at(i), at(i + 1), q.level) for i, q in enumerate(pro)]; e.built = [(at(i), at(i + 1), q.built) for i, q in enumerate(pro)]
 
 class Grid:
     """Points of roads by 16 m cell."""
@@ -369,7 +377,11 @@ def cluster(edges, keys, note):
     def find(n):
         while parent[n] != n: parent[n] = parent[parent[n]]; n = parent[n]
         return n
-    dirty = set(keys); size = {}
+    dirty = set(keys); size = {}; spot = {n: [] for n in keys}
+    for e in edges:
+        for i in (0, 1):
+            if e.end(i) in keys: spot[e.end(i)] = [e.course.at(0.0 if i == 0 else e.len)[:2]]
+    def span(a, b): p = np.array(spot[a] + spot[b]); return math.hypot(*(p.max(0) - p.min(0)))
     while dirty:
         arms, inner = defaultdict(list), defaultdict(list)
         for e in edges:
@@ -383,7 +395,8 @@ def cluster(edges, keys, note):
             if e.inner: continue
             on = [e.end(i) in parent for i in (0, 1)]; a, b = (size[e, i] if on[i] else 0.0 for i in (0, 1))
             if a + b <= e.len - 8: e.cut = [a, b]; continue
-            if all(on) and (e.len < 45 or e.spans[0][2].ring and e.len < 60): e.inner = True; x, y = find(e.end(0)), find(e.end(1)); parent[y] = x; dirty.add(x)
+            if all(on) and not e.spans[0][2].ring and e.len >= 14 and find(e.end(0)) != find(e.end(1)) and span(find(e.end(0)), find(e.end(1))) > WIDEST and (e.len - 6) / (a + b) > LEAST: f = (e.len - 6) / (a + b); e.cut = [a * f, b * f]; continue      # one junction would be too wide: keep a short road, with tighter corners
+            if all(on) and (e.len < 45 or e.spans[0][2].ring and e.len < 60): e.inner = True; x, y = find(e.end(0)), find(e.end(1)); spot[x] = spot[x] + spot[y] if x != y else spot[x]; parent[y] = x; dirty.add(x)
             elif e.len >= 16: f = (e.len - 8) / (a + b); e.cut = [a * f, b * f]
             else: e.inner = True; e.dropped = True; note["dead ends too short to drive on, left out"] += 1; dirty |= {find(e.end(i)) for i in (0, 1) if on[i]}
     group = defaultdict(set)
@@ -464,7 +477,7 @@ def connect(j, bans):
                 hard = tuple(0.0 if x.park else x.extra for x in (a.into, b.out)) if last else (0.0, 0.0); j.roads.append((a, i, b, o, geo, a.into.w, b.out.w, hard))
 
 # ---- heights: roads that cross without meeting
-def heights(edges, junctions, find, note):
+def heights(edges, junctions, find, note, water=()):
     """Lifts bridges and lowers tunnels where they cross another road, with ramps of 7 %. Gives {edge: function of s}."""
     at = {n: j for j in junctions for n in j.nodes}; g = Grid(); segs = []
     def add(owner, q, s): segs.extend((owner, q[i], q[i + 1], s[i], s[i + 1]) for i in range(len(q) - 1))
@@ -492,7 +505,20 @@ def heights(edges, junctions, find, note):
             if not (0 <= x <= 1 and 0 <= y <= 1): continue
             flat[frozenset((id(o), id(q)))] += 1
     if flat: note["pairs of roads that cross on the same level without a junction"] += len(flat)
-    if not cross: return {e: None for e in edges}
+    wet = []                                                               # (road, middle, height or depth, half the length, whether it rises) over and under water
+    for e in edges:
+        if not water or not any(l for _, _, l in e.level): continue
+        s, q = e.course.points(4.0); inside = np.zeros(len(s), bool)
+        for rings in water: inside |= within(rings, q)
+        i = 0
+        while i < len(s):
+            k = i
+            while k < len(s) and inside[k] == inside[i]: k += 1
+            if inside[i]:
+                a, b = s[max(i - 1, 0)], s[min(k, len(s) - 1)]; l = layer(e, (a + b) / 2)
+                if l: wet.append((e, (a + b) / 2, OVER_WATER if l > 0 else UNDER_WATER, (b - a) / 2 + (0 if l > 0 else 6), l > 0))
+            i = k
+    if not cross and not wet: return {e: None for e in edges}
     need = [0.0] * len(cross); near = defaultdict(list)
     for e in edges:
         a, b = at.get(e.end(0)), at.get(e.end(1)); e.span = e.len - sum(e.cut)
@@ -526,6 +552,11 @@ def heights(edges, junctions, find, note):
                 r = wide(other) + 14; own[o].append((x, v, r))
                 for i, d in ((0, x - o.cut[0]), (1, o.len - o.cut[1] - x)):
                     if at.get(o.end(i)): H[at[o.end(i)]] = max(H[at[o.end(i)]], v - SLOPE * max(d - r, 0))
+        for o, x, v, r, lift in wet:
+            if lift != up: continue
+            own[o].append((x, v, r))
+            for i, d in ((0, x - o.cut[0]), (1, o.len - o.cut[1] - x)):
+                if at.get(o.end(i)): H[at[o.end(i)]] = max(H[at[o.end(i)]], v - SLOPE * max(d - r, 0))
         todo = [(-v, id(j), j) for j, v in H.items() if v > 0]; heapq.heapify(todo)
         while todo:
             v, _, j = heapq.heappop(todo)
@@ -591,6 +622,77 @@ def geometry(pieces, m):
         else: g = tag("arc", curvature=m * k) if abs(k) > 1e-9 else tag("line")
         out.append(tag("geometry", [g], s=s, x=x, y=m * y, hdg=wrap(m * h), length=L)); s += L
     return tag("planView", out), s
+def within(rings, q):
+    """Which of the points lie inside the rings of an area, by the even-odd rule."""
+    q = np.asarray(q, float); odd = np.zeros(len(q), bool)
+    for r in rings:
+        for a, b in zip(r, np.roll(r, -1, 0)):
+            if a[1] != b[1]: odd ^= ((a[1] > q[:, 1]) != (b[1] > q[:, 1])) & (q[:, 0] < (b[0] - a[0]) * (q[:, 1] - a[1]) / (b[1] - a[1]) + a[0])
+    return odd
+def clipped(ring, lo, hi):
+    """A ring cut to a rectangle."""
+    p = [tuple(v) for v in ring]
+    for k in (0, 1):
+        for lim, sg in ((lo[k], 1), (hi[k], -1)):
+            out = []
+            for a, b in zip(p, p[1:] + p[:1]):
+                u, v = sg * (a[k] - lim), sg * (b[k] - lim)
+                if u >= 0: out.append(a)
+                if (u >= 0) != (v >= 0): t = u / (u - v); out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+            p = out
+    return np.array(p) if len(p) > 2 else None
+def use(t):
+    """What an area is to the map: water, field, wood, park, houses (low, with gardens), or None."""
+    l, n = t.get("landuse"), t.get("natural")
+    if n in ("water", "bay") or t.get("waterway") in ("riverbank", "dock") or l in ("reservoir", "basin"): return None if t.get("tunnel", "no") != "no" or t.get("intermittent") == "yes" else "water"
+    if l in ("farmland", "meadow", "farmyard", "orchard", "vineyard") or n in ("grassland", "heath"): return "field"
+    if l == "forest" or n in ("wood", "scrub"): return "wood"
+    if l in ("grass", "recreation_ground", "village_green", "cemetery") or t.get("leisure") in ("park", "garden", "golf_course", "pitch"): return "park"
+    return "houses" if l == "residential" and t.get("residential") in ("rural", "detached", "suburban", "single_family") else None
+def areas(nodes, ways, rels, plane, P, left_hand, note):
+    """[(use, rings)] of the land around the roads, and the courses of ferries."""
+    q = np.array(list(P.values())); lo, hi = q.min(0) - 250, q.max(0) + 250; by = {w: r for w, r, _ in ways}; out, boats = [], []
+    def xy(refs): v = np.array([plane(*nodes[n][:2]) for n in refs if n in nodes]).reshape(-1, 2); return v * (1, -1) if left_hand else v
+    def add(kind, rings):
+        rings = [r for r in (clipped(xy(r), lo, hi) for r in rings if len(r) > 3) if r is not None]
+        if rings: out.append((kind, rings))
+    for w, r, t in ways:
+        kind = use(t)
+        if kind and r[0] == r[-1]: add(kind, [r])
+        if t.get("route") == "ferry":
+            v = xy(r)
+            if len(v) > 1 and (v > lo).all() and (v < hi).all(): boats.append(v)
+    for members, t in rels:
+        kind = use(t) if t.get("type") == "multipolygon" else None
+        if not kind: continue
+        left = [list(by[i]) for k, i, _ in members if k == "way" and i in by]; rings = []
+        while left:                                                        # ways that meet end to end make a ring
+            r = left.pop()
+            while r[0] != r[-1]:
+                k = next((k for k, o in enumerate(left) if r[-1] in (o[0], o[-1])), None)
+                if k is None: break
+                o = left.pop(k); r += (o if o[0] == r[-1] else o[::-1])[1:]
+            if r[0] == r[-1]: rings.append(r)
+            else: note["areas that the file holds only in part, left out"] += 1
+        if rings: add(kind, rings)
+    return out, boats
+def works(e, h):
+    """[(kind, from, to)] of the stretches of a road that stand on piers or lie below the ground. `h`: its height profile."""
+    a, L = e.cut[0], e.len - sum(e.cut); n = max(int(L / 2), 1); s = np.linspace(0, L, n + 1); tag_ = lambda x: next((k for u, v, k in e.built if u <= x + a <= v), 0); z = np.zeros(n + 1)
+    if h:
+        k = np.clip(np.searchsorted(h[0], s, "right") - 1, 0, len(h[0]) - 2); D = h[0][k + 1] - h[0][k]; t = (s - h[0][k]) / D
+        z = (1 + 2 * t) * (1 - t) ** 2 * h[1][k] + t * (1 - t) ** 2 * D * h[2][k] + t * t * (3 - 2 * t) * h[1][k + 1] + t * t * (t - 1) * D * h[2][k + 1]
+    flat = {i for i, (u, v, k) in enumerate(e.built) if k < 0 and (z[(s + a >= u) & (s + a <= v)] > -.4).all()}
+    def kind(i):
+        x = (s[i] + s[i + 1]) / 2; y = (z[i] + z[i + 1]) / 2; k = tag_(x); w = next((j for j, (u, v, _) in enumerate(e.built) if u <= x + a <= v), -1)
+        if k < 0 and (y <= -COVERED or w in flat): return "tunnel"
+        return "cut" if y < -.4 else "bridge" if k > 0 or y > PIERS else None
+    out = []
+    for i in range(n):
+        k = kind(i)
+        if k and out and out[-1][0] == k and out[-1][2] == s[i]: out[-1][2] = s[i + 1]
+        elif k: out.append([k, s[i], s[i + 1]])
+    return out
 def mark(kind, color="white"): return tag("roadMark", sOffset=0, type=kind, weight="standard", color=color, width=.12, laneChange="both" if kind == "broken" else "none")
 
 def tidy(spans, least=24.0):
@@ -644,19 +746,20 @@ def sections(e, m, met):
             if sd.walk: lanes.append(("sidewalk", width(WALK, [None, None]), [None, None], False))
             body[si] = lanes
         offs += [(s0 + x, total(rows, x)) for x in sorted({0.0} | {round(x, 9) for _, r in rows for x, _ in r})]
-        both = q.left.n and q.right.n; centre = mark("solid solid" if q.left.n + q.right.n > 2 else "broken", "yellow") if both else mark("solid"); sides = {}
+        both = q.left.n and q.right.n; centre = mark("none") if q.dirt else mark("solid solid" if q.left.n + q.right.n > 2 else "broken", "yellow") if both else mark("solid"); sides = {}
         for si, lanes in body.items():
             sg = (-1 if si == 0 else 1) * m; x = []
             for l, (kind, r, link, last) in enumerate(lanes):
                 k = [tag("link", [tag(n, id=sg * v) for n, v in zip(("predecessor", "successor"), link) if v])] if any(link) else []; k += rec("width", "sOffset", r)
-                if kind == "driving": k.append(mark("solid" if last else "broken"))
+                if kind == "driving": k.append(mark("none" if q.dirt else "solid" if last else "broken"))
+                if q.dirt and kind == "driving": k.append(tag("material", sOffset=0, surface="dirt", friction=.6, roughness=.03))
                 if kind == "sidewalk": k.append(tag("height", sOffset=0, inner=.15, outer=.15))
                 x.append((sg * (l + 1), tag("lane", k, id=sg * (l + 1), type=kind, level="false")))
             if x: sides["left" if sg > 0 else "right"] = tag("left" if sg > 0 else "right", [v for _, v in sorted(x, reverse=True)])
         out.append(tag("laneSection", [sides[k] for k in ("left",) if k in sides] + [tag("center", [tag("lane", [centre], id=0, type="none", level="false")])] + [sides[k] for k in ("right",) if k in sides], s=s0))
     return tag("lanes", rec("laneOffset", "s", [(s, tuple(m * v for v in k)) for s, k in offs]) + out), spans
 
-def write(path, edges, junctions, hs, plane, left_hand, note):
+def write(path, edges, junctions, hs, plane, left_hand, note, land=(), boats=()):
     m = -1 if left_hand else 1; rule = "LHT" if left_hand else "RHT"; out, tail, ctl = [], [], []; at = {n: j for j in junctions for n in j.nodes}; ids = {e: i + 1 for i, e in enumerate(edges)}; nid = len(edges) + 1; jid = {j: 1_000_000 + i for i, j in enumerate(junctions)}; sid = 1; lights = {}
     arm = {(a.edge, a.end): a for j in junctions for a in j.arms}; length = 0.0
     for e in edges:
@@ -692,15 +795,22 @@ def write(path, edges, junctions, hs, plane, left_hand, note):
                     s = s1 - 25 if against else s0 + 25
                     if sd.n and round(q.speed) in (30, 40, 50) and all(abs(s - x) > 4 for x in put): sign(s, q, against, "274", round(q.speed))
             last = q.speed
+        for s0, s1, q in spans:                                            # one-way streets say so at both ends
+            if q.oneway and not q.ring and 1 <= q.rank < 5.4 and L > 40 and not q.dirt:
+                for s, against, kind in ((s0 + 9 if q.oneway > 0 else s1 - 9, q.oneway < 0, "220"), (s1 - 1 if q.oneway > 0 else s0 + 1, q.oneway > 0, "267")):
+                    if all(abs(s - x) > 3 for x in put): sign(s, q, against, kind)
+        for kind, s0, s1 in works(e, hs[e]):
+            if kind == "cut": b.append(tag("userData", code="cut", value=f"{F(s0)} {F(s1)}"))
+            else: objects.append(tag(kind, id=f"{kind}{len(objects)}", s=s0, length=s1 - s0, type="concrete" if kind == "bridge" else "standard", **({} if kind == "bridge" else dict(lighting=.5, daylight=0))))
         if objects: b.append(tag("objects", objects))
         if signals: b.append(tag("signals", signals))
         out.append(tag("road", b, name=spans[0][2].name, length=L, id=ids[e], junction=-1, rule=rule))
     for j in junctions:
-        con = []; z = [tag("elevationProfile", [tag("elevation", s=0, a=j.h, b=0, c=0, d=0)])]; plain = tag("center", [tag("lane", id=0, type="none", level="false")])
+        con = []; dirt = all(a.q.dirt for a in j.arms); over = lambda L: [tag("objects", [tag("bridge", id="bridge", s=0, length=L, type="concrete")])] if j.h > PIERS else []; z = [tag("elevationProfile", [tag("elevation", s=0, a=j.h, b=0, c=0, d=0)])]; plain = tag("center", [tag("lane", id=0, type="none", level="false")])
         def ends(a, b): return [tag("predecessor", elementType="road", elementId=ids[a.edge], contactPoint="end" if a.end else "start"), tag("successor", elementType="road", elementId=ids[b.edge], contactPoint="end" if b.end else "start")]
         for a, i, b, o, geo, w0, w1, hard in j.roads:
-            plan, L = geometry(geo, m); w = ease(w0, w1, L); lane = tag("lane", [tag("link", [tag("predecessor", id=m * a.id_in(i)), tag("successor", id=m * b.id_out(o))]), *rec("width", "sOffset", [(0, w)])], id=-m, type="driving", level="false"); side = "right" if m > 0 else "left"; more = [tag("lane", rec("width", "sOffset", [(0, ease(*hard, L))]), id=-2 * m, type="shoulder", level="false")] if any(hard) else []; body = [plain, tag(side, [lane, *more][::m])]
-            out.append(tag("road", [tag("link", ends(a, b)), plan, *z, tag("lanes", rec("laneOffset", "s", [(0, tuple(m * v / 2 for v in w))]) + [tag("laneSection", body if m > 0 else body[::-1], s=0)])], name="", length=L, id=nid, junction=jid[j], rule=rule))
+            plan, L = geometry(geo, m); w = ease(w0, w1, L); lane = tag("lane", [tag("link", [tag("predecessor", id=m * a.id_in(i)), tag("successor", id=m * b.id_out(o))]), *rec("width", "sOffset", [(0, w)]), *([tag("material", sOffset=0, surface="dirt", friction=.6, roughness=.03)] if dirt else [])], id=-m, type="driving", level="false"); side = "right" if m > 0 else "left"; more = [tag("lane", rec("width", "sOffset", [(0, ease(*hard, L))]), id=-2 * m, type="shoulder", level="false")] if any(hard) else []; body = [plain, tag(side, [lane, *more][::m])]
+            out.append(tag("road", [tag("link", ends(a, b)), plan, *z, tag("lanes", rec("laneOffset", "s", [(0, tuple(m * v / 2 for v in w))]) + [tag("laneSection", body if m > 0 else body[::-1], s=0)]), *over(L)], name="", length=L, id=nid, junction=jid[j], rule=rule))
             con.append(tag("connection", [tag("laneLink", **{"from": m * a.id_in(i), "to": -m})], id=len(con), incomingRoad=ids[a.edge], connectingRoad=nid, contactPoint="start")); nid += 1
         mid = np.mean([a.p for a in j.arms], 0); order = sorted(j.arms, key=lambda a: math.atan2(*(a.p - mid)[::-1]))      # pavements around the corners
         for a, b in zip(order, order[1:] + order[:1]):
@@ -709,7 +819,7 @@ def write(path, edges, junctions, hs, plane, left_hand, note):
             if np.hypot(*(p1 - p0)) < .5 or wrap(h1 - h0) < -2.6: continue
             geo = round_ring(p0, h0, p1, h1, j.circle[0], j.circle[2]) if j.circle else None
             plan, L = geometry(geo or turn(p0, h0, p1, h1), m); lane = tag("lane", [*rec("width", "sOffset", [(0, (WALK, 0.0, 0.0, 0.0))]), tag("height", sOffset=0, inner=.15, outer=.15)], id=-m, type="sidewalk", level="false"); body = [plain, tag("right" if m > 0 else "left", [lane])]
-            out.append(tag("road", [tag("link", ends(a, b)), plan, *z, tag("lanes", [tag("laneSection", body if m > 0 else body[::-1], s=0)])], name="", length=L, id=nid, junction=jid[j], rule=rule)); nid += 1
+            out.append(tag("road", [tag("link", ends(a, b)), plan, *z, tag("lanes", [tag("laneSection", body if m > 0 else body[::-1], s=0)]), *over(L)], name="", length=L, id=nid, junction=jid[j], rule=rule)); nid += 1
         if j.circle:                                                      # the island: a raised disc
             c, r, _ = j.circle; plan, L = geometry([(c[0], c[1] - r, 0.0, 2 * pi * r, 1 / r)], m); lane = tag("lane", [*rec("width", "sOffset", [(0, (r - .05, 0.0, 0.0, 0.0))]), tag("height", sOffset=0, inner=.15, outer=.15)], id=m, type="median", level="false"); body = [tag("left" if m > 0 else "right", [lane]), plain]
             out.append(tag("road", [plan, *z, tag("lanes", [tag("laneSection", body if m > 0 else body[::-1], s=0)])], name="", length=L, id=nid, junction=jid[j], rule=rule)); nid += 1
@@ -718,15 +828,16 @@ def write(path, edges, junctions, hs, plane, left_hand, note):
             c = left.pop(0); g = [c] + [q for q in left if abs(math.cos(q[1] - c[1])) > .75]; left = [q for q in left if q not in g]; k = 2_000_000 + len(ctl); ctl.append(tag("controller", [tag("control", signalId=q[0], type="0") for q in g], id=k, name=f"C{k}", sequence=len(mine))); mine.append(tag("controller", id=k, sequence=len(mine)))
         if con: tail.append(tag("junction", con + mine, id=jid[j], name=f"J{jid[j]}"))
         else: tail.append(tag("junction", [], id=jid[j], name=f"J{jid[j]}"))
-    head = tag("header", [f"<geoReference><![CDATA[+proj=tmerc +lat_0={plane.lat!r} +lon_0={plane.lon!r} +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs]]></geoReference>"], revMajor=1, revMinor=7, name="", version="1", north=0, south=0, east=0, west=0, vendor="streetloom")
+    P2 = lambda r: " ".join(f"{x:.2f},{m * y:.2f}" for x, y in r); extra = [tag("userData", code=k, value=";".join(P2(r) for r in rings)) for k, rings in land] + [tag("userData", code="ferry", value=P2(r)) for r in boats]
+    head = tag("header", [f"<geoReference><![CDATA[+proj=tmerc +lat_0={plane.lat!r} +lon_0={plane.lon!r} +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs]]></geoReference>", *extra], revMajor=1, revMinor=7, name="", version="1", north=0, south=0, east=0, west=0, vendor="streetloom")
     with open(path, "w", encoding="utf-8", newline="\n") as f: f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!-- ' + CREDIT + " -->\n<OpenDRIVE>\n" + "\n".join([head, *out, *ctl, *tail]) + "\n</OpenDRIVE>\n")
     return dict(roads=len(edges), junctions=len(junctions), lights=sum(j.lights for j in junctions), kilometres=round(length / 1e3, 2), notes=dict(note))
 
-def convert(source, target, left_hand=False, service=False, bounds=None):
+def convert(source, target, left_hand=False, service=False, bounds=None, tracks=False):
     """Writes the OpenDRIVE map `target` from the OpenStreetMap file `source` and says what is in it.
 
     `left_hand`: traffic keeps left. The file does not say so; for Great Britain, Japan, Thailand and others it must be set.
-    `service`: also take service roads, but not driveways and the aisles of car parks. `bounds`: (south, west, north, east) in
+    `service`: also take service roads, but not driveways and the aisles of car parks. `tracks`: also farm and forest tracks. `bounds`: (south, west, north, east) in
     degrees; by default the bounds of the file. At most 7.6 km fit."""
     note = Counter(); nodes, ways, rels, box = load(source); box = tuple(bounds) if bounds else box
     if box is None:
@@ -734,7 +845,7 @@ def convert(source, target, left_hand=False, service=False, bounds=None):
         if not used: raise ValueError(f"{source} has no roads for cars")
         lat, lon = [n[0] for n in used], [n[1] for n in used]; mid = ((min(lat) + max(lat)) / 2, (min(lon) + max(lon)) / 2)
     else: mid = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-    plane = Plane(round(mid[0], 7), round(mid[1], 7)); P, edges, keys = read_net(nodes, ways, plane, box, service, left_hand, note)
+    plane = Plane(round(mid[0], 7), round(mid[1], 7)); P, edges, keys = read_net(nodes, ways, plane, box, service, left_hand, note, tracks)
     if not edges: raise ValueError(f"{source} has no roads for cars" + (" in these bounds" if box else ""))
     for e in edges: shape(e, P, left_hand, note)
     squeeze(edges, note); pavements(edges); group, find = cluster(edges, keys, note); bans = {}
@@ -756,8 +867,8 @@ def convert(source, target, left_hand=False, service=False, bounds=None):
     roads = [e for e in edges if not e.inner]
     if not roads: raise ValueError(f"{source}: every road is too short to drive on")
     for j in junctions: connect(j, bans)
-    hs = heights(roads, junctions, find, note); furnish(roads, junctions, nodes, P, find, note)
-    return write(target, roads, junctions, hs, plane, left_hand, note)
+    land, boats = areas(nodes, ways, rels, plane, P, left_hand, note); hs = heights(roads, junctions, find, note, [r for k, r in land if k == "water"]); furnish(roads, junctions, nodes, P, find, note)
+    return write(target, roads, junctions, hs, plane, left_hand, note, land, boats)
 
 @contextlib.contextmanager
 def opened(path):
@@ -767,8 +878,8 @@ def opened(path):
 
 def main(argv=None):
     import argparse
-    a = argparse.ArgumentParser(prog="python -m streetloom.osm", description="Turns an OpenStreetMap file into an OpenDRIVE map for streetloom."); a.add_argument("source"); a.add_argument("target"); a.add_argument("--left-hand", action="store_true", help="traffic keeps left"); a.add_argument("--service", action="store_true", help="also take service roads"); a.add_argument("--bounds", type=float, nargs=4, metavar=("SOUTH", "WEST", "NORTH", "EAST"))
-    a = a.parse_args(argv); r = convert(a.source, a.target, a.left_hand, a.service, a.bounds); print(f"{a.target}: {r['kilometres']} km of road, {r['roads']} roads, {r['junctions']} junctions, {r['lights']} of them with lights")
+    a = argparse.ArgumentParser(prog="python -m streetloom.osm", description="Turns an OpenStreetMap file into an OpenDRIVE map for streetloom."); a.add_argument("source"); a.add_argument("target"); a.add_argument("--left-hand", action="store_true", help="traffic keeps left"); a.add_argument("--service", action="store_true", help="also take service roads"); a.add_argument("--tracks", action="store_true", help="also take farm and forest tracks"); a.add_argument("--bounds", type=float, nargs=4, metavar=("SOUTH", "WEST", "NORTH", "EAST"))
+    a = a.parse_args(argv); r = convert(a.source, a.target, a.left_hand, a.service, a.bounds, a.tracks); print(f"{a.target}: {r['kilometres']} km of road, {r['roads']} roads, {r['junctions']} junctions, {r['lights']} of them with lights")
     for k, n in r["notes"].items(): print(f"  {n} x {k}")
     print(CREDIT)
 if __name__ == "__main__": sys.exit(main())

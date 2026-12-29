@@ -9,17 +9,21 @@
 Observations are a dict. Images are views on the simulator's own memory and change with the next step: clone what you keep.
   rgb (worlds, cameras, h, w, 3) uint8     depth (...) float32 metres along the camera axis, 0 = sky
   semantic (...) uint8, see below          instance (...) int32, 0 = sky
-    1 road, 2 pavement, 3 building, 4 wall, 5 fence, 6 pole, 7 traffic light, 8 sign, 9 vegetation, 10 terrain, 11 sky, 12 person, 14 car, 15 truck, 16 bus, 20 static, 21 dynamic, 22 other, 24 road marking
   normal (..., 3) int8, 127 = 1: x right, y down, z forward from the camera; sky 0
   flow (..., 2) float32, pixels moved to the right and down since the last step: pixel - flow is where the same point was in the picture before
   events (...) int8, brightness events since the last picture, above 0 brighter    event_times (..., 2) uint8, first and last of them, 1 to 255 over the step (see event_list)
+  neural (as rgb), the picture repainted by a network, see streetloom.neural
   boxes (worlds, cameras, max_boxes, 20) float32, what each camera sees, nearest first: see BOX
   With a wide lens, depth is the distance from the camera. With cameras of different sizes the images are lists, one entry (worlds, h, w, ...) for each camera.
   lidar (worlds, beams * steps, 4) x forward, y left, z up, intensity (0 = no return)    lidar_tag (..., 2) semantic, instance
+  semantic classes: 1 road, 2 pavement, 3 building, 4 wall, 5 fence or railing, 6 pole, 7 traffic light, 8 sign, 9 vegetation, 10 terrain, 11 sky, 12 person, 13 rider, 14 car, 15 truck, 16 bus, 19 bicycle, 20 street furniture, 21 boat, 23 water, 24 road line, 26 bridge, 28 crash barrier
   radar (worlds, points, 4) velocity away from the radar, azimuth to the left, altitude, distance (0 = no return)    radar_tag (..., 2)
+  voxel (worlds, x, y, z) uint8, what is in each cube round the car: 0 nothing, else as in semantic    voxel_instance (...) int32    see streetloom.voxel
   With a list of LiDARs or radars these are lists, one entry for each.
   ego (worlds, 15)  route (worlds, 20, 2)  objects (worlds, 32, 8): see EGO, OBJECT
 
+Names for scenarios, rewards, sensors, networks, rigs and maps, also your own: streetloom.plugins. Files that describe a whole run: streetloom.config. A simulator on another machine: streetloom.connect.
+Sensors of known datasets: make(rig="nuscenes"), see RIGS and streetloom.rigs.
 Scenarios (placing and steering single cars and people): streetloom.scenario. Recording a drive and playing it back: Env.record, streetloom.Replay.
 Images on the CPU too are that memory itself: copy what you want to read after the Env is closed or gone, or Python crashes.
 """
@@ -27,7 +31,11 @@ import ctypes as C, os, sys
 import numpy as np
 from . import cameras as _cameras
 from .cameras import LENSES, TONES, corners, event_list, project
+from . import control, rigs, voxel
+from .control import draw_lanes, edges, lane_plan
+from .rigs import RIGS, rig
 
+__version__ = "0.2.0"
 WEATHER = ("clear", "morning", "cloudy", "sunset", "mist", "night", "rain", "night_rain", "after_rain", "storm")
 EGO = ("x", "y", "yaw", "speed", "acceleration", "steer", "lateral", "heading_error", "speed_limit", "light", "stop_distance", "progress", "yaw_rate", "side_speed", "grip")  # light: 0 none, 1 green, 2 yellow, 3 red
 ROUTE, OBJECTS = 20, (32, 8)  # shapes in one world: points of the route, objects
@@ -38,7 +46,7 @@ FRONT = SURROUND[:1]
 IMAGES = ("rgb", "depth", "semantic", "instance", "normal", "flow", "events", "boxes")
 BOX = ("id", "class", "x0", "y0", "x1", "y1", "pixels", "full_x0", "full_y0", "full_x1", "full_y1", "x", "y", "z", "length", "width", "height", "yaw", "speed", "distance")  # x0 to y1: around the visible pixels; full: around the whole box; x to z: centre, in the car's frame
 
-_LIDAR = dict(beams=64, steps=1024, lower=-25., upper=10., angles=None, fov=360., start=None, range=100., noise=0., drop=0., reach=100., material=False, air=False, sweep=False, x=0., y=0., z=1.9, yaw=0., pitch=0., roll=0.)
+_LIDAR = dict(beams=64, steps=1024, lower=-25., upper=10., angles=None, fov=360., start=None, range=100., noise=0., drop=0., reach=100., material=False, air=False, sweep=False, x=0., y=0., z=1.9, yaw=0., pitch=0., roll=0., label=None)
 _REAL = dict(noise=.02, drop=.03, material=True, air=True, sweep=True)
 LIDARS = {  # the layout of the beams of some sensors, from their public data sheets; everything realistic is on
     "vlp16": dict(beams=16, steps=1800, lower=-15., upper=15., range=100., reach=60., **_REAL),
@@ -46,8 +54,10 @@ LIDARS = {  # the layout of the beams of some sensors, from their public data sh
     "hdl64": dict(angles=[2. - i / 3 for i in range(32)] + [-8.83 - i / 2 for i in range(32)], steps=2048, range=120., reach=70., **_REAL),
     "os1_128": dict(beams=128, steps=1024, lower=-22.5, upper=22.5, range=120., reach=90., **_REAL),
     "at128": dict(beams=128, steps=1200, lower=-12.5, upper=12.9, fov=120., range=210., reach=200., x=1.5, z=1.6, **_REAL)}
-_RADAR = dict(points=75, fov=30., tall=30., range=100., noise=0., drop=0., reach=100., material=False, air=False, x=2.2, y=0., z=.6, yaw=0., pitch=2., roll=0.)
+_RADAR = dict(points=75, fov=30., tall=30., range=100., cone=None, noise=0., drop=0., reach=100., material=False, air=False, x=2.2, y=0., z=.6, yaw=0., pitch=2., roll=0., label=None)
 RADARS = {"front": dict(points=300, fov=60., tall=12., range=120., noise=.1, drop=.05, material=True), "corner": dict(points=200, fov=120., tall=12., range=60., noise=.1, drop=.05, material=True)}
+
+_VOXELS = dict(x=(-40., 40.), y=(-40., 40.), z=(-1., 5.4), size=.4)
 
 def _rangers(what, plain, named, kind):
     """One dict per sensor with every setting, from None, True, a name, a dict (which may start from a `name`) or a list of those."""
@@ -59,7 +69,9 @@ def _rangers(what, plain, named, kind):
         d = {**plain, **(named[n] if n else {}), **(_REAL if k.pop("real", False) and kind == "lidar" else {}), **k}; bad = [q for q in d if q not in plain]
         if bad: raise ValueError(f"unknown {kind} setting {bad[0]!r}; choose from {tuple(plain)}")
         if kind == "lidar": d["angles"] = [float(a) for a in (d["angles"] if d["angles"] is not None else np.linspace(d["upper"], d["lower"], int(d["beams"])))]; d["beams"] = len(d["angles"]); d["start"] = (0. if d["fov"] >= 360 else d["fov"] / 2) if d["start"] is None else d["start"]; d["rays"] = d["beams"] * int(d["steps"])
-        else: d["rays"] = int(d["points"])
+        else:
+            d["rays"] = int(d["points"]); c = d["cone"] = [(float(a), float(r)) for a, r in d["cone"] or []]
+            if any(r <= 0 for _, r in c) or any(b[0] <= a[0] for a, b in zip(c, c[1:])): raise ValueError("cone needs growing angles and ranges above 0")
         if d["rays"] < 1 or d["range"] <= 0: raise ValueError(f"a {kind} needs at least one ray and a range")
         out.append(d)
     return out
@@ -70,60 +82,80 @@ class _Buffer(C.Structure): _fields_ = [("host", C.c_void_p), ("bytes", C.c_ulon
 class _Info(C.Structure): _fields_ = [("uuid", C.c_ubyte * 16), ("name", C.c_char * 128)] + [(n, C.c_uint) for n in "actors first_actor instances decals".split()] + [("vram", C.c_ulonglong), ("gpu_ms", C.c_double), ("passes", C.c_double * len(PASSES))]
 
 def _library():
-    here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(os.path.dirname(here)); name = "streetloom.dll" if os.name == "nt" else "libstreetloom.so"
-    for p in (os.environ.get("STREETLOOM_LIB", ""), os.path.join(here, name), os.path.join(root, "bin", name), os.path.join(root, name), os.path.join(root, "target", "release", name)):
-        if p and os.path.isfile(p): break
-    else: raise FileNotFoundError(f"{name} not found; build it with cargo build --release or set STREETLOOM_LIB")
-    l = C.CDLL(p); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 3; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None
-    for f, a in dict(ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
-    return l, root
+    from .assets import library
+    l = C.CDLL(library()); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 4; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None
+    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
+    return l
 
-def make(**k): return Env(**k)
+def make(rig=None, rig_scale=1., **k):
+    """An Env. `rig`: the cameras, LiDARs and radars of a known dataset, one of RIGS, or a rig of a plugin, with pictures `rig_scale` times as wide and high; what else is given comes first. See streetloom.rigs."""
+    return Env(**({**_rig(rig, rig_scale), **k} if rig else k))
+def _rig(name, scale):
+    if name in RIGS: return rigs.rig(name, scale)
+    from .plugins import get; r = get("rig", name)
+    if scale != 1.: raise ValueError("rig_scale is only for the rigs that come along")
+    return dict(r)
 
-class Env:
+from .branching import Branching
+class Env(Branching):
     """N independent worlds stepped together. `cameras`: "surround", "front", a list of dicts or None. Dict: x, y, z, yaw, pitch, roll, fov, width, height (those of the environment unless given), and
       lens: one of LENSES, with focal and center in pixels and coefficients k (radial k1 to k3, kannala_brandt k1 to k4, ftheta: angle = k0 + k1 r + k2 r^2 ... with r in pixels); fov then limits what it sees,
       exposure ("auto": from each picture itself), ev (stops), noise (True or shares of white from light and from the sensor), tone (one of TONES), contrast, saturation, vignette, white (gain of red, green, blue),
-      event_threshold (change of log brightness, or a pair for up and down), event_spread (how much it varies between pixels).
+      event_threshold (change of log brightness, or a pair for up and down), event_spread (how much it varies between pixels), shutter (seconds it is open, for motion blur), flare (of the sun, 1 as in a common lens), drops (of rain on the glass while it rains, 1 for a lens nobody wipes).
     `lidar`: None, True (exact, 64 x 1024), a name from LIDARS, a dict or a list of those for several. Dict: `name` to start from, beams, steps, lower, upper or
       angles (elevation of each beam), fov, start (first column, degrees to the left), range, x, y, z, yaw, pitch, roll. What makes it realistic, all of it with real=True: noise (metres),
       drop (share lost at random), material (intensity and losses depend on surface and angle; reach: distance at which a surface that reflects 10 % still returns every other pulse),
       air (rain and fog weaken returns and make false ones), sweep (one turn takes the whole step, so what moves is distorted).
-    `radar`: None, True, a name from RADARS, a dict (points per step, fov, tall, range, noise, drop, material, reach, x, y, z, yaw, pitch, roll) or a list. `weather`: a name, a list, or "random" (drawn again at every reset).
+    `radar`: None, True, a name from RADARS, a dict (points per step, fov, tall, range, noise, drop, material, reach, x, y, z, yaw, pitch, roll) or a list; cone: [(degrees off the axis, metres), ...] for one that sees less far to the sides. `weather`: a name, a list, or "random" (drawn again at every reset).
+    `voxels`: None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. True is -40 to 40, -40 to 40, -1 to 5.4 and .4.
+      A cube counts as filled when a surface runs through it, so closed things are hollow; the car itself is left out. Needs a GPU with ray tracing.
+    `neural`: None, a name ("natural", "cityscapes", "vistas"), a file of weights, a function or a dict (weights, amount, steady, half): also gives the pictures repainted by a neural network, see streetloom.neural.
     `device`: "cuda" gives torch tensors in place on the GPU, "cpu" gives numpy arrays. `auto_reset`: finished worlds start over at once and `obs` is already the new start.
     `vram_budget`: limit in MiB for all GPU memory of the simulator; a clear error is raised when it is too small. `full_textures`: load every texture instead of only what the cameras see.
-    `map`: an OpenDRIVE file (.xodr) or an OpenStreetMap file (.osm, see streetloom.osm, which also has options for it) to drive on instead of the repeating city; `tiles` is then ignored and `map_seed` picks buildings and furniture.
+    `map`: a name ("city", "region", "hills"), an OpenDRIVE file (.xodr) or an OpenStreetMap file (.osm, see streetloom.osm, which also has options for it) to drive on instead of the repeating city; `tiles` is then ignored and `map_seed` picks buildings and furniture.
     `tyres`: the ego has an engine with gears, and slides when it asks too much of its tyres, on wet roads sooner; without it the car always follows its wheels.
-    `scenario`: called as scenario(world, rng) whenever a world starts, see streetloom.scenario.
+    `indirect_light`: light thrown back by streets and walls, and sky hidden by buildings; without it shading is faster but flatter.
+    `scenario`: a name, a function called as scenario(world, rng) whenever a world starts, or a list of which every start draws one, see streetloom.scenario.
+    `reward`: a name ("default", "progress", "comfort") or a function called as reward(ego, flags) after every step.
+    `sensors`: observations of your own: names ("bev", "imu", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins.
     `outputs`: which images to make. Leaving some out saves video memory; without "rgb" and "events" it also saves most of the time. Of IMAGES; the first four unless given."""
-    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64):
-        self._made = {k: v for k, v in locals().items() if k not in ("self", "reward", "scenario")}; self.scenario = scenario; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
-        self._h = None; self._lib, root = _library(); cams = {"surround": SURROUND, "front": FRONT, None: []}.get(cameras, cameras) if cameras is None or isinstance(cameras, str) else cameras
+    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None):
+        from .assets import find_map; map = find_map(map)
+        self._made = {k: v for k, v in locals().items() if k not in ("self", "reward", "scenario", "neural", "sensors", "find_map")}
+        from . import plugins; self.scenario = plugins._scenario(scenario); reward = plugins._reward(reward); self._sensors = plugins._sensors(sensors); self._samples = {}; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
+        self._h = None; self._lib = _library(); cams = {"surround": SURROUND, "front": FRONT, None: []}.get(cameras, cameras) if cameras is None or isinstance(cameras, str) else cameras
         if isinstance(cams, str): raise ValueError(f"unknown camera set {cams!r}")
         if device not in ("cuda", "cpu"): raise ValueError("device must be 'cuda' or 'cpu'")
         outputs = (outputs,) if isinstance(outputs, str) else tuple(outputs); bad = [n for n in outputs if n not in IMAGES]
         if bad or not outputs: raise ValueError(f"outputs must be some of {IMAGES}")
+        if neural and not (cams and "rgb" in outputs): raise ValueError("neural needs cameras and the output 'rgb'")
+        from .neural import Painter; self._painter = Painter(**(neural if isinstance(neural, dict) else dict(weights=neural))) if neural else None
+        if self._painter and self._painter.steady and "flow" not in outputs: raise ValueError("steady needs the output 'flow'")
         self.worlds, self.cameras, self.width, self.height, self.max_steps, self.auto_reset, self.dt = worlds, len(cams), width, height, max_steps, auto_reset, dt; self.max_boxes = max_boxes; self.camera_list = [_cameras.settle(k, width, height) for k in cams]; self.weather = weather; self._reward = reward; self._weather_ids(weather)
-        self.lidars, self.radars = _rangers(lidar, _LIDAR, LIDARS, "lidar"), _rangers(radar, _RADAR, RADARS, "radar"); rays = self.lidars + self.radars; seen = bool(cams or rays); cuda = device == "cuda" and seen
-        c = _Config(worlds, len(cams), width, height, 2 if antialias else 1, vehicles, pedestrians, tiles, shadow_resolution, len(rays), (1 if shadows else 0) | (2 if ambient_occlusion else 0) | (4 if cuda else 0) | (8 if validate else 0) | (16 if full_textures else 0) | (128 if tyres else 0) | {"auto": 0, "map": 32, "rays": 64}[sun_shadows], int(vram_budget or 0), sum(1 << k for k, n in enumerate(IMAGES) if n not in outputs), map_seed, dt, view_distance, lod_pixels, 1.5)
-        full = np.array([_cameras.row(k) for k in self.camera_list] or [[0.] * 34], np.float64); pack = pack or os.environ.get("STREETLOOM_PACK") or os.path.join(root, "assets", "city.lsp")
-        table = np.array([["points" in r, *(r[k] for k in ("x", "y", "z", "yaw", "pitch", "roll")), r.get("beams", 0), r.get("steps", r["rays"]), r.get("start", 0.), r["fov"], r.get("tall", 0.), r["range"], r["noise"], r["drop"], r["reach"], r["material"] + 2 * r["air"] + 4 * r.get("sweep", False)] for r in rays] or [[0.]], np.float32); beams = np.array([a for r in self.lidars for a in r["angles"]] or [0.], np.float32)
+        self.lidars, self.radars = _rangers(lidar, _LIDAR, LIDARS, "lidar"), _rangers(radar, _RADAR, RADARS, "radar"); rays = self.lidars + self.radars; grid = self._grid(voxels); seen = bool(cams or rays or voxels); cuda = device == "cuda" and seen
+        c = _Config(worlds, len(cams), width, height, 2 if antialias else 1, vehicles, pedestrians, tiles, shadow_resolution, len(rays), (1 if shadows else 0) | (2 if ambient_occlusion else 0) | (0 if indirect_light else 256) | (4 if cuda else 0) | (8 if validate else 0) | (16 if full_textures else 0) | (128 if tyres else 0) | {"auto": 0, "map": 32, "rays": 64}[sun_shadows], int(vram_budget or 0), sum(1 << k for k, n in enumerate(IMAGES) if n not in outputs), map_seed, dt, view_distance, lod_pixels, 1.5)
+        full = np.array([_cameras.row(k) for k in self.camera_list] or [[0.] * 37], np.float64)
+        from .assets import pack as find_pack; pack = pack or find_pack()
+        if not pack: self._h = None; raise FileNotFoundError("the city data is not there yet; download it once (1.33 GB) with: streetloom download city")
+        table = np.array([["points" in r, *(r[k] for k in ("x", "y", "z", "yaw", "pitch", "roll")), r.get("beams", 2 * len(r.get("cone", []))), r.get("steps", r["rays"]), r.get("start", 0.), r["fov"], r.get("tall", 0.), r["range"], r["noise"], r["drop"], r["reach"], r["material"] + 2 * r["air"] + 4 * r.get("sweep", False)] for r in rays] or [[0.]], np.float32); beams = np.array([a for r in self.lidars for a in r["angles"]] + [v for r in self.radars for i in (0, 1) for v in (p[i] for p in r["cone"])] or [0.], np.float32)
         from .osm import opened
-        with opened(map) as file: self._h = self._lib.ls_create(C.byref(c), os.fsencode(pack), os.fsencode(file) if file else None, full.ctypes.data, table.ctypes.data, beams.ctypes.data)
+        with opened(map) as file: self._h = self._lib.ls_create(C.byref(c), os.fsencode(pack), os.fsencode(file) if file else None, full.ctypes.data, table.ctypes.data, beams.ctypes.data, grid.ctypes.data if grid is not None else None)
         if not self._h: raise RuntimeError(self._lib.ls_error().decode())
-        i = _Info(); self._ok(self._lib.ls_info(self._h, C.byref(i))); self.gpu = i.name.decode(); self.instances, self.decals = i.instances, i.decals
+        i = _Info(); self._ok(self._lib.ls_info(self._h, C.byref(i))); self.gpu = i.name.decode(); self.instances, self.decals, self.first_actor = i.instances, i.decals, i.first_actor
         self._ego, self._route, self._objects, self._flags = np.zeros((worlds, len(EGO)), np.float32), np.zeros((worlds, 20, 2), np.float32), np.zeros((worlds, 32, 8), np.float32), np.zeros(worlds, np.uint32)
         self._cuda = None; self.device = "cpu"; self._views = {}; self._seen = seen; sizes = [(k["height"], k["width"]) for k in self.camera_list]; mixed = len(set(sizes)) > 1; img = (worlds, sum(h * w for h, w in sizes)) if mixed else (worlds, len(cams), *(sizes or [(0, 0)])[0]); self._boxes = np.zeros((worlds, len(cams), max_boxes, len(BOX)), np.float32) if cams and "boxes" in outputs else None
         if cuda: from ._cuda import Importer; self._cuda = Importer(bytes(i.uuid)); self.device = self._cuda.device
         want = [(0, "rgb", (*img, 3), "|u1"), (1, "depth", img, "<f4"), (2, "semantic", img, "|u1"), (3, "instance", img, "<i4"), (6, "normal", (*img, 3), "|i1"), (7, "flow", (*img, 2), "<f4"), (8, "events", (*img, 4), "|u1")] if cams else []; want = [w for w in want if w[1] in outputs]
         if rays: n = worlds * sum(r["rays"] for r in rays); want += [(4, "_points", (n, 4), "<f4"), (5, "_tags", (n, 2), "<i4")]
+        if grid is not None: want.append((9, "_voxels", (worlds * int(np.prod(self.voxels["shape"])) * 5,), "|u1"))
         for k, name, shape, kind in want:
             b = _Buffer(); self._ok(self._lib.ls_buffer(self._h, k, C.byref(b)))
             if cuda: self._views[name] = self._cuda.tensor(b.handle, b.allocation, b.bytes, shape, kind)
             else: self._views[name] = np.frombuffer((C.c_ubyte * b.bytes).from_address(b.host), np.dtype(kind)).reshape(shape); self._views[name].flags.writeable = False
+        if grid is not None: v = self._views.pop("_voxels"); n = len(v) // 5; shape = (worlds, *self.voxels["shape"]); self._views["voxel_instance"], self._views["voxel"] = v[:4 * n].view(*((self._cuda.torch.int32,) if cuda else ("<i4",))).reshape(shape), v[4 * n:].reshape(shape)
         if mixed:
             ends = np.cumsum([h * w for h, w in sizes])
-            for n in [w[1] for w in want if w[0] not in (4, 5)]: self._views[n] = [self._views[n][:, e - h * w:e].reshape(worlds, h, w, *self._views[n].shape[2:]) for e, (h, w) in zip(ends, sizes)]
+            for n in [w[1] for w in want if w[0] not in (4, 5, 9)]: self._views[n] = [self._views[n][:, e - h * w:e].reshape(worlds, h, w, *self._views[n].shape[2:]) for e, (h, w) in zip(ends, sizes)]
         if "events" in self._views: v = self._views["events"]; one = isinstance(v, list); v = v if one else [v]; signed = [e.view(self._cuda.torch.int8) if cuda else e.view(np.int8) for e in v]; a, b = [e[..., 0] for e in signed], [e[..., 1:3] for e in v]; self._views["events"], self._views["event_times"] = (a, b) if one else (a[0], b[0])
         if rays:
             points, tags = self._views.pop("_points"), self._views.pop("_tags"); at = 0
@@ -132,6 +164,14 @@ class Env:
                 for r in sensors: n = worlds * r["rays"]; a.append(points[at:at + n].reshape(worlds, -1, 4)); b.append(tags[at:at + n].reshape(worlds, -1, 2)); at += n
                 if sensors: many = isinstance(what, (list, tuple)); self._views[name], self._views[name + "_tag"] = (a, b) if many else (a[0], b[0])
         self.steps = np.zeros(worlds, np.int64); self.episode = np.zeros(worlds, np.int64); self._seeds = np.zeros(worlds, object); self._scratch = np.zeros(worlds, np.uint32); self._ready = True; self.reset(seed=0)
+    def _grid(self, v):
+        self.voxels = None
+        if not v: return None
+        v = {} if v is True else dict(v); d = {**_VOXELS, **v}; bad = [k for k in d if k not in _VOXELS]
+        if bad: raise ValueError(f"unknown voxel setting {bad[0]!r}; choose from {tuple(_VOXELS)}")
+        n = [round((d[a][1] - d[a][0]) / d["size"]) if d["size"] > 0 else 0 for a in "xyz"]
+        if min(n) < 1 or any(abs(k * d["size"] - (d[a][1] - d[a][0])) > 1e-3 for k, a in zip(n, "xyz")): raise ValueError("x, y and z of voxels must be ranges (from, to) of a whole number of voxels")
+        self.voxels = {**d, "shape": tuple(n)}; return np.array([d["x"][0], d["y"][0], d["z"][0], d["size"], *n], np.float32)
     def _ok(self, code):
         if code: raise RuntimeError(self._lib.ls_error().decode())
     def _weather_ids(self, w):
@@ -147,8 +187,20 @@ class Env:
         ids = self._weather_ids(self.weather)
         for w in worlds:
             w = int(w); seed = (int(self._seeds[w]) + int(self.episode[w]) * 7_368_787) % 2 ** 63; self._ok(self._lib.ls_reset(self._h, w, seed, ids[w])); self.steps[w] = 0; self.episode[w] += 1; self._note("R", w, seed, ids[w])
+            if self._painter: self._painter.forget(w)
             if w in self._worlds: self._worlds[w]._begin()
             if self.scenario: self.scenario(self.world(w), np.random.default_rng(seed))
+    def _ready_to_change(self):
+        if self._cuda: self._cuda.wait()
+    def _keep(self, world):
+        k = self._lib.ls_keep(self._h, world)
+        if k < 0: raise RuntimeError(self._lib.ls_error().decode())
+        self._note("K", world, k); return k
+    def _put_back(self, number, world):
+        self._ok(self._lib.ls_put_back(self._h, number, world)); self._note("B", number, world)
+        if self._painter: self._painter.forget(world)
+    def _drop(self, number):
+        if self._h: self._lib.ls_forget(self._h, number)
     def _note(self, *event):
         if self._tape: self._tape.note(*event)
     def order(self, world, what, actor=0, *numbers):
@@ -156,6 +208,7 @@ class Env:
         v = np.array([np.nan if n is None else n for n in numbers], np.float64); k = self._lib.ls_order(self._h, world, what, actor, v.ctypes.data, len(v))
         if k < 0: raise ValueError(self._lib.ls_error().decode())
         self._note("O", world, what, actor, v); return k
+    def _actors(self, world, rows, about): self._ok(self._lib.ls_actors(self._h, world, rows.ctypes.data, len(rows), about.ctypes.data))
     def world(self, i=0):
         """World `i` for scenarios: its cars, people and triggers."""
         from .scenario import World
@@ -171,10 +224,12 @@ class Env:
     def _look(self, images=True):
         self._ok(self._lib.ls_state(self._h, self._ego.ctypes.data, self._route.ctypes.data, self._objects.ctypes.data, self._scratch.ctypes.data)); out = {}
         if self._seen and images: self._ok(self._lib.ls_observe(self._h, 0 if self._cuda else 1)); out.update(self._views)
+        if self._painter and "rgb" in out: v = out["rgb"]; out["neural"] = [self._painter(p, f, i) for i, (p, f) in enumerate(zip(v, out.get("flow") or [None] * len(v)))] if isinstance(v, list) else self._painter(v, out.get("flow"))
         more = (("boxes", self._boxes),) if self._boxes is not None and images else ()
         if more: self._ok(self._lib.ls_boxes(self._h, self.max_boxes, self._boxes.ctypes.data))
         for n, a in (("ego", self._ego), ("route", self._route), ("objects", self._objects), *more): out[n] = self._cuda.torch.from_numpy(a).to(self.device) if self._cuda else a.copy()
-        return out
+        for n, f in self._sensors.items(): out[n] = f(self, out)
+        self._samples = {n: out[n] for n in (*(("neural",) if "neural" in out else ()), *self._sensors)}; return out
     def reset(self, seed=None, worlds=None):
         """Starts all worlds (or those listed) again. The same seed gives the same episode. `seed`: a number, or one for each world that starts."""
         worlds = np.arange(self.worlds) if worlds is None else np.atleast_1d(np.asarray(worlds, np.int64))
@@ -194,7 +249,7 @@ class Env:
         f = self._flags.copy(); ego = self._ego.copy(); crash = (f & (HIT_VEHICLE | HIT_PERSON | HIT_STATIC | OFF_ROAD | OFF_ROUTE)) != 0; truncated = ((self.steps >= self.max_steps) | (f & TRIP_END != 0)) & ~crash
         reward = np.asarray(self._reward(ego, f), np.float32) if self._reward else (ego[:, 11] - .05 * np.abs(ego[:, 6]) - 20. * crash - 5. * ((f & RED_LIGHT) != 0)).astype(np.float32); return f, ego, reward, crash, truncated
     def step(self, actions=None, images=True):
-        """Returns obs, reward, terminated, truncated, info. `images=False` skips rendering for this step."""
+        """`actions`: throttle and steering in [-1, 1] for each world, or None for the built-in driver; it also drives the worlds whose row is nan. Returns obs, reward, terminated, truncated, info. `images=False` skips rendering for this step."""
         f, ego, reward, crash, truncated = self._advance(actions); done = crash | truncated
         if self.auto_reset and done.any(): self._restart(np.flatnonzero(done))
         obs = self._look(images); info = {"flags": f, "ego_before_reset": ego, "steps": self.steps.copy()}
@@ -203,6 +258,16 @@ class Env:
     def stats(self):
         """GPU milliseconds of the last render, by pass, and the video memory this process uses."""
         i = _Info(); self._ok(self._lib.ls_info(self._h, C.byref(i))); return {"gpu_ms": i.gpu_ms, **dict(zip(PASSES, i.passes)), "vram_mib": i.vram / 2 ** 20}
+    def lanes(self, world=0, radius=80.):
+        """The lane map around the own car, for a world: a list of lines, each `kind` (one of `streetloom.control.KINDS`: the centre of a lane, a divider between lanes of one direction, the middle between two directions,
+        the edge of the road, a way through a junction, a crossing, a stop line), `lane` (its number, or that of the crossing) and `points` (n, 3), forward, left and up from the car."""
+        from .control import KINDS; rows = 4096
+        while True:
+            v = np.zeros((rows, 6)); n = self._lib.ls_lanes(self._h, world, radius, v.ctypes.data, rows)
+            if n < 0: raise RuntimeError(self._lib.ls_error().decode())
+            if n <= rows: break
+            rows = n
+        v = v[:n]; cuts = np.flatnonzero(np.diff(v[:, 0])) + 1; return [dict(kind=KINDS[int(p[0, 1])], lane=int(p[0, 2]), points=p[:, 3:].astype(np.float32)) for p in np.split(v, cuts) if len(p)]
     def close(self):
         if getattr(self, "_h", None):
             self.stop_recording()
@@ -214,5 +279,8 @@ class Env:
     def __exit__(self, *a): self.close()
 
 def __getattr__(name):
+    if name in ("Dataset", "dataset"): import importlib; m = importlib.import_module(".dataset", __name__); return m if name == "dataset" else m.Dataset
+    if name in ("plugins", "assets", "config", "neural", "scenario", "osm", "replay", "remote", "cli", "branching", "search", "models", "torch_data"): import importlib; return importlib.import_module("." + name, __name__)
+    if name == "connect": from .remote import connect; return connect
     if name == "Replay": from .replay import Replay; return Replay
     raise AttributeError(f"module 'streetloom' has no attribute {name!r}")

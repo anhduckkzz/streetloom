@@ -1,19 +1,38 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "streetloom"
-version = "0.1.0"
-description = "Driving simulator that needs little video memory, for reinforcement learning, planning and perception"
+version = "0.2.0"
+description = "Driving simulator that needs little video memory, for reinforcement learning, planning, perception and AI agents"
 readme = "README.md"
 requires-python = ">=3.8"
-license = {text = "MIT"}
-dependencies = ["numpy"]
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["simulator", "autonomous driving", "reinforcement learning", "synthetic data", "vulkan", "mcp"]
+classifiers = ["Development Status :: 4 - Beta", "Operating System :: Microsoft :: Windows", "Operating System :: POSIX :: Linux", "Programming Language :: Python :: 3", "Programming Language :: Rust", "Topic :: Scientific/Engineering :: Artificial Intelligence"]
+dependencies = ["numpy", "pillow"]
+
+[project.optional-dependencies]
+gym = ["gymnasium>=1.1"]
+mcp = ["mcp>=1.22; python_version >= '3.10'"]
+video = ["av"]
+config = ["pyyaml", "tomli; python_version < '3.11'"]
+all = ["streetloom[gym,mcp,video,config]"]
+
+[project.scripts]
+streetloom = "streetloom.cli:main"
+
+[project.urls]
+Source = "https://github.com/anhduckkzz/streetloom"
 
 [tool.setuptools]
 package-dir = {"" = "python"}
 packages = ["streetloom"]
+
+[tool.setuptools.package-data]
+streetloom = ["maps/*.xodr", "*.dll", "*.so"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

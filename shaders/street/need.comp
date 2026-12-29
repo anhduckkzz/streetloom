@@ -14,7 +14,7 @@ void want(Globals g, uint t, vec2 dx, vec2 dy) {
 }
 void needs(Globals g, View w, Hit h, vec3 rdx, vec3 rdy, bool label) {
     Material m = g.materials.v[h.t.material]; bool rgb = (g.features & (F_RGB | F_EVENT)) != 0; if (!rgb && (!label || m.cls != 1u)) return; vec3 b = bary(h, h.q), qx, qy, wp, lp; around(g, w, h, rdx, rdy, qx, qy, wp, lp);
-    vec3 n = vec3(0, 0, 1), T, B; vec2 uv, dx, dy; coords(h, m, b, qx, qy, lp, g.vertices.v[h.idx.x], g.vertices.v[h.idx.y], g.vertices.v[h.idx.z], n, uv, dx, dy, T, B);
+    vec3 n = vec3(0, 0, 1), T, B; vec2 uv, dx, dy; coords(h, m, b, qx, qy, lp, g.vertices.v[h.idx.x], g.vertices.v[h.idx.y], g.vertices.v[h.idx.z], corners(g, h), n, uv, dx, dy, T, B);
     if (rgb) { want(g, m.albedo, dx, dy); want(g, m.arm, dx, dy); want(g, m.normal, dx, dy);
     bool parked = h.pair.y < g.statics && m.cls >= 13u && m.cls <= 16u; if ((m.flags & (M_NIGHT | M_EMISSIVE)) == M_NIGHT && !parked && w.ext2.z > 0.0) want(g, m.t3, dx, dy); }
     if (!takes_decals(g, h, m.cls)) return; uvec4 cell = cell_at(g, h.o.tile, lp);

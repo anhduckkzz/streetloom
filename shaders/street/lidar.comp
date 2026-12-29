@@ -29,12 +29,12 @@ vec3 facing(Instance o, uint m) {                                               
 // Share of near infrared light (905 nm) that each kind of surface throws back. Rough values: roads 0.1 to 0.2, plants bright, glass nearly invisible, signs far more than white.
 float shine(Material m, uint seed, float wet) {
     if ((m.flags & M_GLASS) != 0) return 0.03; float r;
-    switch (m.cls) { case 1u: r = 0.17; break; case 2u: r = 0.32; break; case 3u: r = 0.38; break; case 8u: r = 1.6; break; case 9u: r = 0.5; break; case 10u: case 22u: r = 0.35; break; case 12u: case 13u: r = 0.4; break; case 24u: r = 0.75; break; case 7u: r = 0.25; break; default: r = 0.35; }
+    switch (m.cls) { case 1u: r = 0.17; break; case 2u: r = 0.32; break; case 3u: r = 0.38; break; case 8u: r = 1.6; break; case 9u: r = 0.5; break; case 10u: case 22u: r = 0.35; break; case 12u: case 13u: r = 0.4; break; case 24u: r = 0.75; break; case 7u: r = 0.25; break; case 23u: r = 0.012; break; default: r = 0.35; }
     if (m.cls >= 14u && m.cls <= 19u) r = (m.flags & M_PAINT) != 0 ? float[](0.5, 0.05, 0.3, 0.12, 0.7, 0.18, 0.12, 0.3)[hash(seed) & 7u] : 0.1;
     return m.cls <= 2u || m.cls == 10u || m.cls == 24u ? r * (1.0 - 0.6 * wet) : r * (1.0 - 0.15 * wet);
 }
 // How strongly each kind of surface echoes a radar: metal most, the ground seen at a grazing angle hardly at all.
-float echo(Material m, float c) { if (m.cls >= 14u && m.cls <= 19u) return 1.0; switch (m.cls) { case 5u: case 6u: case 7u: case 8u: case 28u: return 0.8; case 12u: case 13u: return 0.45; case 3u: case 4u: return 0.25 + 0.5 * c; case 9u: return 0.15; case 1u: case 2u: case 10u: case 24u: return 0.5 * c * c; default: return 0.3; } }
+float echo(Material m, float c) { if (m.cls >= 14u && m.cls <= 19u) return 1.0; switch (m.cls) { case 5u: case 6u: case 7u: case 8u: case 28u: return 0.8; case 12u: case 13u: return 0.45; case 3u: case 4u: return 0.25 + 0.5 * c; case 9u: return 0.15; case 1u: case 2u: case 10u: case 24u: return 0.5 * c * c; case 23u: return 0.1 * c * c; default: return 0.3; } }
 void main() {
     Globals g = pc.g; Lidar l = pc.l; Sensor s = Sensors(l.sensors).v[pc.k]; uint i = gl_GlobalInvocationID.x, w = gl_WorkGroupID.y; if (i >= s.rays) return;
     Spot p = s.spots.v[w]; uint k = s.first + w * s.rays + i; luck = hash(i * 2654435761u ^ hash(p.seed ^ pc.k * 0x9e3779b9u)); bool radar = s.kind == 1u, sweep = (s.traits & SWEEP) != 0; float az, el, now = 1.0;
@@ -42,7 +42,10 @@ void main() {
     else { float c = (float(i % s.steps) + 0.5) / float(s.steps); az = c * s.fov - s.start; el = s.beams.v[i / s.steps]; if (sweep) now = c; }   // clockwise
     vec3 u = vec3(cos(el) * cos(az), -cos(el) * sin(az), sin(el)), d = vec3(dot(p.r0.xyz, u), dot(p.r1.xyz, u), dot(p.r2.xyz, u)), way = vec3(p.q0.w, p.q1.w, p.q2.w), o = p.origin.xyz, om = p.moving.xyz;
     if (sweep) { d = normalize(mix(vec3(dot(p.q0.xyz, u), dot(p.q1.xyz, u), dot(p.q2.xyz, u)), d, now)); o -= way * (1.0 - now); om -= way * (1.0 - now); }
-    Found f = Found(s.range, NONE, 0, vec3(0)); trace(g, l, l.still, OTHERS, o, d, f);
+    float most = s.range; if (radar && s.start > 0.0) {                    // sees less far to the sides
+        uint n = uint(s.start), j = 1u; float a = abs(az); while (j < n && s.beams.v[j] < a) j++; most = min(most, a <= s.beams.v[0] || n < 2u ? s.beams.v[n] : j == n ? s.beams.v[2u * n - 1u] : mix(s.beams.v[n + j - 1u], s.beams.v[n + j], (a - s.beams.v[j - 1u]) / (s.beams.v[j] - s.beams.v[j - 1u])));
+    }
+    Found f = Found(most, NONE, 0, vec3(0)); trace(g, l, l.still, OTHERS, o, d, f);
     if (l.size > 0.0) {                                                   // near the seam of a repeating city, look from the other side as well
         const float EDGE = 40.0; vec2 a = o.xy, b = a + d.xy * f.t; ivec2 to = ivec2(greaterThan(max(a, b), vec2(l.size - EDGE))) - ivec2(lessThan(min(a, b), vec2(EDGE)));
         if (to.x != 0) trace(g, l, l.still, OTHERS, o - vec3(float(to.x) * l.size, 0, 0), d, f); if (to.y != 0) trace(g, l, l.still, OTHERS, o - vec3(0, float(to.y) * l.size, 0), d, f);
@@ -51,7 +54,7 @@ void main() {
     uint slice = min(uint(now * l.slices), uint(l.slices) - 1u); trace(g, l, l.moving, sweep ? SLICE << slice : OTHERS, om, d, f);
     float rain = (s.traits & AIR) != 0 ? p.air.y : 0.0, murk = (s.traits & AIR) != 0 ? p.air.x : 0.0; bool hit = f.inst != NONE; float t = f.t, strength = 0.0, speed = 0.0; uvec2 tag = uvec2(0);
     if (hit) {
-        Instance q = g.instances.v[f.inst]; Material m = g.materials.v[f.mat & 0xfffu]; vec3 n = facing(q, f.mat); float c = abs(dot(n, d)); tag = uvec2(m.cls, q.object_id);
+        Instance q = g.instances.v[f.inst]; Material m = g.materials.v[f.mat & 0xfffu]; vec3 n = facing(q, f.mat); float c = abs(dot(n, d)); tag = uvec2(m.cls, q.object_id + (on_arm(m.cls, f.inst, g.statics, g.meshes.v[mesh_of(f.inst, g.statics, q)], f.local.y) ? g.posts >> 8 : 0u));
         vec3 move = vec3(0); if (f.inst >= g.statics && uint64_t(g.before) != 0ul) { Rows b = g.before.v[f.inst - g.statics]; vec4 h = vec4(f.local, 1); move = xform(q, f.local) - vec3(dot(b.r0, h), dot(b.r1, h), dot(b.r2, h)); }
         if (sweep && f.inst >= g.statics) { float late = now - (float(slice) + 0.5) / l.slices, most = length(move) * abs(late) * 4.0; t = clamp(t + late * dot(move, n) / (dot(d, n) < 0.0 ? min(dot(d, n), -0.02) : max(dot(d, n), 0.02)), t - most, t + most); }
         speed = dot(move - way, d) / l.dt;

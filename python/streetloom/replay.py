@@ -12,18 +12,22 @@ import numpy as np
 from . import Env
 
 MAGIC = b"lightsim recording 1\n"; CHECK = 50; NOBODY = 0xFFFF
-SEES = ("cameras", "width", "height", "antialias", "lidar", "radar", "device", "shadows", "shadow_resolution", "sun_shadows", "ambient_occlusion", "view_distance", "lod_pixels", "pack", "validate", "vram_budget", "full_textures", "outputs", "auto_reset", "max_steps", "weather")
+SEES = ("cameras", "width", "height", "antialias", "lidar", "radar", "voxels", "neural", "device", "shadows", "shadow_resolution", "sun_shadows", "ambient_occlusion", "indirect_light", "view_distance", "lod_pixels", "pack", "validate", "vram_budget", "full_textures", "outputs", "auto_reset", "max_steps", "weather")
 def _digest(path): return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 class Tape:
     def __init__(self, env, path, poses):
         made = {k: v for k, v in env._made.items() if k not in SEES}; made["map"] = os.path.abspath(made["map"]) if made["map"] else None
-        self.env, self.poses, self.steps = env, poses, 0; self.f = gzip.open(path, "wb", 6); self.f.write(MAGIC + json.dumps(dict(made=made, poses=poses, map_sha256=_digest(made["map"]) if made["map"] else None)).encode() + b"\n")
+        self.env, self.poses, self.steps, self.kept = env, poses, 0, set(); self.f = gzip.open(path, "wb", 6); self.f.write(MAGIC + json.dumps(dict(made=made, poses=poses, map_sha256=_digest(made["map"]) if made["map"] else None)).encode() + b"\n")
     def note(self, kind, *a):
         w = self.f.write
         if kind == "R": w(b"R" + struct.pack("<IQi", *a))
         elif kind == "W": w(b"W" + struct.pack("<I", a[0]) + a[1].tobytes())
         elif kind == "O": w(b"O" + struct.pack("<IIII", a[0], a[1], a[2], len(a[3])) + a[3].tobytes())
+        elif kind == "K": w(b"K" + struct.pack("<II", *a)); self.kept.add(a[1])
+        elif kind == "B":
+            if a[0] not in self.kept: raise ValueError("this moment was saved before the recording began")
+            w(b"B" + struct.pack("<II", *a))
         elif kind == "S":
             w(b"A" if a[0] is None else b"S" + a[0].tobytes()); self.steps += 1
             if self.steps % CHECK == 0: w(b"C" + struct.pack("<I", _crc(self.env)))
@@ -51,7 +55,7 @@ class Replay:
         if self.weather: self.env._weather_ids(self.weather)
     def _read(self, fmt): n = struct.calcsize(fmt); b = self.f.read(n); return struct.unpack(fmt, b) if len(b) == n else (_ for _ in ()).throw(EOFError("the recording breaks off"))
     def __iter__(self):
-        e = self.env; lib, h = e._lib, e._h; pending = False; steps = 0
+        e = self.env; lib, h = e._lib, e._h; pending = False; steps = 0; kept = {}
         while True:
             t = self.f.read(1)
             if pending and t in (b"", b"A", b"S"): yield e._look(self.images); pending = False
@@ -67,6 +71,11 @@ class Replay:
             elif t == b"O":
                 w, what, who, n = self._read("<IIII"); v = np.frombuffer(self.f.read(8 * n), np.float64).copy(); pending = True
                 if not self.poses: e._ok(min(lib.ls_order(h, w, what, who, v.ctypes.data, n), 0))
+            elif t == b"K": w, k = self._read("<II"); kept[k] = lib.ls_keep(h, w), e.steps[w]
+            elif t == b"B":
+                k, w = self._read("<II"); pending = True
+                if e._cuda: e._cuda.wait()
+                e._ok(lib.ls_put_back(h, kept[k][0], w)); e.steps[w] = kept[k][1]
             elif t in b"AS":
                 a = None if t == b"A" else np.frombuffer(self.f.read(8 * e.worlds), np.float32).copy()
                 if e._cuda: e._cuda.wait()

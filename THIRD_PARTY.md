@@ -123,3 +123,36 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
+
+# Shader code
+
+`film()` in `shaders/street/shade.comp` uses the constants of "Minimal AgX implementation" (https://iolite-engine.com/blog_posts/minimal_agx_implementation), derived from AgX by Troy Sobotka.
+
+```
+MIT License
+
+Copyright (c) 2024 Missing Deadlines (Benjamin Wrensch)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+# Vehicle shapes
+
+The files in `tools/models` (and through them `src/cars.bin`) hold shapes derived from these models, all published under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Only the shapes are used, without the original textures; emblems and lettering were taken out.
+
+- SUV: "Generic SUV ZYX0" by 1DInc, https://blendswap.com/blend/29795
+- From https://mint.gg/free-3d-models: "orange-sedan-car", "white-compact-coupe", "lime-green-hatchback-car", "shooting-brake-wagon", "blue-city-car", "yellow-taxi-cab", "electric-pickup-truck", "orange-minivan", "silver-crossover-suv", "blue-electric-suv", "white-suv", "red-suv", "beige-hatchback-car", "red-hot-hatchback", "electric-coupe", "green-sedan-car", "1980s-boxy-sedan", "1990s-boxy-suv", "yellow-minivan", "compact-cargo-van", "compact-boxy-minivan", "mini-cargo-truck", "short-school-bus" and "refrigerated-delivery-van"; `tools/car_models.py` says which became which
+
+The other van, the city bus and the big truck are drawn by `tools/cars.py`.
+
+# Sensor calibrations
+
+`python/streetloom/rigs.py` holds measurements (places, angles, focal lengths, beam angles), no data of the datasets themselves. They come from: the calibration files of Argoverse 2, KITTI-360, PandaSet and nuScenes as published with their tools; examples published for nuPlan (NuPlanQA, RAP) and the Waymo Open Dataset; NVIDIA's NuRec, NCore (Apache-2.0) and the calibration published for Alpamayo; the rig files of the PCCR benchmark. Models, beams, ranges and rates follow the papers and user guides of the datasets and the data sheet of the ARS 408 radar. The names belong to their owners, who have nothing to do with this project. The datasets have licences of their own.
+
+# Neural rendering
+
+`python/streetloom/neural.py` repeats the network of HyPER-GAN (https://github.com/stefanos50/HyPER-GAN, MIT licence, Stefanos Pasios) so that its published weights can be read. The weights themselves are not included.

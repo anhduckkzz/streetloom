@@ -1,0 +1,41 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#define NO_PC
+#include "common.glsl"
+// What fills the space round the ego: parallel rays along all three axes cross the whole grid and mark every surface on their way.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform sampler smp;
+layout(set = 0, binding = 1) uniform texture2D tex[];
+#include "rays.glsl"
+struct Spot { vec4 r0, r1, r2, origin, moving, q0, q1, q2; vec3 air; uint seed; };          // as in lidar.comp
+layout(buffer_reference, scalar) readonly buffer Spots { Spot v[]; };
+layout(buffer_reference, scalar) buffer Keys { uint v[]; };                                 // class (5 bits, for a while its rank instead) and object (27 bits)
+layout(buffer_reference, scalar) readonly buffer Grid { Spots spots; Keys keys; vec3 lo; float size; uvec3 n; uint sub, total; };   // lowest corner in the ego's frame, edge of a voxel, voxels, rays per voxel and axis, voxels of all worlds; behind the keys there is room for a byte for each
+layout(push_constant, scalar) uniform PC { Globals g; Lidar l; uint k, pad; } pc;            // k: 0 mark, 1 split what was marked into objects and, behind them, classes
+// Where several surfaces share a voxel the later one in this list has it: small and moving things before large ones. Paint on the road is road.
+const uint ORDER[32] = uint[](0u, 11u, 10u, 2u, 1u, 9u, 3u, 4u, 20u, 22u, 23u, 25u, 26u, 27u, 29u, 30u, 31u, 21u, 28u, 5u, 8u, 6u, 7u, 16u, 17u, 15u, 14u, 18u, 19u, 13u, 12u, 24u);
+uint rank(uint c) { if (c == 24u) c = 1u; for (uint i = 0u; i < 31u; i++) if (ORDER[i] == c) return i; return 9u; }
+void main() {
+    Globals g = pc.g; Lidar l = pc.l; Grid o = Grid(l.grid); uint i = gl_GlobalInvocationID.x + gl_WorkGroupID.z * 65535u * 64u, w = gl_WorkGroupID.y, all = o.n.x * o.n.y * o.n.z;
+    if (pc.k == 1u) {
+        if (i * 4u >= o.total) return; uint c = 0u;
+        for (uint j = 0u; j < 4u && i * 4u + j < o.total; j++) { uint v = o.keys.v[i * 4u + j]; c |= ORDER[v >> 27] << (8u * j); o.keys.v[i * 4u + j] = v & 0x7ffffffu; }
+        o.keys.v[o.total + i] = c; return;
+    }
+    uvec3 m = o.n * o.sub; uint a = 2u; if (i >= m.x * m.y) { i -= m.x * m.y; a = 1u; if (i >= m.x * m.z) { i -= m.x * m.z; a = 0u; if (i >= m.y * m.z) return; } }
+    uint b = a == 0u ? 1u : 0u, c = a == 2u ? 1u : 2u; uvec3 at = uvec3(0); at[b] = i % m[b]; at[c] = i / m[b]; vec3 p = o.lo + (vec3(at) + 0.5) * (o.size / float(o.sub)); p[a] = o.lo[a]; at /= o.sub;
+    Spot s = o.spots.v[w]; vec3 d = normalize(vec3(s.r0[a], s.r1[a], s.r2[a])), r = vec3(dot(s.r0.xyz, p), dot(s.r1.xyz, p), dot(s.r2.xyz, p)), e = s.origin.xyz + r; float far = float(o.n[a]) * o.size;
+    ivec2 lo = ivec2(0), hi = ivec2(0); if (l.size > 0.0) { const float EDGE = 12.0; lo = ivec2(floor((min(e.xy, e.xy + d.xy * far) - EDGE) / l.size)); hi = ivec2(floor((max(e.xy, e.xy + d.xy * far) + EDGE) / l.size)); }   // the city repeats
+    for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x + 1; x++) {
+        bool still = x <= hi.x; if (!still && y > lo.y) break;                                  // the last one: the actors
+        rayQueryEXT q; rayQueryInitializeEXT(q, accelerationStructureEXT(still ? l.still : l.moving), gl_RayFlagsNoOpaqueEXT, OTHERS, still ? e - vec3(vec2(x, y) * l.size, 0) : s.moving.xyz + r, 0.0, d, far);
+        while (rayQueryProceedEXT(q)) {                                                       // none is ever confirmed, so all come by
+            if (rayQueryGetIntersectionTypeEXT(q, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+            uint inst = rayQueryGetIntersectionInstanceCustomIndexEXT(q, false), geo = rayQueryGetIntersectionGeometryIndexEXT(q, false), prim = rayQueryGetIntersectionPrimitiveIndexEXT(q, false);
+            if (geo != 0u && !solid(g, l, inst, geo, prim, rayQueryGetIntersectionBarycentricsEXT(q, false))) continue;
+            uint k = base_of(g, l, inst, geo) + prim, mat = geo == 0u ? l.mats.v[k] : l.prims.v[k].x; at[a] = min(uint(rayQueryGetIntersectionTEXT(q, false) / o.size), o.n[a] - 1u);
+            uint cls = g.materials.v[mat & 0xfffu].cls, id = g.instances.v[inst].object_id; if (cls == 7u && on_arm(cls, inst, g.statics, g.meshes.v[mesh_of(inst, g.statics, g.instances.v[inst])], (rayQueryGetIntersectionObjectRayOriginEXT(q, false) + rayQueryGetIntersectionTEXT(q, false) * rayQueryGetIntersectionObjectRayDirectionEXT(q, false)).y)) id += g.posts >> 8;
+            atomicMax(o.keys.v[w * all + (at.x * o.n.y + at.y) * o.n.z + at.z], rank(cls) << 27 | id & 0x7ffffffu);
+        }
+    }
+}

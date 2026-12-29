@@ -4,16 +4,18 @@ use bytemuck::{Pod, Zeroable};
 
 /// `ev`: stops brighter or darker. `auto`: exposure from the picture itself, else fixed for each weather. `shot`: noise of a white pixel from the chance arrival of light, `read`: noise of the sensor,
 /// both as a share of white. `curve`: 0 film, 1 clipped, 2 neutral, 3 log, 4 raw. `event`: change of log brightness for an event up and down, and how much that varies between pixels.
-#[derive(Clone, Copy, Debug, PartialEq)] pub struct Film { pub auto: bool, pub ev: f32, pub shot: f32, pub read: f32, pub curve: u32, pub contrast: f32, pub saturation: f32, pub vignette: f32, pub white: [f32; 3], pub event: [f32; 3] }
-impl Default for Film { fn default() -> Self { Film { auto: false, ev: 0.0, shot: 0.0, read: 0.0, curve: 0, contrast: 1.0, saturation: 1.0, vignette: 0.0, white: [1.0; 3], event: [0.3, 0.3, 0.0] } } }
+/// `blur`: how much of a step the shutter is open, 0 for a sharp picture. `flare`: of the sun, 1 as in a common lens. `drops`: of rain on the glass while it rains, 1 for a lens nobody wipes.
+#[derive(Clone, Copy, Debug, PartialEq)] pub struct Film { pub auto: bool, pub ev: f32, pub shot: f32, pub read: f32, pub curve: u32, pub contrast: f32, pub saturation: f32, pub vignette: f32, pub white: [f32; 3], pub event: [f32; 3], pub blur: f32, pub flare: f32, pub drops: f32 }
+impl Film { /** Does the picture need `optics.comp`? */ pub fn optics(&self) -> bool { self.blur > 0.0 || self.flare > 0.0 || self.drops > 0.0 } }
+impl Default for Film { fn default() -> Self { Film { auto: false, ev: 0.0, shot: 0.0, read: 0.0, curve: 0, contrast: 1.0, saturation: 1.0, vignette: 0.0, white: [1.0; 3], event: [0.3, 0.3, 0.0], blur: 0.0, flare: 0.0, drops: 0.0 } } }
 #[derive(Clone, Copy, Debug)] pub struct EyeCfg { pub w: u32, pub h: u32, pub lens: Option<LensCfg>, pub film: Film }
 /// Where a camera is and was one step ago (axes right, up, forward), and how far it came.
 #[derive(Clone, Copy, Debug, Default)] pub struct Pose { pub pos: [f64; 3], pub axes: [[f64; 3]; 3], pub old: [[f64; 3]; 3], pub moved: [f64; 3], pub focal: [f64; 2], pub seed: u32, pub fresh: bool }
 /// Matches `Eye` in common.glsl.
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)]
-pub struct Eye { pub size: [u32; 2], pub first: u32, pub cam: u32, pub flags: u32, pub face: u32, pub faces: u32, pub seed: u32, pub axes: [[f32; 4]; 3], pub old: [[f32; 4]; 3], pub k: [f32; 4], pub span: [f32; 4], pub ev: f32, pub shot: f32, pub read: f32, pub vignette: f32, pub contrast: f32, pub saturation: f32, pub curve: u32, pub pad: u32, pub white: [f32; 4], pub event: [f32; 4], pub lens: u64, pub pad2: [u32; 2] }
+pub struct Eye { pub size: [u32; 2], pub first: u32, pub cam: u32, pub flags: u32, pub face: u32, pub faces: u32, pub seed: u32, pub axes: [[f32; 4]; 3], pub old: [[f32; 4]; 3], pub k: [f32; 4], pub span: [f32; 4], pub ev: f32, pub shot: f32, pub read: f32, pub vignette: f32, pub contrast: f32, pub saturation: f32, pub curve: u32, pub blur: f32, pub white: [f32; 4], pub event: [f32; 4], pub lens: u64, pub flare: f32, pub drops: f32 }
 const _: () = assert!(size_of::<Eye>() == 240);
-pub const TONE: u32 = 1; pub const AUTO: u32 = 2; pub const NOISE: u32 = 4; pub const FRESH: u32 = 8; pub const DONE: u32 = 16;
+pub const TONE: u32 = 1; pub const AUTO: u32 = 2; pub const NOISE: u32 = 4; pub const FRESH: u32 = 8; pub const DONE: u32 = 16; pub const OPTICS: u32 = 32;
 /// Floats per lens on the GPU: both tables and the axes of the faces, rounded up to whole 16 bytes.
 pub const TABLE: usize = 2 * N + 16;
 
@@ -54,11 +56,17 @@ pub fn solid(p: &Pack, m: &Mesh) -> Option<Solid> {
     for c in &ms[l.first as usize..][..l.count as usize] { let k = mt[c.material as usize].class; if !boxed(k) { continue } let o = o.get_or_insert(Solid { class: k, lo: [f32::MAX; 3], hi: [f32::MIN; 3] });
         for v in &vs[c.verts as usize..][..(c.counts & 255) as usize] { for a in 0..3 { let q = m.lo[a] + m.ext[a] * v.p[a] as f32 / 65535.0; o.lo[a] = o.lo[a].min(q); o.hi[a] = o.hi[a].max(q) } } } o
 }
+/// The two lights on a post: the one at the post and the one on the arm, which lie on either side of the middle of the mesh. Matches `on_arm` in common.glsl.
+pub fn lights(p: &Pack, m: &Mesh) -> [Option<Solid>; 2] {
+    let ms: &[Meshlet] = bytemuck::cast_slice(p.section(1)); let vs: &[Vertex] = bytemuck::cast_slice(p.section(2)); let mt: &[crate::pack::Material] = bytemuck::cast_slice(p.section(4)); let l = m.lods[0]; let mut o = [None; 2];
+    for c in ms[l.first as usize..][..l.count as usize].iter().filter(|c| mt[c.material as usize].class == 7) { for v in &vs[c.verts as usize..][..(c.counts & 255) as usize] {
+        let q: [f32; 3] = std::array::from_fn(|a| m.lo[a] + m.ext[a] * v.p[a] as f32 / 65535.0); let o = o[(q[1] > m.lo[1] + 0.5 * m.ext[1]) as usize].get_or_insert(Solid { class: 7, lo: q, hi: q }); for a in 0..3 { o.lo[a] = o.lo[a].min(q[a]); o.hi[a] = o.hi[a].max(q[a]) } } } o
+}
 /// The rectangle that a box fills in a picture, seen in full: `corners` relative to the camera in its own frame (x right, y down, z forward).
 pub fn outline(corners: &[[f64; 3]; 8], e: &EyeCfg, lens: Option<&Lens>, focal: [f64; 2]) -> Option<[f64; 4]> {
     let mut r = [f64::MAX, f64::MAX, f64::MIN, f64::MIN]; let mut add = |p: [f64; 2]| { r = [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])] }; const NEAR: f64 = 0.05;
     for a in 0..8usize { for k in 0..3 { let b = a ^ (1 << k); if b < a { continue } let (mut p, mut q) = (corners[a], corners[b]);
-        if let (Some(l), Some(c)) = (lens, &e.lens) { let end = l.end(c); for i in 0..=16 { let t = i as f64 / 16.0; let d: [f64; 3] = std::array::from_fn(|k| p[k] + (q[k] - p[k]) * t); if d[0].hypot(d[1]).atan2(d[2]) <= l.most { add(l.point(d, end)) } } continue }
+        if let Some(l) = lens { let end = l.end; for i in 0..=16 { let t = i as f64 / 16.0; let d: [f64; 3] = std::array::from_fn(|k| p[k] + (q[k] - p[k]) * t); if d[0].hypot(d[1]).atan2(d[2]) <= l.most { add(l.point(d, end)) } } continue }
         if p[2] < NEAR && q[2] < NEAR { continue } if p[2] > q[2] { (p, q) = (q, p) } if p[2] < NEAR { let t = (NEAR - p[2]) / (q[2] - p[2]); p = std::array::from_fn(|k| p[k] + (q[k] - p[k]) * t) }
         for d in [p, q] { add([e.w as f64 * 0.5 + focal[0] * d[0] / d[2], e.h as f64 * 0.5 + focal[1] * d[1] / d[2]]) } } }
     let (w, h) = (e.w as f64, e.h as f64); (r[0] < w && r[1] < h && r[2] > 0.0 && r[3] > 0.0).then(|| [r[0].max(0.0), r[1].max(0.0), r[2].min(w), r[3].min(h)])

@@ -1,0 +1,34 @@
+#version 460
+// Indirect light at every point of the grid, from the heights of ground and buildings. Step 0: up to which height a place lies in the shade, for one sun.
+// Step 1: one level of points looks around in 96 directions.
+#extension GL_GOOGLE_include_directive : require
+#define NO_PC
+#include "common.glsl"
+#include "bounce.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const uint STEP = 0;
+layout(push_constant, scalar) uniform PC { Gi g; uint k; } pc;
+const float GROUND = .20, WALL = .34, FAR = 160.0; const int RAYS_N = 96;
+uint cell_of(vec2 p, float s) { ivec2 i = ivec2(floor((p - pc.g.origin) / s)); uint w = pc.g.nx * 4u, h = pc.g.ny * 4u; return uint(gi_wrap(i.y, h, pc.g.wrap)) * w + uint(gi_wrap(i.x, w, pc.g.wrap)); }
+void main() {
+    Gi g = pc.g; float s = g.cell / 4.0; uvec2 id = gl_GlobalInvocationID.xy;
+    if (STEP == 0u) {
+        uint w = g.nx * 4u, h = g.ny * 4u; if (id.x >= w || id.y >= h) return; vec3 sun = g.sun[pc.k].xyz; vec2 d = normalize(sun.xy + 1e-6), at = g.origin + (vec2(id) + .5) * s; float fall = sun.z / max(length(sun.xy), 1e-3), high = -1e6;
+        for (float t = s; t < 500.0; t += max(s * .7, t * .015)) high = max(high, g.top.v[cell_of(at + d * t, s)] - fall * t);
+        g.shade.v[pc.k * w * h + id.y * w + id.x] = high; return;
+    }
+    if (id.x >= g.nx || id.y >= g.ny) return; uint column = id.y * g.nx + id.x, plane = g.nx * g.ny * 16u, out_at = (column * GI_LEVELS + pc.k) * (1u + g.suns);
+    vec3 o = vec3(g.origin + (vec2(id) + .5) * g.cell, g.base.v[column] + GI_Z[pc.k]); if (g.top.v[cell_of(o.xy, s)] > o.z) { for (uint i = 0; i <= g.suns; i++) g.data.v[out_at + i] = 0u; return; }
+    vec4 open = vec4(0), lit[4] = vec4[](vec4(0), vec4(0), vec4(0), vec4(0));
+    for (int r = 0; r < RAYS_N; r++) {
+        float z = 1.0 - (2.0 * float(r) + 1.0) / float(RAYS_N), a = float(r) * 2.39996323; vec3 d = vec3(sqrt(1.0 - z * z) * vec2(cos(a), sin(a)), z); float t = s * .5, dt = 0.0; int hit = 0; vec3 p; uint c;
+        while (t < FAR) { p = o + d * t; if (p.z > o.z + 1.0 && p.z > g.base.v[column] + 160.0) break; c = cell_of(p.xy, s); if (p.z < g.top.v[c]) { hit = 2; break; } if (p.z < g.ground.v[c]) { hit = 1; break; } dt = max(s * .7, t * .05); t += dt; }
+        if (hit < 2) open += vec4(1, d);
+        if (hit == 0) continue;
+        vec3 n = vec3(0, 0, 1); float top = g.top.v[c];
+        if (hit == 2 && p.z - d.z * dt < top) { vec2 e = vec2(s * 1.5, 0); vec2 slope = vec2(max(g.top.v[cell_of(p.xy - e.xy, s)], o.z - 50.0) - max(g.top.v[cell_of(p.xy + e.xy, s)], o.z - 50.0), max(g.top.v[cell_of(p.xy - e.yx, s)], o.z - 50.0) - max(g.top.v[cell_of(p.xy + e.yx, s)], o.z - 50.0)); n = vec3(length(slope) > .5 ? normalize(slope) : -normalize(d.xy + 1e-6), 0); if (dot(n, d) > 0.0) n = -n; }
+        vec3 q = p - d * dt + n * s; uint b = cell_of(q.xy, s);
+        for (uint i = 0; i < g.suns; i++) { float l = max(dot(n, g.sun[i].xyz), 0.0); if (l > 0.0 && (hit == 1 ? p.z : max(q.z, p.z)) + .3 > g.shade.v[i * plane + b]) lit[i] += vec4(1, d) * (l * (hit == 1 ? GROUND : WALL) / 3.14159265); }
+    }
+    g.data.v[out_at] = gi_open(open / float(RAYS_N)); for (uint i = 0; i < g.suns; i++) g.data.v[out_at + 1u + i] = gi_lit(lit[i] / float(RAYS_N));
+}

@@ -8,9 +8,9 @@ layout(buffer_reference, scalar) readonly buffer Prims { uvec4 v[]; };   // of e
 layout(buffer_reference, scalar) readonly buffer Bases { uvec2 v[]; };
 layout(buffer_reference, scalar) writeonly buffer Points { vec4 v[]; };
 layout(buffer_reference, scalar) writeonly buffer Tags { uvec2 v[]; };
-layout(buffer_reference, scalar) readonly buffer Lidar { uvec2 still, moving; Poses poses; Mats mats; Prims prims; Bases bases; Points points; Tags tags; uvec2 sensors; float dt, size, top, slices; };   // size: width of a repeating city, or 0; top: height of the tallest thing
+layout(buffer_reference, scalar) readonly buffer Lidar { uvec2 still, moving; Poses poses; Mats mats; Prims prims; Bases bases; Points points; Tags tags; uvec2 sensors; float dt, size, top, slices; uvec2 grid; };   // size: width of a repeating city, or 0; top: height of the tallest thing
 const uint OTHERS = 1u, ALL = 3u, SLICE = 4u;                             // ray masks: the ego casts shadows, but its LiDAR does not see it; from SLICE on, where the others were during the step
-uint base_of(Globals g, Lidar l, uint inst, uint geo) { return l.bases.v[g.instances.v[inst].mesh][geo & 1u]; }
+uint base_of(Globals g, Lidar l, uint inst, uint geo) { return l.bases.v[mesh_of(inst, g.statics, g.instances.v[inst])][geo & 1u]; }
 bool solid(Globals g, Lidar l, uint inst, uint geo, uint prim, vec2 b) {
     uvec4 p = l.prims.v[base_of(g, l, inst, 1) + prim]; Material m = g.materials.v[p.x & 0xfffu]; vec2 uv = unpackHalf2x16(p.y) * (1.0 - b.x - b.y) + unpackHalf2x16(p.z) * b.x + unpackHalf2x16(p.w) * b.y; return textureLod(sampler2D(tex[nonuniformEXT(m.albedo)], smp), uv, 1.0).a >= m.tint.w;
 }

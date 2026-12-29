@@ -5,7 +5,7 @@ LENSES = ("pinhole", "equidistant", "kannala_brandt", "ftheta", "radial", "stere
 CURVES = ("film", "clipped", "neutral", "log", "raw")
 TONES = {  # curve, contrast, saturation
     "film": ("film", 1., 1.), "standard": ("neutral", 1., 1.), "vivid": ("neutral", 1.15, 1.3), "flat": ("neutral", .8, .85), "clipped": ("clipped", 1., 1.), "log": ("log", 1., 1.), "raw": ("raw", 1., 1.)}
-PLAIN = dict(x=0., y=0., z=1.75, yaw=0., pitch=0., roll=0., fov=None, width=None, height=None, lens="pinhole", focal=None, center=None, k=(), exposure="fixed", ev=0., noise=False, tone="film", contrast=None, saturation=None, vignette=0., white=(1., 1., 1.), event_threshold=.3, event_spread=0.)
+PLAIN = dict(x=0., y=0., z=1.75, yaw=0., pitch=0., roll=0., fov=None, width=None, height=None, lens="pinhole", focal=None, center=None, k=(), exposure="fixed", ev=0., noise=False, tone="film", contrast=None, saturation=None, vignette=0., white=(1., 1., 1.), event_threshold=.3, event_spread=0., shutter=0., flare=0., drops=0., label=None)
 
 def _pair(v): return (float(v), float(v)) if np.ndim(v) == 0 else (float(v[0]), float(v[1]))
 def _radial(k, t): t2 = t * t; return t * (1 + t2 * (k[0] + t2 * (k[1] + t2 * k[2])))
@@ -36,10 +36,13 @@ def settle(cam, width, height):
     if kind == 3: f = (1., 1.)
     c["kind"], c["focal"], c["center"] = kind, f, mid; n = c["noise"]; c["noise"] = (.012, .002) if n is True else (0., 0.) if not n else _pair(n); curve, a, b = TONES[c["tone"]]; c["curve"] = curve; c["contrast"] = a if c["contrast"] is None else float(c["contrast"]); c["saturation"] = b if c["saturation"] is None else float(c["saturation"]); c["event_threshold"] = _pair(c["event_threshold"])
     if min(c["event_threshold"]) <= 0: raise ValueError("event thresholds must be above 0")
+    for n in ("shutter", "flare", "drops"):
+        c[n] = float(c[n])
+        if not 0 <= c[n] < 100: raise ValueError(f"{n} must be 0 or more")
     return c
 def row(c):
     """The numbers `ls_create` wants."""
-    return [c["x"], c["y"], c["z"], c["yaw"], c["pitch"], c["roll"], c["cut"], c["width"], c["height"], c["kind"], *(c["focal"] if c["kind"] else (0, 0)), *(c["center"] if c["kind"] else (0, 0)), *c["k"], c["exposure"] == "auto", c["ev"], *c["noise"], CURVES.index(c["curve"]), c["contrast"], c["saturation"], c["vignette"], *c["white"], *c["event_threshold"], c["event_spread"]]
+    return [c["x"], c["y"], c["z"], c["yaw"], c["pitch"], c["roll"], c["cut"], c["width"], c["height"], c["kind"], *(c["focal"] if c["kind"] else (0, 0)), *(c["center"] if c["kind"] else (0, 0)), *c["k"], c["exposure"] == "auto", c["ev"], *c["noise"], CURVES.index(c["curve"]), c["contrast"], c["saturation"], c["vignette"], *c["white"], *c["event_threshold"], c["event_spread"], c["shutter"], c["flare"], c["drops"]]
 
 def _out(kind, k, a):
     """Distance from the centre, in focal lengths, of a ray at angle `a` to the axis."""

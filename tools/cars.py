@@ -1,10 +1,11 @@
-"""Original vehicles, drawn by code: python tools/cars.py [OUT]   ->  src/cars.bin, which the engine puts in place of the pack's own car meshes.
+"""The vehicles: python tools/cars.py [OUT]   ->  src/cars.bin, which the engine puts in place of the pack's own car meshes.
+A kind with a file in tools/models takes its shape from there (made by car_suv.py, car_models.py and car_levels.py; sources in THIRD_PARTY.md); the others are drawn by the code below.
 Needs numpy and scipy only. x forward, y left, z up, metres.
 
 A body is two lofts, each a stack of outlines seen from above: the lower body (sill to shoulder, closed by bonnet and boot) and the cabin (shoulder to roof edge, closed
 by the roof). Place on a loft: s runs 0..1 around the front corner, 1..2 along the side, 2..3 around the rear corner; t runs from the bottom to the top edge. Lamps, grilles,
 door gaps and handles are patches laid a few millimetres over the loft. Only the left half is drawn; the right one is its mirror image."""
-import struct, sys
+import os, struct, sys
 from multiprocessing import Pool, cpu_count
 import numpy as np
 from scipy.interpolate import PchipInterpolator
@@ -16,8 +17,12 @@ step01 = lambda x: (lambda u: u * u * (3 - 2 * u))(np.clip(x, 0, 1))
 # Materials: name -> (colour, roughness, metal, flags, emission, lamp). Lamp: which light of the car switches it (see shade.comp).
 TINT, GLASS, PAINT, EMIT, NIGHT = 4, 8, 16, 64, 256
 MATS = dict(paint=((.75,) * 3, .30, 0., PAINT | TINT, 0., 0), glass=((.010, .012, .014), .04, 0., GLASS, 0., 9), dark=((.016, .016, .018), .55, 0., 0, 0., 0), gloss=((.008, .008, .009), .12, 0., 0, 0., 0), chrome=((.60, .61, .63), .18, .95, 0, 0., 0),
-            lens=((.30, .31, .33), .06, .6, GLASS, 0., 0), head=((.85, .87, .90), .08, .3, 0, 9., 1), tail=((.30, .008, .006), .10, 0., 0, 2.5, 2), left=((.42, .13, .01), .12, 0., 0, 5., 3), right=((.42, .13, .01), .12, 0., 0, 5., 4), back=((.55, .55, .57), .10, 0., 0, 3., 5),
-            plate=((.62, .62, .58), .5, 0., 0, 0., 0), tyre=((.020, .020, .021), .85, 0., 0, 0., 0), rim=((.42, .43, .45), .28, .9, 0, 0., 0), disc=((.20, .20, .21), .4, .8, 0, 0., 0), white=((.70, .70, .68), .4, 0., 0, 0., 0), fixed=((.75,) * 3, .30, 0., PAINT, 0., 0))
+            lens=((.075, .078, .085), .06, .3, GLASS, 0., 0), head=((.42, .435, .45), .08, .3, 0, 18., 1), tail=((.17, .005, .004), .08, 0., 0, 2.6, 2), left=((.30, .093, .007), .12, 0., 0, 7., 3), right=((.30, .093, .007), .12, 0., 0, 7., 4), back=((.55, .55, .57), .10, 0., 0, 3., 5),
+            plate=((.62, .62, .58), .5, 0., 0, 0., 10), tyre=((.020, .020, .021), .85, 0., 0, 0., 0), rim=((.42, .43, .45), .28, .9, 0, 0., 0), disc=((.20, .20, .21), .4, .8, 0, 0., 0), white=((.70, .70, .68), .4, 0., 0, 0., 0), fixed=((.75,) * 3, .30, 0., PAINT, 0., 0))
+
+MATS["reflector"] = ((.33,.009,.005),.20,.12,0,0.,0)
+MATS["well"] = ((.010,.010,.011),1.,0.,0,0.,0)   # inside the wheel arches
+MATS["silver"] = ((.34,.34,.35),.38,.6,0,0.,0)
 
 class Loft:
     """Outline xf (front) .. xr (rear), half width w(x), depth and roundness of the corners, height lo(x) .. hi(x), and how far the skin lies inside the outline as a function of t."""
@@ -38,7 +43,7 @@ class Loft:
         ny = np.where((s <= e) | (s >= 3 - e), 0, ny); nx = np.where(s <= e, 1, np.where(s >= 3 - e, -1, nx)); lo, hi = o.lo(x), o.hi(x); h = lo + (hi - lo) * k if z is None else k
         flare = 0.
         if clip:
-            for a in o.arches: h = np.maximum(h, np.sqrt(np.maximum(o.ra ** 2 - (x - a) ** 2, 0)) + o.wz); d = np.hypot(x - a, h - o.wz) - o.ra; flare = flare + .014 * np.exp(-(np.maximum(d, 0) / .045) ** 2) * ny ** 2
+            for a in o.arches: h = np.where(np.abs(x - a) < o.ra, np.maximum(h, np.sqrt(np.maximum(o.ra ** 2 - (x - a) ** 2, 0)) + o.wz), h); d = np.hypot(x - a, h - o.wz) - o.ra; flare = flare + .014 * np.exp(-(np.maximum(d, 0) / .045) ** 2) * ny ** 2
         u = np.clip((h - lo) / np.maximum(hi - lo, 1e-6), 0, 1); f = np.clip(nx, 0, 1) ** 2; r = np.clip(-nx, 0, 1) ** 2; ins = at(o.side, u) * (1 - f - r) + at(o.front, u) * f + at(o.rear, u) * r - flare - out
         return np.stack([x - nx * ins, np.maximum(y - ny * ins, 0), h], -1)
 
@@ -76,27 +81,34 @@ def wheel(M, c, r, width, side, steer, detail, style=0, heavy=False):
     w = (tuple(np.float64(c)), 2 if steer else 1, r); r = r - .0015; h = width / 2; k = .60 if heavy else .70; R = r * k
     if detail >= 2:
         n = 16 if detail == 2 else 10; M.lathe("tyre", c, [(R * .2, -h * .8), (r * .97, -h * .8), (r, -h * .5), (r, h * .6), (r * .95, h), (R, h * .92)], n, w, side); M.lathe("rim", c, [(R, h * .9), (R * .3, h * .55), (0, h * .6)], n, w, side); return
+    if detail == 0:
+        # Recessed lug nuts, machined lip and raised sidewall bead.
+        for a in np.arange(6 if heavy else 5) * (2*np.pi/(6 if heavy else 5)):
+            center = (c[0]+.155*R*np.cos(a), c[1], c[2]+.155*R*np.sin(a))
+            M.lathe("dark", center, [(.012,.69*h),(.011,.76*h),(0,.76*h)], 6, w, side)
+        M.lathe("chrome", c, [(1.01*R,.86*h),(.998*R,.89*h),(.975*R,.84*h)], 32, w, side)
+        M.lathe("tyre", c, [(.88*r,h),(.865*r,h+.003),(.85*r,h)], 32, w, side)
     n = 32 if detail == 0 else 20; e = h * .25
     M.lathe("tyre", c, [(R * .98, -h * .85), (r * .93, -h), (r * .985, -h * .82), (r, -h * .55), (r, h * .55), (r * .985, h * .82), (r * .93, h), (R * 1.04, h * .96), (R, h * .84)], n, w, side)
     M.lathe("rim", c, [(R, h * .86), (R * .955, h * .80), (R * .93, h * .55), (R * .90, -h * .1)], n, w, side); M.lathe("disc", c, [(R * .92, -h * .1), (R * .80, -h * .08), (R * .78, h * .05), (R * .30, h * .05)], n, w, side)
     m = 10 if heavy else (5, 10, 7)[style]; wide = (.16, .075, .11)[style] if not heavy else .10; seg = 4 if detail == 0 else 2; q = np.linspace(0, 1, seg + 1); rr = R * (.16 + .80 * q); dome = h * ((.62 if not heavy else .1) + .22 * q ** 2)
     for i in range(m):
         a = 2 * np.pi * i / m; hw = R * wide * (1 + .5 * (1 - q) ** 2 + .35 * q ** 4); u, v = np.float64([np.cos(a), 0, np.sin(a)]), np.float64([-np.sin(a), 0, np.cos(a)]); mid = np.float64(c) + rr[:, None] * u; Y = np.float64([0, 1, 0]) * side
-        P = np.stack([mid - hw[:, None] * v + (dome - .03)[:, None] * Y, mid - hw[:, None] * v * .8 + dome[:, None] * Y, mid + hw[:, None] * v * .8 + dome[:, None] * Y, mid + hw[:, None] * v + (dome - .03)[:, None] * Y], 1); M.grid("rim", P, flip=side < 0, wheel=w, mirror=False)
+        P = np.stack([mid - hw[:, None] * v + (dome - .03)[:, None] * Y, mid - hw[:, None] * v * .8 + dome[:, None] * Y, mid + hw[:, None] * v * .8 + dome[:, None] * Y, mid + hw[:, None] * v + (dome - .03)[:, None] * Y], 1); M.grid("rim", P, flip=side > 0, wheel=w, mirror=False)
     M.lathe("rim", c, [(R * .24, h * .45), (R * .22, h * .70), (R * .10, h * .74), (0, h * .74)], 12 if detail == 0 else 8, w, side)
 
 def car(L, W, r, base, front, belt, roof, cabin, windows, low=.17, over=.055, crown=.055, crown_roof=.042, tumble=.17, corner=(.62, .44), nose=(.10, .16), tail=(.06, .10), taper=(.10, .07), style=0, face=0, kind="car", paint="paint", detail=0, plate_z=None, H=None, bed=None, post="gloss", grille=(.40, .60), lamp=(.56, .70), tail_lamp=(.72, .92), handles=True, cladding=.075, glass_rear=True):
     """belt: (x, z) of the shoulder; roof: (x, z) of the roof edge line; cabin: x of windscreen foot, windscreen top, rear window top, rear window foot; windows: x of the posts between the side windows."""
     M = Mesh(); fine = detail == 0; hw = W / 2; xf, xr = L / 2, -L / 2; axles = (xf - front, xf - front - base); ra = r + over; dens = (1., .55, .30, .16)[detail]; num = lambda n, lo=2: max(int(round(n * dens)), lo)
     wide = curve([(xr, hw * (1 - taper[1])), (xr * .55, hw * (1 - .012)), (0, hw), (xf * .45, hw * (1 - .008)), (xf, hw * (1 - taper[0]))]); hi = lambda x, f=curve(belt): at(f, x); lo = lambda x: low + .0 * x + .05 * step01((np.abs(x) - L / 2 + .7) / .7)
-    side = curve([(0, .055), (.10, .022), (.28, .012), (.50, .006), (.64, 0), (.68, .002), (.72, .013), (.80, .020), (.90, .032), (.96, .052), (1, .085)]) if kind == "car" else curve([(0, .035), (.10, .014), (.3, .006), (.55, 0), (.62, .0), (.66, .008), (.9, .012), (1, .022)]); fr = curve([(0, .075), (.10, .02), (.28, 0), (.50, .004), (.66, .03), (.80, nose[0]), (.92, nose[0] * 1.5), (1, nose[0] * 1.6 + .05)]); rr = curve([(0, .07), (.12, .012), (.32, 0), (.46, .006), (.53, .042), (.70, .048 + tail[0] * .5), (.86, .045 + tail[0]), (.94, .022 + tail[0]), (1, .045 + tail[0])]) if kind == "car" else curve([(0, .06), (.1, .008), (.3, 0), (.5, .004), (1, .02)])
+    side = curve([(0, .050), (.10, .020), (.16, .010), (.22, .015), (.36, .030), (.50, .027), (.62, .008), (.68, 0), (.70, .003), (.73, .017), (.80, .026), (.90, .038), (.96, .056), (1, .085)]) if kind == "car" else curve([(0, .035), (.10, .014), (.3, .006), (.55, 0), (.62, .0), (.66, .008), (.9, .012), (1, .022)]); fr = curve([(0, .075), (.10, .02), (.28, 0), (.50, .004), (.66, .03), (.80, nose[0]), (.92, nose[0] * 1.5), (1, nose[0] * 1.6 + .05)]); rr = curve([(0, .035), (.06, .016), (.12, .010), (.32, 0), (.46, .006), (.53, .042), (.70, .048 + tail[0] * .5), (.86, .045 + tail[0]), (.94, .022 + tail[0]), (1, .045 + tail[0])]) if kind == "car" else curve([(0, .06), (.1, .008), (.3, 0), (.5, .004), (1, .02)])
     B = Loft(xf, xr, wide, lo, hi, side, fr, rr, corner=corner, arches=axles, ra=ra); B.wz = r
     # ---- lower body
     S = [*np.linspace(0, 1, num(13, 4) + 1), *np.linspace(1, 2, num(16, 3) + 1), *np.linspace(2, 3, num(12, 4) + 1)]; na = (9, 6, 4, 3)[detail]
     for a in axles: S += list(B.s_of(a + (ra + 1e-4) * np.cos(np.linspace(0, np.pi, 2 * na + 1)))) + ([] if detail > 1 else list(B.s_of([a + ra + .05, a - ra - .05])))
     if bed: S += list(B.s_of([bed[0] + .012, bed[0], bed[1], bed[1] - .012]))
     S = np.unique(np.round(S, 5)); keep = np.r_[True, np.diff(S) > (.004 if not bed else .0005)]; S = S[keep]
-    T = np.float64([(0, .045, .10, .19, .30, .42, .54, .64, .68, .72, .80, .88, .94, .98, 1), (0, .10, .28, .5, .64, .72, .86, .95, 1), (0, .10, .35, .64, .9, 1), (0, .3, .66, 1)][detail]); G = B(S[:, None], t=T[None]); x = G[:, 0, 0]
+    T = np.float64([(0, .045, .10, .16, .22, .30, .42, .54, .62, .68, .70, .73, .80, .88, .94, .98, 1), (0, .10, .16, .36, .55, .68, .73, .86, .95, 1), (0, .10, .35, .64, .9, 1), (0, .3, .66, 1)][detail]); G = B(S[:, None], t=T[None]); x = G[:, 0, 0]
     inner = G[:, 0] * [1, .58, 1]; wall = np.stack([inner[:, 0], inner[:, 1], lo(x)], -1); under = wall * [1, 0, 1]   # the arch's lining, the wall behind the wheel and the floor
     rows = np.float64([(.985, .95, .86, .72, .5, .25, 0), (.97, .85, .5, 0), (.93, .5, 0), (.5, 0)][detail]); E = G[:, -1]; cap = np.stack([np.stack([E[:, 0], E[:, 1] * k, E[:, 2] + crown * np.minimum(E[:, 1] / hw * 1.3, 1) * (1 - k ** 2.4)], -1) for k in rows], 1)
     if bed: cap[(x <= bed[0]) & (x >= bed[1])] -= np.float64([0, 0, 1])[None, None] * (np.where(rows <= .90, bed[2], 0) + 0.)[None, :, None]
@@ -143,37 +155,64 @@ def car(L, W, r, base, front, belt, roof, cabin, windows, low=.17, over=.055, cr
     zl0, zl1 = lamp; up = .035 if kind == "car" else 0.; hs = (.50, 1.0) if face != 1 else (.44, .98); M.patch(B, "gloss", hs, ease(zl0, zl0 + up * 1.6), ease(zl1 - .012, zl1 + up), n, m, far)
     f2 = far + .004
     if detail < 3:
-        d = zl1 - zl0; M.patch(B, "lens", (hs[0] + .03, hs[1] - .17), ease(zl0 + .018, zl0 + .018 + up), ease(zl1 - .030, zl1 - .022 + up * .7), n, m, f2); M.patch(B, "head", (hs[0] + .07, hs[0] + .19), zl0 + .032, zl1 - .036, max(n // 3, 1), m, f2 + .004); M.patch(B, "head", (hs[0] + .23, hs[0] + .33), zl0 + .038, zl1 - .032, max(n // 3, 1), m, f2 + .004); M.patch(B, "left", (hs[1] - .15, hs[1] - .02), ease(zl0 + .05, zl0 + .07), ease(zl1 - .02, zl1 - .005), max(n // 2, 1), m, f2)
+        d = zl1 - zl0; M.patch(B, "lens", (hs[0] + .03, hs[1] - .17), ease(zl0 + .018, zl0 + .018 + up), ease(zl1 - .030, zl1 - .022 + up * .7), n, m, f2); [] if fine else M.patch(B, "head", (hs[0] + .09, hs[0] + .17), zl0 + .032, zl1 - .036, max(n // 3, 1), m, f2 + .004); [] if fine else M.patch(B, "head", (hs[0] + .24, hs[0] + .32), zl0 + .038, zl1 - .032, max(n // 3, 1), m, f2 + .004); M.patch(B, "left", (hs[1] - .17, hs[1] - .03), ease(zl0 + .028, zl0 + .046), ease(zl0 + .052, zl0 + .068), max(n // 2, 1), m, f2)
     else: M.patch(B, "head", (hs[0] + .05, hs[0] + .33), zl0 + .02, zl1 - .02, 1, 1, f2)
     if kind == "car" or kind == "van":
-        gs = (.40, .46, .30)[face]; M.patch(B, "gloss", (0, gs), grille[0], ease(grille[1], grille[1] - .015), n, m, far)
+        body, far, f2 = far, far + .009, f2 + .009; gs = (.40, .46, .30)[face]; M.patch(B, "gloss", (0, gs), grille[0], ease(grille[1], grille[1] - .015), n + 6, m + 2, far)
         if detail < 2:
-            for q in np.linspace(grille[0] + .025, grille[1] - .025, (5, 4, 6)[face] if fine else 2): M.patch(B, "chrome" if face != 2 else "dark", (0, gs - .03), q - .004, q + .004, n, 1, f2)
+            for q in np.linspace(grille[0] + .025, grille[1] - .025, (5, 4, 6)[face] if fine else 2): M.patch(B, "chrome" if face != 2 else "dark", (0, gs - .03), q - .003, q + .003, n + 6, 1, f2)
             if fine: M.patch(B, "chrome", (0, gs), grille[1] - .002, ease(grille[1] + .010, grille[1] - .006), n, 1, f2); M.patch(B, "chrome", (0, .022), (grille[0] + grille[1]) / 2 - .028, (grille[0] + grille[1]) / 2 + .028, 2, 2, f2 + .006)
         M.patch(B, "dark", (0, .62), low + .10, ease(grille[0] - .055, grille[0] - .085), n, m, far)
+        far, f2 = body, body + .004
         if detail < 2: M.patch(B, "gloss", (.68, .90), low + .13, grille[0] - .07, max(n // 2, 1), m, far); M.patch(B, "lens", (.73, .83), low + .16, low + .215, 2, 1, f2)
-    a0, a1 = tail_lamp; ts = (2.02, 2.60) if kind == "car" else (2.35, 2.62); M.patch(B, "gloss", ts, ease(a0 + .02, a0), ease(a1, a1 - .02), n, m, far); M.patch(B, "tail", (ts[0] + .03, ts[1] - .02), ease(a0 + .045, a0 + .02), ease(a1 - .02, a1 - .04), n, m, f2)
+    a0, a1 = tail_lamp; ts = (2.02, 2.60) if kind == "car" else (2.35, 2.62); M.patch(B, "gloss", ts, ease(a0 + .02, a0), ease(a1, a1 - .02), n, m, far); M.patch(B, "tail", (ts[0] + .014, ts[1] - .012), ease(a0 + .031, a0 + .011), ease(a1 - .011, a1 - .031), n, m, f2)
     if detail < 3: c = (a0 + a1) / 2; M.patch(B, "left", (ts[0] + .22 * (ts[1] - ts[0]) / .58, ts[0] + .40 * (ts[1] - ts[0]) / .58), c - .028, c + .004, max(n // 2, 1), 1, f2 + .003); M.patch(B, "back", (ts[1] - .16 * (ts[1] - ts[0]) / .58, ts[1] - .04 * (ts[1] - ts[0]) / .58), c - .028, c + .004, max(n // 2, 1), 1, f2 + .003)
-    if detail < 2: M.patch(B, "dark", (2.30, 3), low + .07, low + .19, n, m, far)
-    if detail < 3: k = np.linspace(0, .5, 60); q = float(np.interp(.25, B.outline(k)[1], k)); v = float(np.interp(.25, B.outline(3 - k)[1], k)); zp = a0 - .15 if kind == "car" else low + .30; M.patch(B, "plate", (0, q), low + .145, low + .255, 3, 1, .012 + far); M.patch(B, "plate", (3 - v, 3), zp, zp + .11, 3, 1, .012 + far)
+    if detail < 2: M.patch(B, "dark", (2.30, 3), low + .07, low + .17, n + 4, m, far)
+    if detail < 3: k = np.linspace(0, .5, 60); q = float(np.interp(.25, B.outline(k)[1], k)); v = float(np.interp(.25, B.outline(3 - k)[1], k)); zp = a0 - .15 if kind == "car" else low + .30; M.patch(B, "plate", (0, q), low + .145, low + .255, 3, 1, .026 + far); M.patch(B, "plate", (3 - v, 3), zp, zp + .11, 3, 1, .012 + far)
     if detail < 2:
-        ln = lambda *p, **k: M.line(B, p, n=10 if fine else 4, width=.007 if fine else .010, out=.002 if fine else .005, **k); so = lambda q: float(B.s_of(q)); zt = lambda q: float(hi(q)) - .035; zs = low + .10
+        ln = lambda *p, **k: M.line(B, p, n=20 if fine else 8, width=.008 if fine else .011, out=.0045 if fine else .011, **k); so = lambda q: float(B.s_of(q)); zt = lambda q: float(hi(q)) - .035; zs = low + .10
         if kind in ("car", "van"):
             d0 = axles[0] - ra - .10; bp = windows[0] if windows[0] is not None else (d0 - 1.05); rear_door = len([w for w in windows if w is not None]) > 1 or kind == "car" and base > 2.65 and not bed
             ln((so(d0 + .03), zs), (so(d0), .55 * zt(d0)), (so(d0 + .02), zt(d0))); ln((so(bp), zs), (so(bp), zt(bp)))
             if rear_door or kind == "van" and L > 3: e1 = axles[1] + ra * .82; ln((so(e1 + .20), zs), (so(e1 + .16), .42), (so(e1 - .02), .70), (so(e1 - .10), zt(e1)))
             ln((so(d0 + .03), zs), (so(bp), zs))
             if handles:
-                for q in [bp + .20] + ([axles[1] + ra * .82 + .10] if rear_door else []): p = B(so(q), z=zt(q) - .085); M.box("paint" if paint == "paint" else paint, p + [0, .012, 0], (.17, .024, .024), .010, mirror=True); M.patch(B, "dark", (so(q + .075), so(q - .06)), zt(q) - .11, zt(q) - .065, 2, 1, far * .6)
+                for q in [bp + .20] + ([axles[1] + ra * .82 + .10] if rear_door else []): p = B(so(q), z=zt(q) - .085); M.box("paint" if paint == "paint" else paint, p + [0, .014, 0], (.20, .026, .030), .012, mirror=True); M.patch(B, "dark", (so(q + .05), so(q - .05)), zt(q) - .108, zt(q) - .095, 2, 1, far * .6)
             # bonnet and boot
             ys = np.linspace(xw - .02 if kind == "car" else xw, xf - .16, 9 if fine else 4); e = lambda k: np.float64([[q, (at(wide, q) - .085) * k, float(hi(q)) + crown * min((at(wide, q) - .085) / hw * 1.3, 1) * (1 - k ** 2.4) + .003] for q in ys]); M.grid("dark", np.stack([e(.945), e(.937)], 1), flip=False)
             M.line(B, ((0, zl1 + .055), (.5, zl1 + .045)), n=6 if fine else 3); M.line(B, ((2.62, a0 - .01), (3, a0 - .01)), n=5 if fine else 3) if kind == "car" else M.line(B, ((2.997, low + .3), (2.997, zt(xr))), n=4)
+        if kind == "car" and not bed: M.line(C, ((s0 + .06, .07), (s2, .07), (s3 - .05, .07)), width=.013, out=.009, n=24 if fine else 10, mat="chrome", z=False)
         if kind == "car" and glass_rear: M.patch(C, "tail", (2.93, 3), .93, .955, 1, 1, .01, z=False)
+    if detail < 2:
+        # Separate rear panel, inset handle and corner reflectors.
+        if kind == "van":
+            M.line(C, ((2.998,.01),(2.998,.94)), width=.013, out=.007, z=False)
+            M.line(C, ((2.42,.04),(2.42,.88),(2.53,.94),(3.,.94)), width=.012, out=.008, n=14, z=False)
+            M.patch(B,"gloss",(2.85,2.96),.78,.85,4,1,.018)
+            M.patch(B,"chrome",(2.86,2.95),.815,.839,4,1,.022)
+            M.patch(B,"dark",(1.13,1.91),low+.18,low+.24,10,1,.012)
+        if kind == "car":
+            M.line(B, ((2.63,a0-.01),(2.67,a0-.20),(2.73,low+.25),(3.,low+.25)), width=.009, out=.009)
+            M.patch(B,"gloss",(2.87,3.),a0-.039,a0-.008,4,1,.021)
+            M.patch(B,"chrome",(2.88,3.),a0-.024,a0-.012,4,1,.024)
+            M.patch(B,"reflector",(2.39,2.56),low+.115,low+.149,4,1,far+.009)
+            M.patch(B,"dark",(.05,.49),low+.097,low+.148,6,1,far+.009)
+        if fine:
+            # Projector bezels and a narrow upper running light.
+            M.patch(B,"head",(hs[0]+.04,hs[1]-.16),ease(zl1-.029,zl1-.016+up*.55),ease(zl1-.018,zl1-.005+up*.55),9,1,f2+.006)
+            for a in (hs[0]+.13,hs[0]+.28):
+                z = (zl0+zl1)*.5
+                radius = min(.036,(zl1-zl0)*.24)
+                angle = np.linspace(0,2*np.pi,17)[:,None]
+                for mat,inner,outer,depth in (("chrome",.90,1.,.007),("gloss",.72,.90,.008),("head",0.,.72,.009)):
+                    ring = np.array([outer,inner])[None,:]
+                    points = B(a+.041*ring*np.cos(angle),z=z+radius*ring*np.sin(angle),out=f2+depth)
+                    M.grid(mat,points)
     # ---- mirrors, wipers
     mx = xw - .30 if kind != "bus" else xf - .10; mz = float(hi(mx)) + (.085 if kind != "bus" else 1.0); top = W / 2 + .172
     if detail < 3:
         M.box(paint if kind != "bus" else "dark", (mx, top - .105, mz), (.13, .21, .135) if kind != "bus" else (.10, .21, .34), .045 if detail < 2 else 0, mirror=True, n=2 if fine else 1); M.box("gloss", (mx - .064, top - .105, mz), (.008, .17, .10), mirror=True)
-        if detail < 2: M.box("dark", (mx + .01, top - .23, mz - .06), (.06, .16, .035), .012, mirror=True)
+        if detail < 2: M.box("dark", (mx + .01, top - .26, mz - .055), (.07, .22, .035), .012, mirror=True)
         if fine and kind != "bus":
             for y0, y1 in ((.05, .55), (-.60, -.08)):
                 q = np.linspace(0, 1, 5); P = []
@@ -194,7 +233,9 @@ CARS = dict(
     minibus=dict(L=5.4, W=2.0, r=.35, base=3.2, front=.86, belt=[(-2.7, 1.12), (-1, 1.12), (1.25, 1.12), (1.85, 1.08), (2.35, .96), (2.7, .78)], roof=[(-2.7, 2.02), (-2.3, 2.06), (.6, 2.07), (1.15, 2.02), (1.7, 1.6), (2.3, 1.0)], cabin=(2.07, 1.15, -2.61, -2.675), windows=(.50, -.55, -1.60), low=.21, tumble=.10, kind="van", lamp=(.66, .84), grille=(.42, .60), tail_lamp=(.72, 1.05), corner=(.50, .18), nose=(.08, .1), taper=(.09, .015), style=1, crown=.04, crown_roof=.045),
     bus=dict(L=11.6, W=2.5, r=.48, base=5.9, front=2.7, belt=[(-5.8, 1.10), (5.8, 1.10)], roof=[(-5.8, 2.97), (5.8, 2.97)], cabin=(5.77, 5.66, -5.72, -5.77), windows=(4.35, 3.05, 1.75, .45, -.85, -2.15, -3.45, -4.70), low=.27, tumble=.045, kind="bus", paint="fixed", lamp=(.58, .78), tail_lamp=(.70, 1.02), corner=(.28, .20), nose=(.012, .02), tail=(.0, .0), taper=(.01, .01), crown=.0, crown_roof=.10, cladding=.12))
 CARS["taxi"] = dict(CARS["sedan"], paint="fixed", style=2)
-COLOUR = dict(taxi=(.74, .43, .02), van=(.72, .72, .70), bus=(.55, .05, .04), truck=(.20, .30, .42)); CLASS = dict(truck=15, bus=16); ORDER = ["sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "van", "minibus", "bus", "truck"]
+COLOUR = dict(taxi=(.74, .43, .02), van=(.72, .72, .70), bus=(.55, .05, .04), truck=(.20, .30, .42), school=(.80, .42, .02), box=(.74, .75, .76)); CLASS = dict(truck=15, bus=16, school=16, box=15); ORDER = ["sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "van", "minibus", "bus", "truck",
+         "crossover", "esuv", "bigsuv", "offroad", "compact", "hothatch", "fastback", "saloon", "classic",
+         "boxy", "mpv", "panel", "kei", "minitruck", "school", "box"]   # those of the second and third line only exist as models
 SIZE = dict(  # low corner and extent of the box around each, mirrors included; the engine takes the size of its cars from there
     sedan=((-2.349, -1.095, 0.001), (4.696, 2.19, 1.4638)),
     coupe=((-2.249, -1.105, 0.001), (4.496, 2.21, 1.3535)),
@@ -209,6 +250,12 @@ SIZE = dict(  # low corner and extent of the box around each, mirrors included; 
     bus=((-5.824, -1.425, 0.0014), (11.646, 2.85, 3.0906)),
     truck=((-3.824, -1.275, 0.0013), (7.646, 2.55, 3.1987)))
 
+SEATS = dict(  # what seats() says, for the kinds that only exist as models
+    crossover=(-0.1, 1.36, 2., .81), esuv=(-0.1, 1.36, 2., .84), bigsuv=(-0.05, 1.48, 3., .86), offroad=(-0.2, 1.51, 2., .86), compact=(-0.23, 1.20, 2., .77),
+    hothatch=(-0.38, 1.14, 2., .79), fastback=(-0.07, 1.17, 2., .82), saloon=(-0.07, 1.22, 2., .81), classic=(-0.22, 1.22, 2., .78), boxy=(-0.12, 1.44, 3., .70),
+    mpv=(0.02, 1.30, 3., .85), panel=(-0.28, 1.44, 1., .86), kei=(0.12, 1.53, 2., .73), minitruck=(0.92, 1.60, 1., .78), school=(1.0, 2.05, 6., 1.08), box=(1.25, 1.58, 1., .88))
+MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
+WHEELS, STYLE, HEAVY = ("sedan", "wagon", "pickup", "crossover", "esuv", "bigsuv", "saloon"), dict(sedan=1, hatch=2, coupe=1, minibus=2, fastback=1, hothatch=1, compact=2, mpv=2, offroad=1), ("bus", "truck", "school", "box")   # those that take the wheels of the modelled SUV; spokes of the others
 BOUNDS = {}
 def fit(M, name, detail):
     """Stretches the body, by a percent or so, to fill its box exactly. All levels are stretched like the finest one."""
@@ -219,6 +266,7 @@ def fit(M, name, detail):
 def seats(name):
     """For the glass: where the first row's backs stand, how high the seats are, how many rows, half the width inside. See cabin() in shade.comp."""
     if name == "truck": return 2.93, 1.66, 1., 1.0
+    if name not in CARS: return SEATS[name]
     c = CARS[name]; return c["cabin"][1] - (.35 if name != "bus" else 1.1), float(at(curve(c["belt"]), 0.)) + (.24 if name != "bus" else .42), dict(pickup=1., van=1., minibus=3., bus=11.).get(name, 2.), c["W"] / 2 - .12
 def truck(detail):
     """A cab in front of a box body."""
@@ -282,30 +330,54 @@ def clusters(P, F):
 def samples(L, step=.03):
     """Points spread over the surface, to measure how far two levels lie apart."""
     P = np.concatenate([p[F].reshape(-1, 3, 3) for _, _, p, _, F in L]); a = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2; n = np.maximum(np.ceil(a / step ** 2 * 2).astype(int), 1); i = np.repeat(np.arange(len(P)), n); r = np.random.default_rng(1).random((len(i), 2)); r[r.sum(1) > 1] = 1 - r[r.sum(1) > 1]; return P[i, 0] + (P[i, 1] - P[i, 0]) * r[:, :1] + (P[i, 2] - P[i, 0]) * r[:, 1:]
+def modelled(name, d):
+    """A car made by hand instead, from tools/models (see tools/car_suv.py): its body, and one wheel put in the four places."""
+    z = np.load(f"{MODELS}/{name}.npz"); M = Mesh(); put = lambda P, F, m, w: [M.add(str(k), P, F[m == k], w) for k in np.unique(m)]; full = z["P0"]; e = np.ptp(full, axis=0); low, e = map(np.float64, SIZE.get(name, (-e / 2, e))); mid = (full.max(0) + full.min(0)) / 2; k = np.minimum(1, e / np.ptp(full, axis=0)); k[2] = 1; mid[2] = 0; mid[1] = 0
+    body = (z[f"P{d}"] - mid) * k + (low + e / 2) * [1, 1, 0]; body[:, :2] = np.clip(body[:, :2], low[:2], (low + e)[:2]); put(body, z[f"F{d}"], z[f"M{d}"], None); hubs = np.float64(z["hubs"]); hubs[:, 0] = (hubs[:, 0] - mid[0]) * k[0] + low[0] + e[0] / 2   # never outside the box the engine drives
+    rims = np.load(f"{MODELS}/suv.npz") if name in WHEELS and os.path.exists(f"{MODELS}/suv.npz") else z if "p0" in z else None; tw = .30 if name in HEAVY else .22
+    for i, h in enumerate(hubs):
+        for sd in (1, -1):
+            if rims is None: wheel(M, (h[0], sd * (h[1] - .012 - tw / 2), h[2]), h[2], tw, sd, i == 0, d, STYLE.get(name, 0), heavy=name in HEAVY); continue
+            k = 1. if rims is z else h[2] / float(rims["hubs"][0][2]); p = rims[f"p{d}"] * k; y = h[1] if rims is z else h[1] - float(rims["p0"][:, 1].max()) * k; c = h[0], y * sd, h[2]; F = rims[f"f{d}"]; put(p * [1, sd, 1] + c, F if sd > 0 else F[:, ::-1], rims[f"m{d}"], (c, 2 if i == 0 else 1, h[2]))
+    return M
 def work(name):
     """All levels of a car: [(error, [(material, wheel, P, N, clusters)])]."""
-    L = [level(build(name, d)) for d in range(4)]; full = samples(L[0], .02); err = 0.; out = []
+    L = [level(modelled(name, d) if os.path.exists(f"{MODELS}/{name}.npz") else build(name, d)) for d in range(4)]; full = samples(L[0], .02); err = 0.; out = []
     for d, q in enumerate(L):
         if d: err = max(float(np.quantile(cKDTree(samples(q, .012)).query(full)[0], .98)), err * 1.6, (0, .006, .025, .07)[d])
         out.append((err, [(m, w, P, N, clusters(P, F)) for m, w, P, N, F in q]))
     return out
-def write(path):
+def write(path, order=ORDER, work=work):
     """Header 'LSCR', sizes in bytes, then materials, meshes and meshlets in the layout of the pack, vertices of 8 and triangles of 3 bytes (see Pack::new_cars)."""
     names, mats, meshes, lets, vb, tb = {}, [], [], [], [], []; nv = nt = 0
     def mat(m, car):
         key = (m, CLASS.get(car, 14), COLOUR[car] if m == "fixed" else None)
         if key not in names: c, rough, metal, fl, emit, lamp = MATS[m]; names[key] = len(mats); mats.append(struct.pack("4f4f4I2IfI", *(key[2] or c), 0., rough, metal, 1., 1., *(0xffffffff,) * 4, key[1], fl, emit, lamp))
         return names[key]
-    with Pool(min(6, cpu_count())) as pool: made = pool.map(work, ORDER, 1)
-    for name, L in zip(ORDER, made):
+    with Pool(min(6, cpu_count())) as pool: made = pool.map(work, order, 1)
+    for name, L in zip(order, made):
         lo = np.min([p.min(0) for _, q in L for _, _, p, _, _ in q], 0); hi = np.max([p.max(0) for _, q in L for _, _, p, _, _ in q], 0); (a, e) = SIZE.get(name, (lo, hi - lo)); glass = seats(name); a, e = np.float64(a), np.float64(e)
         if (lo < a - 1e-4).any() or (hi > a + e + 1e-4).any(): print("  OUTSIDE", name, lo - a, a + e - hi)
         a, e = np.minimum(lo, a), np.maximum(hi, a + e) - np.minimum(lo, a); table = []
         for err, q in L:
             first, tris = len(lets), 0
             for m, w, P, N, groups in q:
+                # Reuse non-wheel meshlet metadata for markings in fitted vehicle coordinates.
+                # Front and rear plates sit at different heights. Both halves share the same bounds.
+                if m == "plate":
+                    def plate_bounds(front):
+                        points = P[(P[:, 0] > 0) == front]
+                        if not len(points):
+                            return 0., .11
+                        z = points[:, 2]
+                        return (z.min() + z.max()) * .5, max(z.max() - z.min(), .01)
+                    marking = (*plate_bounds(True), *plate_bounds(False))
+                elif m in ("head", "tail", "left", "right", "back"):
+                    marking = (P[:, 2].min(), P[:, 2].max(), abs(P[:, 1]).min(), abs(P[:, 1]).max())
+                else:
+                    marking = glass
                 for v, t in groups:
-                    p = P[v]; c = (p.min(0) + p.max(0)) / 2; rad = np.linalg.norm(p - c, axis=1).max(); fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); fn = fn / (np.linalg.norm(fn, axis=1, keepdims=True) + 1e-15); ax, cut, uv = np.float64([0, 0, 1]), 1., glass
+                    p = P[v]; c = (p.min(0) + p.max(0)) / 2; rad = np.linalg.norm(p - c, axis=1).max(); fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); fn = fn / (np.linalg.norm(fn, axis=1, keepdims=True) + 1e-15); ax, cut, uv = np.float64([0, 0, 1]), 1., marking
                     if w is None: s = fn.sum(0); s /= max(np.linalg.norm(s), 1e-9); k = (fn @ s).min(); ax, cut = (s, np.sqrt(max(1 - k * k, 0))) if k > .1 else (ax, cut)
                     else: c, rad, uv = np.float64(w[0]), np.linalg.norm(p - w[0], axis=1).max(), (*w[0], -float(w[1]))   # turns: its place is the whole wheel, and it faces every way
                     lets.append(struct.pack("4f4f4f4I", *c, rad * 1.0001 + 1e-4, *ax, min(cut + 2e-3, 1.), *uv, nv, nt, len(v) | len(t) << 8, mat(m, name))); o = np.zeros(len(v), np.dtype([("p", "<u2", 3), ("n", "i1", 2)])); o["p"] = np.round((p - a) / e * 65535); o["n"] = oct8(N[v]); vb.append(o.tobytes()); tb.append(t.astype(np.uint8).tobytes()); nv += len(v); nt += len(t); tris += len(t)

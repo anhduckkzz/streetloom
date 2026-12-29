@@ -8,9 +8,11 @@ pub const N: usize = 2048;
 #[derive(Clone, Copy, Debug)] pub struct LensCfg { pub kind: u32, pub f: [f64; 2], pub c: [f64; 2], pub k: [f64; 6], pub fov: f64 }
 /// One ordinary view: axes in the camera's frame (x right, y down, z forward), half its size as a slope, and its pixels.
 #[derive(Clone, Debug)] pub struct Face { pub right: [f64; 3], pub down: [f64; 3], pub fwd: [f64; 3], pub tan: [f64; 2], pub px: [u32; 2] }
-#[derive(Clone, Debug)] pub struct Lens { pub f: [f64; 2], pub c: [f64; 2], /** Largest distance in the picture and largest angle, both in the units of the tables. */ pub far: f64, pub most: f64, pub angle: Vec<f32>, pub radius: Vec<f32>, pub faces: Vec<Face> }
+#[derive(Clone, Debug)] pub struct Lens { pub f: [f64; 2], pub c: [f64; 2], /** Largest distance in the picture and largest angle, both in the units of the tables. */ pub far: f64, pub most: f64, /** Where the tables end, a little past `most`. */ pub end: f64, pub angle: Vec<f32>, pub radius: Vec<f32>, pub faces: Vec<Face> }
 
 fn forward(l: &LensCfg, a: f64) -> f64 { let (k, a2) = (l.k, a * a); match l.kind { 1 => a, 2 => a * (1.0 + a2 * (k[0] + a2 * (k[1] + a2 * (k[2] + a2 * k[3])))), 4 => { let t = a.tan(); let t2 = t * t; t * (1.0 + t2 * (k[0] + t2 * (k[1] + t2 * k[2]))) } 5 => 2.0 * (a * 0.5).tan(), _ => 2.0 * (a * 0.5).sin() } }
+/// A little past the edge, but not where the curve of a narrow lens has already turned back.
+fn end(l: &LensCfg) -> f64 { let most = l.fov.to_radians() * 0.5; let last = (most + 0.15).min(if l.kind == 4 { 1.55 } else { 3.1 }); if l.kind == 3 { return last } let at = |i: usize| most + (last - most) * i as f64 / 400.0; (1..=400).find(|i| forward(l, at(*i)) <= forward(l, at(*i - 1))).map_or(last, |i| at(i - 1).max(most + 1e-6)) }
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 
 impl Lens {
@@ -20,12 +22,11 @@ impl Lens {
         let mut f = l.f; if l.kind == 3 { f = [1.0; 2] } else if f[0] <= 0.0 { f = [w as f64 * 0.5 / forward(l, most); 2] } else if f[1] <= 0.0 { f[1] = f[0] } if !(f[0].is_finite() && f[0] > 0.0) { return Err("this lens cannot have such a field of view".into()) }
         let far = [[0.0, 0.0], [w as f64, 0.0], [0.0, h as f64], [w as f64, h as f64]].iter().map(|p| ((p[0] - c[0]) / f[0]).hypot((p[1] - c[1]) / f[1])).fold(0.0, f64::max) * 1.01 + 2.0 / f[0].min(f[1]);
         // The angle for each distance and the other way round. A little past the edge both go on, so that differences between neighbours stay sensible there.
-        let end = (most + 0.15).min(if l.kind == 4 { 1.55 } else { 3.1 }); let poly = |r: f64| l.k.iter().rev().fold(0.0, |s, k| s * r + k); let angle_at = |r: f64| -> f64 { if l.kind == 3 { return poly(r) } let (mut a, mut b) = (0.0, end); if forward(l, b) <= r { return end } for _ in 0..60 { let m = 0.5 * (a + b); if forward(l, m) < r { a = m } else { b = m } } 0.5 * (a + b) };
+        let end = end(l); let poly = |r: f64| l.k.iter().rev().fold(0.0, |s, k| s * r + k); let angle_at = |r: f64| -> f64 { if l.kind == 3 { return poly(r) } let (mut a, mut b) = (0.0, end); if forward(l, b) <= r { return end } for _ in 0..60 { let m = 0.5 * (a + b); if forward(l, m) < r { a = m } else { b = m } } 0.5 * (a + b) };
         let angle: Vec<f64> = (0..N).map(|i| angle_at(far * i as f64 / (N - 1) as f64)).collect(); for (i, v) in angle.windows(2).enumerate() { if v[0] < most && v[1] <= v[0] { return Err(format!("this lens folds back on itself {:.0} pixels from the centre; give it a smaller field of view", far * i as f64 / (N - 1) as f64 * f[0]).into()) } }
         let radius = (0..N).map(|i| { let a = end * i as f64 / (N - 1) as f64; if l.kind != 3 { return forward(l, a) as f32 } let j = angle.partition_point(|v| *v < a).clamp(1, N - 1); let (p, q) = (angle[j - 1], angle[j]); ((j as f64 - 1.0 + ((a - p) / (q - p).max(1e-12)).clamp(0.0, 4.0)) * far / (N - 1) as f64) as f32 }).collect();
-        let mut o = Lens { f, c, far, most, angle: angle.iter().map(|v| *v as f32).collect(), radius, faces: vec![] }; o.faces = o.cover(w, h)?; Ok(o)
+        let mut o = Lens { f, c, far, most, end, angle: angle.iter().map(|v| *v as f32).collect(), radius, faces: vec![] }; o.faces = o.cover(w, h)?; Ok(o)
     }
-    pub fn end(&self, l: &LensCfg) -> f64 { (l.fov.to_radians() * 0.5 + 0.15).min(if l.kind == 4 { 1.55 } else { 3.1 }) }
     /// Direction in the camera's frame of a point of the picture, and whether the lens sees it.
     pub fn ray(&self, x: f64, y: f64) -> ([f64; 3], bool) {
         let u = [(x - self.c[0]) / self.f[0], (y - self.c[1]) / self.f[1]]; let r = u[0].hypot(u[1]); let t = r / self.far * (N - 1) as f64; let i = (t as usize).min(N - 2); let a = self.angle[i] as f64 + (self.angle[i + 1] - self.angle[i]) as f64 * (t - i as f64); let s = if r > 1e-9 { a.sin() / r } else { 1.0 }; ([u[0] * s, u[1] * s, a.cos()], a <= self.most)
@@ -52,8 +53,8 @@ impl Lens {
 #[cfg(test)] mod tests {
     use super::*;
     fn cases() -> Vec<(LensCfg, u32, u32)> { let l = |kind, fov, k: [f64; 6], f| LensCfg { kind, f: [f; 2], c: [0.0; 2], k, fov };
-        vec![(l(1, 190.0, [0.0; 6], 0.0), 1280, 960), (l(1, 180.0, [0.0; 6], 0.0), 800, 800), (l(2, 185.0, [-0.02, 0.004, -0.002, 0.0002, 0.0, 0.0], 330.0), 1280, 966), (l(3, 120.0, [0.0, 0.0011, 0.0, 2e-11, 0.0, 0.0], 0.0), 1920, 1208), (l(4, 100.0, [-0.05, 0.004, 0.0, 0.0, 0.0, 0.0], 0.0), 1600, 900), (l(5, 200.0, [0.0; 6], 0.0), 600, 600), (l(6, 180.0, [0.0; 6], 0.0), 700, 500), (l(1, 70.0, [0.0; 6], 0.0), 640, 360)] }
-    #[test] fn a_point_comes_back() { for (c, w, h) in cases() { let l = Lens::new(&c, w, h).unwrap(); let mut worst = 0f64; for y in (0..h).step_by(37) { for x in (0..w).step_by(31) { let p = [x as f64 + 0.5, y as f64 + 0.5]; let (d, ok) = l.ray(p[0], p[1]); if !ok { continue } let q = l.point(d, l.end(&c)); worst = worst.max((q[0] - p[0]).hypot(q[1] - p[1])) } } assert!(worst < 0.02, "lens {} is off by {worst} px", c.kind) } }
+        vec![(l(1, 190.0, [0.0; 6], 0.0), 1280, 960), (l(1, 180.0, [0.0; 6], 0.0), 800, 800), (l(2, 185.0, [-0.02, 0.004, -0.002, 0.0002, 0.0, 0.0], 330.0), 1280, 966), (l(3, 120.0, [0.0, 0.0011, 0.0, 2e-11, 0.0, 0.0], 0.0), 1920, 1208), (l(4, 100.0, [-0.05, 0.004, 0.0, 0.0, 0.0, 0.0], 0.0), 1600, 900), (l(5, 200.0, [0.0; 6], 0.0), 600, 600), (l(6, 180.0, [0.0; 6], 0.0), 700, 500), (l(1, 70.0, [0.0; 6], 0.0), 640, 360), (l(2, 34.8, [0.231523, -8.797345, 159.221568, -1036.335972, 0.0, 0.0], 3682.88), 1920, 1080)] }
+    #[test] fn a_point_comes_back() { for (c, w, h) in cases() { let l = Lens::new(&c, w, h).unwrap(); let mut worst = 0f64; for y in (0..h).step_by(37) { for x in (0..w).step_by(31) { let p = [x as f64 + 0.5, y as f64 + 0.5]; let (d, ok) = l.ray(p[0], p[1]); if !ok { continue } let q = l.point(d, l.end); worst = worst.max((q[0] - p[0]).hypot(q[1] - p[1])) } } assert!(worst < 0.02, "lens {} is off by {worst} px", c.kind) } }
     /// No sample of any pixel may fall outside the view it is looked up in, and views must be at least as fine as the picture.
     #[test] fn views_cover_the_picture() { for (c, w, h) in cases() { let l = Lens::new(&c, w, h).unwrap(); let n: u64 = l.faces.iter().map(|f| f.px[0] as u64 * f.px[1] as u64).sum(); println!("lens {} fov {}: {} views, {:.2} pixels drawn per pixel, {:?}", c.kind, c.fov, l.faces.len(), n as f64 / (w * h) as f64, l.faces.iter().map(|f| f.px).collect::<Vec<_>>());
         for y in 0..h { for x in (y % 3..w).step_by(3) { let (d, ok) = l.ray(x as f64 + 0.5, y as f64 + 0.5); if !ok { continue } let f = &l.faces[Lens::owner(&l.faces, d)]; let at = |x: f64, y: f64| { let d = l.ray(x, y).0; let z = dot(d, f.fwd); assert!(z > 0.05); [dot(d, f.right) / z / f.tan[0], dot(d, f.down) / z / f.tan[1]] };

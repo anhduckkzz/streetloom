@@ -55,3 +55,21 @@ def test_radar_realistic_sees_cars_farther_than_walls():
 def test_bad_settings():
     for bad in ("nosuch", dict(colour=1), dict(steps=0)):
         with pytest.raises(ValueError): streetloom.make(lidar=bad, **K)
+
+@pytest.mark.parametrize("what", ("cyclist", "person"))
+def test_lidar_sees_riders_and_who_lies_on_the_road(what):
+    """Their shapes are made when they are needed: in every step there must be points on them, near where they are."""
+    env = streetloom.make(lidar=dict(beams=128, steps=2048, lower=-25., upper=5.), vehicles=6, pedestrians=6, **K); env.reset(seed=3); w = env.world(); w.clear(); a = w.car(ahead=13, speed=4., kind="cyclist") if what == "cyclist" else w.person(w.point(11, 0), w.point(11, 9), pace=1.4)
+    for t in range(60):
+        if t == 8: a.fall()
+        o = env.step(np.float32([[-1., 0.]]))[0]; tag = o["lidar_tag"][0]; seen = (cloud(o)[:, 3] > 0) & np.isin(tag[:, 0], (12, 13)); assert seen.sum() > 25, t; p = (w.people() or [a])[0]; q = cloud(o)[seen].mean(0); assert math.hypot(q[0] - p.ahead, q[1] - p.left) < 1.6, (t, q, p.ahead, p.left)
+    env.close()
+
+def test_more_people_fall_than_there_was_room_for():
+    """The tables grow while people fall one after the other, and LiDAR goes on seeing them all."""
+    env = streetloom.make(lidar=dict(beams=128, steps=2048, lower=-25., upper=5.), vehicles=4, pedestrians=30, **K); env.reset(seed=3); w = env.world(); w.clear(); stop = np.float32([[-1., 0.]])
+    who = [w.person(w.point(7 + 2.5 * (k // 5), 2. * (k % 5) - 4), w.point(60, 2. * (k % 5) - 4), pace=.5) for k in range(20)]
+    for t in range(60):
+        if t % 2 == 0 and t // 2 < len(who): who[t // 2].fall(1 - t % 4)
+        o = env.step(stop)[0]
+    p = cloud(o); tag = o["lidar_tag"][0]; seen = p[(p[:, 3] > 0) & (tag[:, 0] == 12)][:, :2]; near = [int((np.linalg.norm(seen - [q.ahead, q.left], axis=1) < 1.2).sum()) for q in w.people()]; assert len(near) == 20 and min(near) > 0, near; env.close()

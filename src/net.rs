@@ -1,6 +1,6 @@
 //! The lane network that traffic, pedestrians and the ego follow. Built from the repeating grid city or from an OpenDRIVE map;
 //! nothing beyond this file knows which. Positions are in metres in the city, which repeats every `size` metres.
-use crate::{gpu::R, scene::{ROAD, TILE}, xodr::{Map, Road}};
+use crate::{gpu::R, scene::{ROAD, TILE}, xodr::{Build, Map, Road}};
 use std::{collections::HashMap, f64::consts::{FRAC_PI_2 as Q, PI, TAU}};
 
 pub const GREEN: f64 = 13.0; pub const YELLOW: f64 = 3.0; pub const PHASE: f64 = 18.0; pub const NONE: u32 = u32::MAX;
@@ -11,8 +11,12 @@ pub const GREEN: f64 = 13.0; pub const YELLOW: f64 = 3.0; pub const PHASE: f64 =
 /// other path, and may reach onto the lanes before and after. One for each pair of sizes: 0 cars, 1 long one there, 2 long one here, 3 both.
 #[derive(Clone, Copy, Debug)] pub struct Conflict { pub other: u32, pub zone: [[f32; 4]; 4] }
 /// Length and width of the two sizes, with room to spare.
-pub const SIZES: [(f64, f64); 2] = [(5.5, 2.3), (12.1, 2.9)]; /// How far zones reach beyond a way.
+pub const SIZES: [(f64, f64); 2] = [(5.5, 2.3), (12.1, 2.9)]; /// A real long vehicle.
+pub const LONG: (f64, f64) = (11.5, 2.5);
+/// How far zones reach beyond a way.
 pub const BEYOND: f64 = 7.0;
+/// A long vehicle begins to move over this far before a turn, and at least the length of the longest is needed for it.
+pub const SWING: f64 = 15.0;
 /// One lane from junction to junction, or one way through a junction.
 #[derive(Clone, Debug, Default)] pub struct Path {
     pub len: f64, step: f64, at: Vec<Pose>, pub width: f64, pub next: Vec<u32>, pub prev: Vec<u32>, /** Set for ways through a junction. */ pub junction: Option<u32>,
@@ -23,13 +27,17 @@ pub const BEYOND: f64 = 7.0;
 /// A lane in the same direction next to this one, from `from` to `to`, where the line between them may be crossed. `at`: the same two places on the other lane.
 #[derive(Clone, Copy, Debug)] pub struct Beside { pub other: u32, pub from: f64, pub to: f64, pub at: [f64; 2], pub left: bool }
 #[derive(Clone, Debug, Default)] pub struct Junction { pub x: f64, pub y: f64, pub r: f64, pub phases: u8, pub offset: f64, pub ways: Vec<u32> }
+/// What a line of the lane map is: the middle of a lane, the line between two lanes of one direction, between two directions, the edge of the road, a way through a junction, a crossing, where drivers stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)] pub enum LineKind { Centre, Divider, Middle, Edge, Way, Crossing, Stop }
+/// `id`: the lane it belongs to, or the crossing.
+#[derive(Clone, Debug)] pub struct Line { pub kind: LineKind, pub id: u32, pub at: Vec<[f64; 3]> }
 /// A pavement or a crossing, walked in both directions.
 #[derive(Clone, Debug, Default)] pub struct Walk { pub len: f64, at: Vec<[f64; 4]>, pub ends: [u32; 2], pub crossing: Option<u32> }
 #[derive(Clone, Debug, Default)] pub struct Crossing { pub walk: u32, /** Metres from its ends to the kerb. */ pub kerb: f64, /** The light of the traffic it crosses. */ pub light: Option<(u32, u8)>, pub hits: Vec<(u32, f64, f64)> }
 #[derive(Clone, Copy, Debug)] pub struct Post { pub x: f64, pub y: f64, pub z: f64, pub yaw: f64, pub junction: u32, pub phase: u8 }
 /// Part of the ground: corners in order, heights, may one drive there.
-#[derive(Clone, Copy, Debug)] pub struct Quad { pub p: [[f64; 3]; 4], pub road: bool }
-#[derive(Default)] pub struct Net { pub side: usize, pub size: f64, pub grid: bool, /** Most lanes lead to an end of the map: traffic leaves there, and trips finish. */ pub open: bool, pub paths: Vec<Path>, pub junctions: Vec<Junction>, pub walks: Vec<Walk>, pub crossings: Vec<Crossing>, pub nodes: Vec<Vec<(u32, bool)>>, pub posts: Vec<Post>, pub quads: Vec<Quad>, quad_cells: HashMap<(i32, i32), Vec<u32>>, /** Road between the ways of junctions, which no lane covers. */ pub fills: Vec<(u32, [[f64; 3]; 4])>, /** Per 64 m cell: places on lanes and on pavements, and the posts, nearest first. */ pub places: Vec<Vec<(u32, f64)>>, pub strolls: Vec<Vec<(u32, f64)>>, near_posts: Vec<Vec<u32>>, /** What was moved: map origin in the city. */ pub origin: [f64; 2] }
+#[derive(Clone, Copy, Debug)] pub struct Quad { pub p: [[f64; 3]; 4], pub road: bool, /** Part of a bridge, tunnel or cut. */ pub work: Option<Build> }
+#[derive(Default)] pub struct Net { pub side: usize, pub size: f64, pub grid: bool, /** Most lanes lead to an end of the map: traffic leaves there, and trips finish. */ pub open: bool, pub paths: Vec<Path>, pub junctions: Vec<Junction>, pub walks: Vec<Walk>, pub crossings: Vec<Crossing>, pub nodes: Vec<Vec<(u32, bool)>>, pub posts: Vec<Post>, pub quads: Vec<Quad>, quad_cells: HashMap<(i32, i32), Vec<u32>>, /** Road between the ways of junctions, which no lane covers. */ pub fills: Vec<(u32, [[f64; 3]; 4])>, /** Where those end on open land; the road is on the left. */ pub rims: Vec<(u32, [[f64; 3]; 2])>, /** Per 64 m cell: places on lanes and on pavements, and the posts, nearest first. */ pub places: Vec<Vec<(u32, f64)>>, pub strolls: Vec<Vec<(u32, f64)>>, near_posts: Vec<Vec<u32>>, /** Courses of ferries on the water. */ pub ferries: Vec<Vec<[f64; 3]>>, /** What was moved: map origin in the city. */ pub origin: [f64; 2], /** What is beside roads and pavements. */ pub land: Option<std::sync::Arc<crate::ground::Land>> }
 const CELL: f64 = 64.0;
 
 pub fn wrap(a: f64, size: f64) -> f64 { a - (a / size).round() * size }
@@ -62,6 +70,14 @@ impl Path {
         let room = 0.5 * (self.width - w) - 0.05; let near = (s.min(self.len - s) / 10.0).clamp(0.0, 1.0); if room <= 0.0 || near == 0.0 || self.at.len() < 3 { return 0.0 }
         let (a, m, b) = (self.pose(s - 0.5 * l), self.pose(s), self.pose(s + 0.5 * l)); let (sn, cs) = m.yaw.sin_cos(); (0.5 * ((0.5 * (a.y + b.y) - m.y) * cs - (0.5 * (a.x + b.x) - m.x) * sn)).clamp(-room, room) * near * near * (3.0 - 2.0 * near)
     }
+    /// Metres to the left, and the change of that per metre, by which a vehicle this long swings out where this way through a junction begins to turn, `s` metres
+    /// after its start: outwards first, as far as the lane before has room, to the left then a little further (to the right there may be people on the pavement), back in the middle by the half of the turn. Before the start, `s` below 0, it moves over.
+    /// `lane`: width of the lane before. Its corners, which turn with it, stay in that lane too.
+    pub fn swing(&self, s: f64, l: f64, w: f64, lane: f64) -> (f64, f64) {
+        let turn = self.at[self.at.len() - 1].yaw - self.at[0].yaw; if self.junction.is_none() || turn.abs() < 0.6 || l <= 6.0 || s <= -SWING || s >= 0.6 * self.len { return (0.0, 0.0) }
+        let most = (0.25 * (l - 6.0)).min(1.5); let n = 0.6 * self.len; let corner = (1.0 + 0.75 * l / SWING).max(0.9 + 0.57 * l / n); let first = most.min((0.5 * (lane.min(self.width) - w) - 0.05) / corner).max(0.0); let more = if turn > 0.0 { 0.0 } else { (most - first).min(0.035 * self.len).min(0.25 / (1.0 + 1.57 * l / n)) }; let smooth = |u: f64| (u * u * (3.0 - 2.0 * u), 6.0 * u * (1.0 - u));
+        let (y, t) = if s < 0.0 { let (a, b) = smooth(1.0 + s / SWING); (first * a, first * b / SWING) } else { let u = s / n; let (a, b) = smooth(u); (first * (1.0 - a) + more * (PI * u).sin().powi(2), -first * b / n + more * PI / n * (TAU * u).sin()) }; (-turn.signum() * y, -turn.signum() * t)
+    }
     /// Speed at which the tightest bend, measured over 3 m, needs 2.2 m/s² sideways.
     fn sharpest(&self) -> f64 { let mut v: f64 = 99.0; let k = (3.0 / self.step).ceil() as usize; if self.at.len() > k { for i in 0..self.at.len() - k { let c = (self.at[i + k].yaw - self.at[i].yaw).abs() / (k as f64 * self.step); if c > 1e-4 { v = v.min((2.2 / c).sqrt()) } } } v.max(3.0) }
     /// World point -> (s, metres to the left). The ends go on straight. `hint`: search only near this s.
@@ -70,6 +86,34 @@ impl Path {
         for i in lo..hi { let (a, b) = (&self.at[i], &self.at[i + 1]); let (dx, dy) = (b.x - a.x, b.y - a.y); let l = dx.hypot(dy).max(1e-9); let (ux, uy) = (dx / l, dy / l); let (px, py) = (wrap(x - a.x, size), wrap(y - a.y, size)); let mut t = px * ux + py * uy; if i > 0 { t = t.max(0.0) } if i + 1 < n { t = t.min(l) }
             let (ex, ey) = (px - t * ux, py - t * uy); let d = ex.hypot(ey); if d < best.0 { best = (d, i as f64 * self.step + t / l * self.step, ux * py - uy * px) } }
         if n > 1 { for _ in 0..2 { let q = self.pose(best.1); let (sn, c) = q.yaw.sin_cos(); let (px, py) = (wrap(x - q.x, size), wrap(y - q.y, size)); best.1 += px * c + py * sn; best.2 = c * py - sn * px } } (best.1, best.2)
+    }
+}
+impl Net {
+    /// Where the middle of a vehicle this long is that follows `path` and goes on to `next`: metres to the left of the path, and the change of that per metre. See `Path::lean` and `Path::swing`.
+    pub fn long(&self, path: u32, next: u32, s: f64, l: f64, w: f64) -> (f64, f64) {
+        let p = &self.paths[path as usize]; let lean = p.lean(s, l, w); let (y, t) = if p.junction.is_some() { p.swing(s, l, w, self.lane_before(p)) } else if next != NONE && p.len > SWING && s > p.len - SWING { let q = &self.paths[next as usize]; q.swing(s - p.len, l, w, Self::room(p)) } else { return (lean, 0.0) }; let room = 0.5 * (p.width - w) - 0.05; (if p.junction.is_none() && room > 0.0 && lean != 0.0 { (lean + y).clamp(-room, room) } else { lean + y }, t)
+    }
+    /// The width of a lane as far as it can be used to swing out at its end: nothing if it is too short to move over in, or bends there, where the corners of a long vehicle already need the room.
+    fn room(b: &Path) -> f64 { let end = b.pose(b.len).yaw; if b.len > SWING && [7.0, 14.0, 21.0].iter().all(|d| (b.pose((b.len - d).max(0.0)).yaw - end).abs() < 0.06) { b.width } else { 0.0 } }
+    fn lane_before(&self, p: &Path) -> f64 { p.prev.first().map_or(0.0, |b| Self::room(&self.paths[*b as usize])) }
+    /// The pose of `path` with that applied.
+    fn long_pose(&self, path: u32, next: u32, s: f64, l: f64, w: f64) -> Pose { let mut q = self.paths[path as usize].pose(s); let (y, t) = self.long(path, next, s, l, w); let (sn, c) = q.yaw.sin_cos(); q.x -= sn * y; q.y += c * y; q.yaw += t.atan(); q }
+}
+impl Net {
+    /// The lane map: every lane with its borders, the ways through the junctions, the crossings and the places to stop, as lines with a point every 2 m or less. A border shared by two lanes comes once.
+    pub fn lines(&self) -> Vec<Line> {
+        use LineKind::*; let steps = |p: &Path| { let l = p.len; let n = (l / 2.0).ceil().max(1.0) as usize; (0..=n).map(move |k| l * k as f64 / n as f64) }; let off = |q: &Pose, y: f64| { let (s, c) = q.yaw.sin_cos(); [q.x - s * y, q.y + c * y, q.z + q.bank * y] };
+        let cell = |x: f64, y: f64| ((x.rem_euclid(self.size) / 4.0) as i32, (y.rem_euclid(self.size) / 4.0) as i32); let round = (self.size / 4.0).ceil() as i32; let mut near: HashMap<(i32, i32), Vec<(u32, Pose, f64)>> = HashMap::new(); let mut out = vec![];
+        for (i, p) in self.paths.iter().enumerate().filter(|(_, p)| p.junction.is_none()) { for s in steps(p) { let q = p.pose(s); near.entry(cell(q.x, q.y)).or_default().push((i as u32, q, p.width)) } }
+        // The lane whose border lies at `e`, seen from lane `i`, and whether it goes the same way.
+        let other = |i: u32, e: [f64; 3], yaw: f64, side: f64| { let c = cell(e[0], e[1]); let mut best: Option<(f64, u32, bool)> = None; for dy in -1..=1 { for dx in -1..=1 { for (j, q, w) in near.get(&((c.0 + dx).rem_euclid(round), (c.1 + dy).rem_euclid(round))).into_iter().flatten() { if *j == i || (q.z - e[2]).abs() > 2.0 { continue }
+            let (x, y) = (wrap(e[0] - q.x, self.size), wrap(e[1] - q.y, self.size)); let (s, k) = q.yaw.sin_cos(); let turn = (yaw - q.yaw).cos(); if (x * yaw.sin() - y * yaw.cos()) * side <= 0.0 { continue } let d = ((y * k - x * s).abs() - 0.5 * w).abs(); if turn.abs() > 0.9 && (x * k + y * s).abs() < 1.6 && d < 0.6 && best.is_none_or(|b| d < b.0) { best = Some((d, *j, turn > 0.0)) } } } } best };
+        for (i, p) in self.paths.iter().enumerate() { let i = i as u32; let at: Vec<Pose> = steps(p).map(|s| p.pose(s)).collect(); out.push(Line { kind: if p.junction.is_some() { Way } else { Centre }, id: i, at: at.iter().map(|q| [q.x, q.y, q.z]).collect() }); if p.junction.is_some() { continue }
+            for side in [0.5, -0.5] { let mut line: Option<Line> = None; for q in &at { let e = off(q, side * p.width); let (kind, mine) = match other(i, e, q.yaw, side) { None => (Edge, true), Some((_, j, same)) => (if same { Divider } else { Middle }, i < j) };
+                if let Some(l) = &mut line { if l.kind == kind && mine { l.at.push(e); continue } if l.kind != kind { l.at.push(e) } out.push(line.take().unwrap()) } if mine { line = Some(Line { kind, id: i, at: vec![e] }) } } out.extend(line) }
+            let joins = p.next.iter().map(|n| &self.paths[*n as usize]).any(|n| n.junction.is_some() && (n.light.is_some() || n.rule != Rule::Free)); if joins { let q = p.pose(p.stop); out.push(Line { kind: Stop, id: i, at: vec![off(&q, 0.5 * p.width), off(&q, -0.5 * p.width)] }) } }
+        for (i, c) in self.crossings.iter().enumerate() { let w = &self.walks[c.walk as usize]; out.push(Line { kind: Crossing, id: i as u32, at: [c.kerb, w.len - c.kerb].map(|s| { let q = w.at(s, true); [q[0], q[1], q[2]] }).to_vec() }) }
+        out.retain(|l| l.at.len() > 1); out
     }
 }
 impl Walk {
@@ -89,8 +133,19 @@ impl Net {
     pub fn posts_near(&self, x: f64, y: f64) -> &[u32] { &self.near_posts[self.cell_at(self.cell(x, y))] }
     /// Height of the ground, and whether it is road. None: neither road nor pavement.
     pub fn ground(&self, x: f64, y: f64) -> Option<(f64, bool)> {
-        let (x, y) = (x.rem_euclid(self.size), y.rem_euclid(self.size)); if self.grid { let on = |a: f64| a.rem_euclid(TILE) <= ROAD + 0.05; let r = on(x) || on(y); return Some((if r { 0.0 } else { 0.15 }, r)) }
+        let (x, y) = (x.rem_euclid(self.size), y.rem_euclid(self.size)); if self.grid { let on = |a: f64| a.rem_euclid(TILE) <= ROAD + 0.05; let r = on(x) || on(y); return Some((if r { 0.0 } else { 0.15 }, r)) } // lawns 0.12: see `top`
         let (mut z, mut n, mut road) = (0.0, 0.0, false); for i in self.quad_cells.get(&((x / 8.0) as i32, (y / 8.0) as i32)).into_iter().flatten() { let q = &self.quads[*i as usize]; if let Some(h) = q.height(x, y) { if q.road && !road { (z, n, road) = (0.0, 0.0, true) } if q.road == road { z += h; n += 1.0 } } } (n > 0.0).then(|| (z / n, road))
+    }
+    /// Like `ground`, where roads lie over each other: the one near the height `z`.
+    pub fn floor(&self, x: f64, y: f64, z: f64) -> Option<(f64, bool)> { if self.grid { return self.ground(x, y) }
+        let (x, y) = (x.rem_euclid(self.size), y.rem_euclid(self.size)); let (mut h, mut n, mut road) = (0.0, 0.0, false); for q in self.quads_at(x, y) { if let Some(v) = q.height(x, y).filter(|v| (v - z).abs() < 2.0) { if q.road && !road { (h, n, road) = (0.0, 0.0, true) } if q.road == road { h += v; n += 1.0 } } } (n > 0.0).then(|| (h / n, road)) }
+    pub fn quads_at(&self, x: f64, y: f64) -> impl Iterator<Item = &Quad> { self.quad_cells.get(&((x.rem_euclid(self.size) / 8.0) as i32, (y.rem_euclid(self.size) / 8.0) as i32)).into_iter().flatten().map(|i| &self.quads[*i as usize]) }
+    /// Height of what a wheel at the height `z` would stand on.
+    pub fn stand(&self, x: f64, y: f64, z: f64) -> Option<f64> { if self.grid { return self.top(x, y) } self.floor(x, y, z).map(|g| g.0).or_else(|| self.top(x, y)) }
+    /// Height of whatever a wheel would stand on there.
+    pub fn top(&self, x: f64, y: f64) -> Option<f64> {
+        if self.grid { let deep = |a: f64| { let a = a.rem_euclid(TILE) - ROAD; a > 3.6 && a < TILE - ROAD - 3.6 }; if deep(x) && deep(y) { return Some(0.12) } let q = self.ground(x, y).unwrap(); let edge = |a: f64| { let a = a.rem_euclid(TILE) - ROAD; a < 0.2 || a > TILE - ROAD - 0.2 }; return Some(if !q.1 && (edge(x) || edge(y)) { 0.17 } else { q.0 }) } // kerb stones stand out a little
+        self.ground(x, y).map(|g| g.0).or_else(|| self.land.as_ref().map(|l| l.top(x.rem_euclid(self.size), y.rem_euclid(self.size))))
     }
     pub fn slots(&self, wide: bool) -> usize { if self.posts.is_empty() { 0 } else { (if wide { 100 } else { 36 }).min(self.posts.len()) } }
 
@@ -109,13 +164,13 @@ impl Net {
         for i in 0..n { let nx = self.paths[i].next.clone(); for a in &nx { for b in &nx { if a == b { continue } let (pa, pb) = (&self.paths[*a as usize], &self.paths[*b as usize]); let mut t = 0.0; while t < pa.len { let q = pa.pose(t); if pb.project(q.x, q.y, self.size, Some(t)).1.abs() > 2.7 { break } t += 0.5 } let t = t.min(pa.len); if !self.paths[*a as usize].twins.iter().any(|w| w.0 == *b) { self.paths[*a as usize].twins.push((*b, t)) } } } }
         // Ways through a junction on which vehicles could touch. All junctions of the grid are alike.
         for j in 0..self.junctions.len() { let ways = self.junctions[j].ways.clone(); let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]); for w in &ways { for f in [0.0, 0.5, 1.0] { let p = &self.paths[*w as usize]; let q = p.pose(p.len * f); lo = [lo[0].min(q.x), lo[1].min(q.y)]; hi = [hi[0].max(q.x), hi[1].max(q.y)] } } let q = &mut self.junctions[j]; if !ways.is_empty() { (q.x, q.y) = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5); q.r = (hi[0] - lo[0]).hypot(hi[1] - lo[1]) * 0.5 }
-            if self.grid && j > 0 { let first = self.junctions[0].ways[0]; for (k, w) in ways.iter().enumerate() { let c = self.paths[(first + k as u32) as usize].conflicts.iter().map(|c| Conflict { other: c.other - first + ways[0], ..*c }).collect(); self.paths[*w as usize].conflicts = c } continue }
-            let pts: Vec<Vec<(f64, Pose)>> = ways.iter().map(|w| { let p = &self.paths[*w as usize]; let before = p.prev.first().map(|k| &self.paths[*k as usize]); let after = p.next.first().map(|k| &self.paths[*k as usize]); let n = ((p.len + 2.0 * BEYOND) / 0.5).ceil() as usize; (0..=n).map(|i| { let s = -BEYOND + (p.len + 2.0 * BEYOND) * i as f64 / n as f64; (s, if s < 0.0 { before.map_or(p.pose(s), |b| b.pose((b.len + s).max(0.0))) } else if s > p.len { after.map_or(p.pose(s), |a| a.pose((s - p.len).min(a.len))) } else { p.pose(s) }) }).collect() }).collect();
-            let mut found = vec![]; for a in 0..ways.len() { for b in 0..ways.len() { if a == b || self.paths[ways[a] as usize].prev.iter().any(|p| self.paths[ways[b] as usize].prev.contains(p)) { continue } let none = [f32::MAX, f32::MIN, f32::MAX, f32::MIN]; let mut c = Conflict { other: ways[b], zone: [none; 4] };
-                for (s, p) in &pts[a] { for (t, q) in &pts[b] { let (dx, dy) = (wrap(q.x - p.x, self.size), wrap(q.y - p.y, self.size)); let d = dx * dx + dy * dy; if d > 156.0 || (p.z - q.z).abs() > 3.0 { continue } for (k, z) in c.zone.iter_mut().enumerate() { let b = |k: usize, q: &Pose| Obb { x: q.x, y: q.y, z: q.z, yaw: q.yaw, hx: SIZES[k].0 * 0.5, hy: SIZES[k].1 * 0.5 }; if overlap(&b(k / 2, p), &b(k % 2, q), self.size) { *z = [z[0].min(*s as f32), z[1].max(*s as f32), z[2].min(*t as f32), z[3].max(*t as f32)] } } } }
-                // Lanes that run side by side touch nowhere but where long vehicles swing out; keep what is real.
-                if c.zone.iter().any(|z| z[0] <= z[1]) { found.push((ways[a], c)) } } }
-            for (a, c) in found { self.paths[a as usize].conflicts.push(c) } }
+        }
+        // Every junction on its own, so on all processors.
+        let count = if self.grid { self.junctions.len().min(1) } else { self.junctions.len() }; let next = std::sync::atomic::AtomicUsize::new(0); let this: &Net = self; let threads = std::thread::available_parallelism().map_or(1, |t| t.get()).min(count.max(1));
+        let mut all: Vec<(usize, Vec<(u32, Conflict)>)> = std::thread::scope(|s| { let t: Vec<_> = (0..threads).map(|_| s.spawn(|| { let mut v = vec![]; loop { let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if j >= count { break v } v.push((j, this.touching(&this.junctions[j].ways))) } })).collect(); t.into_iter().flat_map(|t| t.join().unwrap()).collect() }); all.sort_by_key(|a| a.0);
+        for (a, c) in all.into_iter().flat_map(|a| a.1) { self.paths[a as usize].conflicts.push(c) }
+        if self.grid { for j in 1..self.junctions.len() { let ways = self.junctions[j].ways.clone();
+            let first = self.junctions[0].ways[0]; for (k, w) in ways.iter().enumerate() { let c = self.paths[(first + k as u32) as usize].conflicts.iter().map(|c| Conflict { other: c.other - first + ways[0], ..*c }).collect(); self.paths[*w as usize].conflicts = c } } }
         self.find_narrows();
         // Where paths cross the crossings.
         let mut boxes: HashMap<(i32, i32), Vec<(u32, u32)>> = HashMap::new(); for (i, p) in self.paths.iter().enumerate() { let n = (p.len / 4.0).ceil().max(1.0) as usize; for k in 0..n { let (a, b) = (p.pose(p.len * k as f64 / n as f64), p.pose(p.len * (k + 1) as f64 / n as f64)); let c = self.cell((a.x + b.x) * 0.5, (a.y + b.y) * 0.5); boxes.entry(c).or_default().push((i as u32, k as u32)) } }
@@ -128,6 +183,16 @@ impl Net {
         for p in &mut self.paths { p.crossings.sort_by(|a, b| a.0.total_cmp(&b.0)) }
         self.nodes = vec![vec![]; self.walks.iter().flat_map(|w| w.ends).max().map_or(0, |m| m as usize + 1)]; for (i, w) in self.walks.iter().enumerate() { self.nodes[w.ends[0] as usize].push((i as u32, true)); self.nodes[w.ends[1] as usize].push((i as u32, false)) }
         for (i, q) in self.quads.iter().enumerate() { let f = |k: usize, m: fn(f64, f64) -> f64, e: f64| ((q.p.iter().map(|p| p[k]).reduce(m).unwrap() + e) / 8.0).floor() as i32; for y in f(1, f64::min, -0.01)..=f(1, f64::max, 0.01) { for x in f(0, f64::min, -0.01)..=f(0, f64::max, 0.01) { self.quad_cells.entry((x, y)).or_default().push(i as u32) } } }
+    }
+
+    /// Which of these ways vehicles could touch on, and where.
+    fn touching(&self, ways: &[u32]) -> Vec<(u32, Conflict)> {
+        let pts: Vec<Vec<(f64, [Pose; 2])>> = ways.iter().map(|w| { let p = &self.paths[*w as usize]; let before = p.prev.first().map(|k| &self.paths[*k as usize]); let after = p.next.first().map(|k| &self.paths[*k as usize]); let n = ((p.len + 2.0 * BEYOND) / 0.5).ceil() as usize; (0..=n).map(|i| { let s = -BEYOND + (p.len + 2.0 * BEYOND) * i as f64 / n as f64; (s, if s < 0.0 { before.map_or(p.pose(s), |b| b.pose((b.len + s).max(0.0))) } else if s > p.len { after.map_or(p.pose(s), |a| a.pose((s - p.len).min(a.len))) } else { p.pose(s) }) }).map(|(s, q): (f64, Pose)| { let (k, next, s2) = if s < 0.0 { let Some(b) = p.prev.first() else { return (s, [q; 2]) }; (*b, *w, (self.paths[*b as usize].len + s).max(0.0)) } else if s > p.len { let Some(a) = p.next.first() else { return (s, [q; 2]) }; (*a, NONE, (s - p.len).min(self.paths[*a as usize].len)) } else { (*w, NONE, s) }; (s, [q, self.long_pose(k, next, s2, LONG.0, LONG.1)]) }).collect() }).collect();
+        let mut found = vec![]; for a in 0..ways.len() { for b in 0..ways.len() { if a == b || self.paths[ways[a] as usize].prev.iter().any(|p| self.paths[ways[b] as usize].prev.contains(p)) { continue } let none = [f32::MAX, f32::MIN, f32::MAX, f32::MIN]; let mut c = Conflict { other: ways[b], zone: [none; 4] };
+            for (s, p) in &pts[a] { for (t, q) in &pts[b] { let (dx, dy) = (wrap(q[0].x - p[0].x, self.size), wrap(q[0].y - p[0].y, self.size)); let d = dx * dx + dy * dy; if d > 256.0 || (p[0].z - q[0].z).abs() > 3.0 { continue } for (k, z) in c.zone.iter_mut().enumerate() { let b = |k: usize, q: &Pose| Obb { x: q.x, y: q.y, z: q.z, yaw: q.yaw, hx: SIZES[k].0 * 0.5, hy: SIZES[k].1 * 0.5 }; if overlap(&b(k / 2, &p[k / 2]), &b(k % 2, &q[k % 2]), self.size) { *z = [z[0].min(*s as f32), z[1].max(*s as f32), z[2].min(*t as f32), z[3].max(*t as f32)] } } } }
+            // Lanes that run side by side touch nowhere but where long vehicles swing out; keep what is real.
+            if c.zone.iter().any(|z| z[0] <= z[1]) { found.push((ways[a], c)) } } }
+        found
     }
 
     /// Tight bends outside junctions: where could a long vehicle touch one that comes towards it?
@@ -176,7 +241,7 @@ impl Net {
 }
 impl Quad {
     /// Height at (x, y), if inside or a few millimetres beside it: pieces of road meet with hairline gaps. Each quad is two triangles.
-    fn height(&self, x: f64, y: f64) -> Option<f64> { for t in [[0, 1, 2], [0, 2, 3]] { let [a, b, c] = t.map(|k| self.p[k]); let d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if d.abs() < 1e-9 { continue } let u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / d; let v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / d; if u >= -1e-3 && v >= -1e-3 && u + v <= 1.0 + 1e-3 { return Some(a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])) } } None }
+    pub fn height(&self, x: f64, y: f64) -> Option<f64> { for t in [[0, 1, 2], [0, 2, 3]] { let [a, b, c] = t.map(|k| self.p[k]); let d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if d.abs() < 1e-9 { continue } let u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / d; let v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / d; if u >= -1e-3 && v >= -1e-3 && u + v <= 1.0 + 1e-3 { return Some(a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])) } } None }
 }
 
 // ---- from an OpenDRIVE map
@@ -236,6 +301,8 @@ impl Net {
                 let on = (l.id < 0) != r.left_hand; let (s0, s1) = if on { (w[0], w[1] - 1e-6) } else { (w[1] - 1e-6, w[0]) }; let (Some(a), Some(b), Some(c), Some(e)) = (along(ri, l.id, s0), along(ri, l.id, s1), along(ri, o.id, s0), along(ri, o.id, s1)) else { continue }; if a.0 != b.0 || c.0 != e.0 || a.0 == c.0 || b.1 - a.1 < 1.0 { continue }
                 beside.push((a.0 as usize, Beside { other: c.0, from: a.1, to: b.1, at: [c.1, e.1], left: (d < 0) != r.left_hand })) } } } } } }
         beside.sort_by(|a, b| (a.0, a.1.other).cmp(&(b.0, b.1.other)).then(a.1.from.total_cmp(&b.1.from))); for (p, b) in beside { if n.paths[p].junction.is_some() || n.paths[b.other as usize].junction.is_some() { continue } let v = &mut n.paths[p].beside; match v.last_mut() { Some(l) if l.other == b.other && b.from - l.to < 1.0 => { l.to = b.to; l.at[1] = b.at[1] } _ => v.push(b) } }
+        // A lane that tapers away stops before the stretch beside it does.
+        let len: Vec<f64> = n.paths.iter().map(|p| p.len).collect(); for (i, p) in n.paths.iter_mut().enumerate() { for b in &mut p.beside { if b.to > len[i] { b.at[1] -= (b.to - len[i]) * (b.at[1] - b.at[0]) / (b.to - b.from).max(1e-6); b.to = len[i] } let o = len[b.other as usize]; if b.at[1] > o { b.to -= (b.at[1] - o) * (b.to - b.from) / (b.at[1] - b.at[0]).max(1e-6); b.at[1] = o } } }
         n.junctions = m.junctions.iter().map(|_| Junction { phases: 1, ..Default::default() }).collect(); for (i, p) in n.paths.iter().enumerate() { if let Some(j) = p.junction { n.junctions[j as usize].ways.push(i as u32) } }
         let mut group: HashMap<&str, usize> = HashMap::new(); for (i, c) in m.controllers.iter().enumerate() { for s in &c.1 { group.insert(s, i); } }
         // Lights and signs: which ways do they rule? (way, signal, controller, heading of the traffic, post)
@@ -262,35 +329,44 @@ impl Net {
             for (z, _) in zebra { for t in 0..2usize { let s = z + [-0.5, 0.5][t]; let k = r.section(s); let e: Vec<_> = (0..2).filter_map(|side| { let l = r.sections[k].sides[side].iter().find(|l| l.walkable())?; let (a, b) = (r.border(k, l.id - l.id.signum(), s), r.border(k, l.id, s)); let f = [0.35, 0.65][t]; let h = lift(r, k, l.id, s); Some((shift(r.point(s, a + (b - a) * f, h[0] + (h[1] - h[0]) * f)), ((b - a) * f).abs(), shift(r.point(s, a, 0.0))[2])) }).collect(); if let [a, b] = e[..] { cross.push((a, b, [node(a.0), node(b.0)])) } } } }
         for (a, b, e) in cross { n.crossing([a.0, b.0], [a.2, b.2], a.1.max(b.1), e) }
         // Ground to drive and walk on.
-        for r in &m.roads { let v = stations(r, 2.0); for w in v.windows(2) { let k = r.section(0.5 * (w[0] + w[1])); let e = |s: f64| s.min(r.sections[k].end - 1e-7).max(r.sections[k].s); for l in r.sections[k].sides.iter().flatten() { let road = paved(&l.kind); if !road && !l.walkable() { continue } let c = |s: f64, id: i32, h: usize| shift(r.point(s, r.border(k, id, s), lift(r, k, l.id, s)[h])); let (a, b, i) = (e(w[0]), e(w[1]), l.id - l.id.signum()); n.quads.push(Quad { p: [c(a, i, 0), c(b, i, 0), c(b, l.id, 1), c(a, l.id, 1)], road }) } } }
-        for j in 0..n.junctions.len() { let r: Vec<&Road> = m.roads.iter().filter(|r| r.junction.as_deref() == Some(m.junctions[j].id.as_str())).collect(); for q in fill(&r, &shift) { n.quads.push(Quad { p: q, road: true }); n.fills.push((j as u32, q)) } }
+        for r in &m.roads { let v = stations(r, 2.0); for w in v.windows(2) { let k = r.section(0.5 * (w[0] + w[1])); let e = |s: f64| s.min(r.sections[k].end - 1e-7).max(r.sections[k].s); for l in r.sections[k].sides.iter().flatten() { let road = paved(&l.kind); if !road && !l.walkable() { continue } let c = |s: f64, id: i32, h: usize| shift(r.point(s, r.border(k, id, s), lift(r, k, l.id, s)[h])); let (a, b, i) = (e(w[0]), e(w[1]), l.id - l.id.signum()); n.quads.push(Quad { p: [c(a, i, 0), c(b, i, 0), c(b, l.id, 1), c(a, l.id, 1)], road, work: r.work(0.5 * (w[0] + w[1])) }) } } }
+        for j in 0..n.junctions.len() { let r: Vec<&Road> = m.roads.iter().filter(|r| r.junction.as_deref() == Some(m.junctions[j].id.as_str())).collect(); let (q, edge) = fill(&r, &shift); let work = r.first().and_then(|r| r.work(0.5 * r.len)); for q in q { n.quads.push(Quad { p: q, road: true, work }); n.fills.push((j as u32, q)) } n.rims.extend(edge.into_iter().map(|e| (j as u32, e))) }
         n.finish();
         // Stop before the sign, the crossing and the junction, whichever comes first.
         for i in 0..n.paths.len() { let p = &n.paths[i]; if p.junction.is_some() || !p.next.iter().any(|w| n.paths[*w as usize].junction.is_some()) { continue } let mut s = p.len - 0.4; for (q, at) in &stops { if *q == i as u32 { s = s.min(*at) } } for c in &p.crossings { if c.0 > p.len - 14.0 { s = s.min(c.0 - 2.4) } } n.paths[i].stop = s.max(1.0) }
         // Wait farther back where a turning vehicle would sweep over the front of whoever waits at the line.
-        for i in 0..n.paths.len() { let p = &n.paths[i]; if p.junction.is_some() || !p.next.iter().any(|w| n.paths[*w as usize].junction.is_some()) { continue }
-            let mut swept: Vec<Obb> = vec![]; let end = p.pose(p.len); for q in n.paths.iter().filter(|q| q.junction.is_some() && !q.prev.contains(&(i as u32))) { let far = |a: Pose| wrap(a.x - end.x, size).hypot(wrap(a.y - end.y, size)); if far(q.pose(0.5 * q.len)) > 0.5 * q.len + BEYOND + 20.0 { continue } let after = q.next.first().map(|k| &n.paths[*k as usize]); let mut s = 0.0; while s < q.len + BEYOND { let o = if s <= q.len { q.pose(s) } else if let Some(a) = after { a.pose((s - q.len).min(a.len)) } else { break }; s += 0.5;
-                if far(o) < 20.0 && (o.z - end.z).abs() < 3.0 { swept.extend(SIZES.map(|z| Obb { x: o.x, y: o.y, z: o.z, yaw: o.yaw, hx: z.0 * 0.5, hy: z.1 * 0.5 + 0.1 })) } } }
+        for i in 0..n.paths.len() { let p = &n.paths[i]; if p.junction.is_some() || !p.next.iter().any(|w| n.paths[*w as usize].junction.is_some()) { continue } let long = p.len > 30.0; let sweep = if long { 22.0 } else { BEYOND }; // on a short link nobody can wait farther back without blocking the junction behind
+            let mut swept: Vec<Obb> = vec![]; let end = p.pose(p.len); for (qi, q) in n.paths.iter().enumerate().filter(|(_, q)| q.junction.is_some() && (long || !q.prev.contains(&(i as u32)))) { let far = |a: Pose| wrap(a.x - end.x, size).hypot(wrap(a.y - end.y, size)); if far(q.pose(0.5 * q.len)) > 0.5 * q.len + sweep + 20.0 { continue } let after = q.next.first().map(|k| &n.paths[*k as usize]); let mut s = if q.prev.contains(&(i as u32)) { q.len.max(12.0) } else { 0.0 }; /* those who left this very line may come back past it */ while s < q.len + sweep { let o = if s <= q.len { q.pose(s) } else if let Some(a) = after { a.pose((s - q.len).min(a.len)) } else { break }; s += 0.5;
+                if far(o) < 30.0 && (o.z - end.z).abs() < 3.0 { let far = if s - 0.5 <= q.len { n.long_pose(qi as u32, NONE, s - 0.5, LONG.0, LONG.1) } else { o }; swept.extend([(o, SIZES[0]), (far, SIZES[1])].map(|(o, z)| Obb { x: o.x, y: o.y, z: o.z, yaw: o.yaw, hx: z.0 * 0.5, hy: z.1 * 0.5 + 0.1 })) } } }
             let clear = |stop: f64| { let q = p.pose((stop - 2.3).max(0.0)); let o = Obb { x: q.x, y: q.y, z: q.z, yaw: q.yaw, hx: 2.3, hy: 1.0 }; !swept.iter().any(|b| overlap(&o, b, size)) };
-            if let Some(back) = (0..=16).map(|k| k as f64 * 0.5).find(|b| clear(p.stop - b)) { if back > 0.0 && p.stop - back > 6.0 { n.paths[i].stop -= back } } }
+            if let Some(back) = (0..=if long { 36 } else { 16 }).map(|k| k as f64 * 0.5).find(|b| clear(p.stop - b)) { if back > 0.0 && p.stop - back > 6.0 { n.paths[i].stop -= back } } }
         n.settle();
         if n.paths.iter().all(|p| p.junction.is_some()) { return Err("every road of the map lies inside a junction".into()) } Ok(n)
     }
 }
 /// Covers what lies between the ways of one junction: gaps up to 5 m wide, and whatever is enclosed by road and pavement, except medians and islands. Squares of half a metre, a little lower than the lanes and reaching under them.
-fn fill(roads: &[&Road], shift: &dyn Fn([f64; 3]) -> [f64; 3]) -> Vec<[[f64; 3]; 4]> {
+fn fill(roads: &[&Road], shift: &dyn Fn([f64; 3]) -> [f64; 3]) -> (Vec<[[f64; 3]; 4]>, Vec<[[f64; 3]; 2]>) {
     const S: f64 = 0.5; let mut quads: Vec<(Quad, bool)> = vec![]; let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
-    for r in roads { for w in stations(r, 2.0).windows(2) { let k = r.section(0.5 * (w[0] + w[1])); let e = |s: f64| s.min(r.sections[k].end - 1e-7).max(r.sections[k].s); for l in r.sections[k].sides.iter().flatten() { let road = paved(&l.kind); if !road && !l.walkable() && l.kind != "median" { continue } let c = |s: f64, id: i32| shift(r.point(s, r.border(k, id, s), 0.0)); let i = l.id - l.id.signum(); let p = [c(e(w[0]), i), c(e(w[1]), i), c(e(w[1]), l.id), c(e(w[0]), l.id)]; for q in p { for a in 0..2 { lo[a] = lo[a].min(q[a]); hi[a] = hi[a].max(q[a]) } } quads.push((Quad { p, road }, road)) } } }
-    if quads.is_empty() { return vec![] } let o = [(lo[0] / S).floor() * S - 4.0, (lo[1] / S).floor() * S - 4.0]; let (nx, ny) = (((hi[0] - o[0] + 4.0) / S) as usize + 1, ((hi[1] - o[1] + 4.0) / S) as usize + 1); if nx * ny > 4_000_000 { return vec![] }
+    for r in roads { for w in stations(r, 2.0).windows(2) { let k = r.section(0.5 * (w[0] + w[1])); let e = |s: f64| s.min(r.sections[k].end - 1e-7).max(r.sections[k].s); for l in r.sections[k].sides.iter().flatten() { let road = paved(&l.kind); if !road && !l.walkable() && l.kind != "median" { continue } let c = |s: f64, id: i32| shift(r.point(s, r.border(k, id, s), 0.0)); let i = l.id - l.id.signum(); let p = [c(e(w[0]), i), c(e(w[1]), i), c(e(w[1]), l.id), c(e(w[0]), l.id)]; for q in p { for a in 0..2 { lo[a] = lo[a].min(q[a]); hi[a] = hi[a].max(q[a]) } } quads.push((Quad { p, road, work: None }, road)) } } }
+    if quads.is_empty() { return Default::default() } let o = [(lo[0] / S).floor() * S - 4.0, (lo[1] / S).floor() * S - 4.0]; let (nx, ny) = (((hi[0] - o[0] + 4.0) / S) as usize + 1, ((hi[1] - o[1] + 4.0) / S) as usize + 1); if nx * ny > 4_000_000 { return Default::default() }
     // What covers the middle of each square: 0 nothing, 1 road, 2 pavement; and how high.
     let mut on = vec![0u8; nx * ny]; let mut z = vec![0f64; nx * ny]; for (q, road) in &quads { let b = |a: usize, f: fn(f64, f64) -> f64| q.p.iter().map(|p| p[a]).reduce(f).unwrap(); let r = |v: f64, a: usize| ((v - o[a]) / S).max(0.0) as usize; for y in r(b(1, f64::min), 1)..=r(b(1, f64::max), 1).min(ny - 1) { for x in r(b(0, f64::min), 0)..=r(b(0, f64::max), 0).min(nx - 1) { let i = y * nx + x; if on[i] == 1 { continue } if let Some(h) = q.height(o[0] + (x as f64 + 0.5) * S, o[1] + (y as f64 + 0.5) * S) { on[i] = if *road { 1 } else { 2 }; z[i] = h } } } }
     let near = |on: &dyn Fn(usize) -> bool, r: f64| -> Vec<bool> { let k = (r / S) as i32; let disc: Vec<(i32, i32)> = (-k..=k).flat_map(|y| (-k..=k).map(move |x| (x, y))).filter(|d| d.0 * d.0 + d.1 * d.1 <= k * k).collect(); let mut v = vec![false; nx * ny]; for y in 0..ny as i32 { for x in 0..nx as i32 { if on(y as usize * nx + x as usize) { for d in &disc { let (a, b) = (x + d.0, y + d.1); if a >= 0 && b >= 0 && a < nx as i32 && b < ny as i32 { v[b as usize * nx + a as usize] = true } } } } } v };
     let wide = near(&|i| on[i] != 0, 2.5); let far = near(&|i| !wide[i], 2.5); let mut outside = vec![false; nx * ny]; let mut todo = vec![0usize]; outside[0] = true; while let Some(i) = todo.pop() { let (x, y) = (i % nx, i / nx); let mut go = |k: usize| if !outside[k] && on[k] == 0 { outside[k] = true; todo.push(k) }; if x > 0 { go(i - 1) } if x + 1 < nx { go(i + 1) } if y > 0 { go(i - nx) } if y + 1 < ny { go(i + nx) } }
     let gap: Vec<bool> = (0..nx * ny).map(|i| on[i] == 0 && (!far[i] || !outside[i])).collect(); let take = { let g = near(&|i| gap[i], S); (0..nx * ny).map(|i| gap[i] || g[i] && on[i] == 1).collect::<Vec<bool>>() };
+    // The edge towards open land is a smooth line: where half of what lies within 1.5 m is covered.
+    let edge = near(&|i| gap[i], 1.0); let maybe: Vec<bool> = (0..nx * ny).map(|i| on[i] == 0 && edge[i]).collect(); let mut part = vec![1f64; (nx + 1) * (ny + 1)]; let mut done = vec![false; part.len()];
+    for i in (0..nx * ny).filter(|i| maybe[*i]) { for k in [0, 1, nx + 1, nx + 2] { let k = i / nx * (nx + 1) + i % nx + k; if std::mem::replace(&mut done[k], true) { continue } let (x, y) = ((k % (nx + 1)) as i32, (k / (nx + 1)) as i32); let mut n = (0, 0); for b in -3..3i32 { for a in -3..3i32 { if (a as f64 + 0.5).hypot(b as f64 + 0.5) > 3.0 { continue } n.1 += 1; let (a, b) = (x + a, y + b); if a >= 0 && b >= 0 && a < nx as i32 && b < ny as i32 { let i = b as usize * nx + a as usize; n.0 += (on[i] != 0 || gap[i]) as i32 } } } part[k] = n.0 as f64 / n.1 as f64 } }
+    let take: Vec<bool> = (0..nx * ny).map(|i| take[i] && on[i] == 1 || maybe[i]).collect();
     // Heights at the corners: the mean of the lanes nearby, spreading into the gaps.
     let mut h: Vec<Option<f64>> = vec![None; (nx + 1) * (ny + 1)]; for y in 0..=ny { for x in 0..=nx { let mut s = (0.0, 0.0); for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] { if x >= a && y >= b && x - a < nx && y - b < ny && on[(y - b) * nx + x - a] == 1 { s = (s.0 + z[(y - b) * nx + x - a], s.1 + 1.0) } } if s.1 > 0.0 { h[y * (nx + 1) + x] = Some(s.0 / s.1) } } }
     let wanted: Vec<usize> = (0..nx * ny).filter(|i| take[*i]).flat_map(|i| { let k = i / nx * (nx + 1) + i % nx; [k, k + 1, k + nx + 1, k + nx + 2] }).collect(); for _ in 0..200 { let mut new = vec![]; for k in &wanted { if h[*k].is_none() { let (x, y) = (k % (nx + 1), k / (nx + 1)); let mut s = (0.0, 0.0); for (a, b) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] { let (a, b) = (x as i32 + a, y as i32 + b); if a >= 0 && b >= 0 && a <= nx as i32 && b <= ny as i32 { if let Some(v) = h[b as usize * (nx + 1) + a as usize] { s = (s.0 + v, s.1 + 1.0) } } } if s.1 > 0.0 { new.push((*k, s.0 / s.1)) } } } if new.is_empty() { break } for (k, v) in new { h[k] = Some(v) } }
-    (0..nx * ny).filter(|i| take[*i]).filter_map(|i| { let (x, y) = (i % nx, i / nx); let c = |a: usize, b: usize| Some([o[0] + (x + a) as f64 * S, o[1] + (y + b) as f64 * S, h[(y + b) * (nx + 1) + x + a]? - 0.008]); Some([c(0, 0)?, c(1, 0)?, c(1, 1)?, c(0, 1)?]) }).collect()
+    let (mut out, mut rims) = (vec![], vec![]);
+    for i in (0..nx * ny).filter(|i| take[*i]) { let (x, y) = (i % nx, i / nx); let c = |a: usize, b: usize| { let k = (y + b) * (nx + 1) + x + a; Some(([o[0] + (x + a) as f64 * S, o[1] + (y + b) as f64 * S, h[k]? - 0.008], part[k] - 0.5)) }; let (Some(a), Some(b), Some(d), Some(e)) = (c(0, 0), c(1, 0), c(1, 1), c(0, 1)) else { continue }; let c = [a, b, d, e];
+        if on[i] == 1 || c.iter().all(|c| c.1 >= 0.0) { out.push(c.map(|c| c.0)); continue }
+        let mut p: Vec<[f64; 3]> = vec![]; let mut cut = [None; 2]; for k in 0..4 { let (a, b) = (c[k], c[(k + 1) % 4]); if a.1 >= 0.0 { p.push(a.0) } if (a.1 >= 0.0) != (b.1 >= 0.0) { let f = a.1 / (a.1 - b.1); let q: [f64; 3] = std::array::from_fn(|k| a.0[k] + f * (b.0[k] - a.0[k])); p.push(q); cut[(b.1 >= 0.0) as usize] = Some(q) } }
+        for k in (1..p.len().max(1) - 1).step_by(2) { out.push([p[0], p[k], p[k + 1], p[(k + 2).min(p.len() - 1)]]) } if let [Some(a), Some(b)] = cut { rims.push([a, b]) } }
+    (out, rims)
 }
 /// Positions along a road for cross-sections: close enough that straight pieces between them stay within 1 cm of the curve, and wherever something begins.
 pub fn stations(r: &Road, most: f64) -> Vec<f64> {
@@ -303,6 +379,9 @@ pub fn stations(r: &Road, most: f64) -> Vec<f64> {
     #[test] fn paths_join_and_project() { for n in [Net::grid(5), hills()] { let (mut far, mut turn, mut zz, mut proj) = (0f64, 0f64, 0f64, 0f64); for p in &n.paths { let a = p.pose(p.len); for k in &p.next { let b = n.paths[*k as usize].pose(0.0); far = far.max(wrap(a.x - b.x, n.size).hypot(wrap(a.y - b.y, n.size))); zz = zz.max((a.z - b.z).abs()); turn = turn.max(wrap(a.yaw - b.yaw, TAU).abs()) }
             for f in [0.1, 0.43, 0.9] { let s = p.len * f; let q = p.pose(s); let (t, lat) = p.project(q.x - 0.7 * q.yaw.sin(), q.y + 0.7 * q.yaw.cos(), n.size, Some(s + 3.0)); proj = proj.max((t - s).abs()).max((lat - 0.7).abs()) } }
         println!("{} paths, {} junctions, {} walks, {} crossings, {} posts, side {}; gaps {far:.4} m, height {zz:.4} m, heading {turn:.4}; projection off by {proj:.4} m; endless {}", n.paths.len(), n.junctions.len(), n.walks.len(), n.crossings.len(), n.posts.len(), n.side, n.paths.iter().filter(|p| p.endless).count()); assert!(far < 0.01 && zz < 0.01 && turn < 0.01 && proj < 0.01); assert!(n.paths.iter().all(|p| p.endless)); assert!(n.crossings.iter().all(|c| !c.hits.is_empty())) } }
+    #[test] fn long_ones_swing_out_before_they_turn() { for n in [Net::grid(4), hills()] { let mut seen = 0; for (i, p) in n.paths.iter().enumerate() { let turn = p.at[p.at.len() - 1].yaw - p.at[0].yaw; if p.junction.is_none() || turn.abs() < 0.6 { continue } let b = p.prev[0]; let lane = &n.paths[b as usize]; if Net::room(lane) == 0.0 { continue } let (l, w) = LONG; let out = -turn.signum(); let mut last: Option<f64> = None; let mut most = 0f64;
+        for k in -200..=(p.len * 10.0) as i32 { let s = k as f64 * 0.1; if lane.len + s < 0.0 { continue } let (y, t) = if s < 0.0 { n.long(b, i as u32, lane.len + s, l, w) } else { n.long(i as u32, NONE, s, l, w) }; if let Some(z) = last { assert!((y - z).abs() < 0.03, "a jump at {s}: {z} {y}") } last = Some(y); most = most.max(y * out);
+            if lane.at.len() == 2 { for e in [-0.5, 0.5] { if s + e * l <= 0.0 { assert!((y + e * l * t).abs() + 0.5 * w <= 0.5 * lane.width + if s <= 0.0 { 0.02 } else { 0.2 }, "way {i}, {s}: over the edge of the lane, {y} {t}") } } } } assert!(last.unwrap().abs() < 0.01 && most > 0.1); seen += 1 } assert!(seen > 10) } }
     #[test] fn ways_and_lights() { for n in [Net::grid(4), hills()] { for p in &n.paths { if p.junction.is_some() { assert!(p.prev.len() == 1 && p.next.len() == 1 && p.turn > 0) } for c in &p.conflicts { let o = &n.paths[c.other as usize]; if c.zone[0][0] > c.zone[0][1] { continue } assert!(o.conflicts.iter().any(|d| n.paths[d.other as usize].at[0] == p.at[0])); if let (Some(a), Some(b)) = (p.light, o.light) { let far = (o.pose(0.0).yaw - p.pose(0.0).yaw).cos().abs() < 0.17; assert!(!far || a != b || p.next == o.next, "crossing directions share a green light") } } } let lit = n.crossings.iter().filter(|c| c.light.is_some()).count(); println!("{lit} of {} crossings have lights; turns {:?}; rules {:?}", n.crossings.len(), [1, 2, 3].map(|t| n.paths.iter().filter(|p| p.turn == t).count()), [Rule::Yield, Rule::Stop].map(|t| n.paths.iter().filter(|p| p.rule == t).count())) } }
     /// Under every lane there is ground at the lane's height.
     #[test] fn ground_is_under_the_lanes() { let n = hills(); let mut worst = 0f64; for p in &n.paths { let mut s = 0.3; while s < p.len { let q = p.pose(s); let g = n.ground(q.x, q.y).expect("a hole in the road"); assert!(g.1); worst = worst.max((g.0 - q.z).abs()); s += 0.7 } } println!("ground and lanes differ by {:.1} mm at most", worst * 1e3); assert!(worst < 0.03); assert!(n.ground(5.0, 5.0).is_none()) }

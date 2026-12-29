@@ -54,15 +54,18 @@ impl Geom {
 
 // ---- roads
 #[derive(Clone, Debug, Default)] pub struct Mark { pub s: f64, pub kind: String, pub color: String, pub width: f64, /** From <type>: dash, gap (0: solid), offset from the border to the left, width. */ pub lines: Vec<[f64; 4]> }
-#[derive(Clone, Debug, Default)] pub struct Lane { pub id: i32, pub kind: String, width: Vec<Cubic>, border: bool, pub marks: Vec<Mark>, /** (offset, inner, outer) above the road. */ heights: Vec<[f64; 3]>, pub speed: Vec<(f64, f64)>, pub pred: Option<i32>, pub succ: Option<i32> }
+#[derive(Clone, Debug, Default)] pub struct Lane { pub id: i32, pub kind: String, width: Vec<Cubic>, border: bool, pub marks: Vec<Mark>, /** (offset, inner, outer) above the road. */ heights: Vec<[f64; 3]>, pub speed: Vec<(f64, f64)>, pub pred: Option<i32>, pub succ: Option<i32>, /** Without asphalt. */ pub dirt: bool }
 #[derive(Clone, Debug, Default)] pub struct Section { pub s: f64, pub end: f64, /** Lanes from the centre outwards; [0] left, [1] right. */ pub sides: [Vec<Lane>; 2], pub centre: Vec<Mark> }
 #[derive(Clone, Debug)] pub struct Link { pub junction: bool, pub id: String, pub at_end: bool }
 #[derive(Clone, Debug, Default)] pub struct Signal { pub id: String, pub s: f64, pub t: f64, pub z: f64, pub turn: f64, pub dynamic: bool, pub kind: String, pub value: f64, /** 1: for traffic that runs along s, -1: against it, 0: both. */ pub facing: i32, pub lanes: Vec<[i32; 2]>, /** A <signalReference>: the light stands elsewhere. */ pub reference: bool }
 #[derive(Clone, Debug, Default)] pub struct Object { pub kind: String, pub name: String, pub s: f64, pub t: f64, pub z: f64, pub hdg: f64, pub size: [f64; 3], /** Outline in (s, t). */ pub outline: Vec<[f64; 2]> }
-#[derive(Clone, Debug, Default)] pub struct Road { pub id: String, pub name: String, pub len: f64, pub junction: Option<String>, pub left_hand: bool, geoms: Vec<Geom>, elevation: Vec<Cubic>, bank: Vec<Cubic>, offset: Vec<Cubic>, pub sections: Vec<Section>, pub pred: Option<Link>, pub succ: Option<Link>, pub signals: Vec<Signal>, pub objects: Vec<Object>, /** (s, metres per second), 0 for no limit. */ pub speed: Vec<(f64, f64)> }
+#[derive(Clone, Debug, Default)] pub struct Road { pub id: String, pub name: String, pub len: f64, pub junction: Option<String>, pub left_hand: bool, geoms: Vec<Geom>, elevation: Vec<Cubic>, bank: Vec<Cubic>, offset: Vec<Cubic>, pub sections: Vec<Section>, pub pred: Option<Link>, pub succ: Option<Link>, pub signals: Vec<Signal>, pub objects: Vec<Object>, /** (s, metres per second), 0 for no limit. */ pub speed: Vec<(f64, f64)>, pub motorway: bool, /** Stretches that do not lie on the ground. */ pub works: Vec<Work> }
+/// On piers, in a tunnel, or in an open cut between walls.
+#[derive(Clone, Copy, Debug, PartialEq)] pub enum Build { Bridge, Tunnel, Cut }
+#[derive(Clone, Copy, Debug)] pub struct Work { pub kind: Build, pub a: f64, pub b: f64 }
 #[derive(Clone, Debug, Default)] pub struct Connection { pub from: String, pub road: String, pub at_end: bool, pub lanes: Vec<(i32, i32)> }
 #[derive(Clone, Debug, Default)] pub struct Junction { pub id: String, pub connections: Vec<Connection>, pub controllers: Vec<String>, pub priority: Vec<(String, String)> }
-#[derive(Default, Debug)] pub struct Map { pub roads: Vec<Road>, pub index: HashMap<String, usize>, pub junctions: Vec<Junction>, pub controllers: Vec<(String, Vec<String>)>, pub warnings: Vec<String> }
+#[derive(Default, Debug)] pub struct Map { pub roads: Vec<Road>, pub index: HashMap<String, usize>, pub junctions: Vec<Junction>, pub controllers: Vec<(String, Vec<String>)>, /** What the land is used for, and the rings round it. */ pub areas: Vec<(String, Vec<Vec<[f64; 2]>>)>, pub ferries: Vec<Vec<[f64; 2]>>, pub warnings: Vec<String> }
 
 impl Section {
     pub fn lane(&self, id: i32) -> Option<&Lane> { self.sides[(id < 0) as usize].get(id.unsigned_abs() as usize - 1) }
@@ -77,13 +80,14 @@ impl Road {
     pub fn height(&self, s: f64) -> (f64, f64, f64) { let (z, dz) = eval(&self.elevation, s); (z, dz, eval(&self.bank, s).0) }
     /// A point `t` metres to the left of the reference line and `up` above the surface.
     pub fn point(&self, s: f64, t: f64, up: f64) -> [f64; 3] { let l = self.line(s); let (z, _, r) = self.height(s); let (sr, cr) = r.sin_cos(); let (sn, c) = l[2].sin_cos(); let q = t * cr - up * sr; [l[0] - sn * q, l[1] + c * q, z + t * sr + up * cr] }
+    pub fn work(&self, s: f64) -> Option<Build> { self.works.iter().find(|w| w.a <= s && s <= w.b).map(|w| w.kind) }
     pub fn section(&self, s: f64) -> usize { self.sections.partition_point(|q| q.s <= s + 1e-9).max(1) - 1 }
     /// t of the outer border of lane `id` in section `k`; 0 gives the inner border of the first lanes.
     pub fn border(&self, k: usize, id: i32, s: f64) -> f64 { let q = &self.sections[k]; let side = (id < 0) as usize; let base = eval(&self.offset, s).0; let sg = if id < 0 { -1.0 } else { 1.0 }; let d = s - q.s; let mut t = 0.0;
         for l in q.sides[side].iter().take(id.unsigned_abs() as usize) { if l.border { t = eval(&l.width, d).0 * sg } else { t += eval(&l.width, d).0.max(0.0) } } base + sg * t }
     pub fn lift(&self, k: usize, id: i32, s: f64) -> [f64; 2] { let q = &self.sections[k]; let Some(l) = q.lane(id) else { return [0.0; 2] }; let i = l.heights.partition_point(|h| h[0] <= s - q.s + 1e-9); if i == 0 { [0.0; 2] } else { [l.heights[i - 1][1], l.heights[i - 1][2]] } }
     /// Where the pieces of geometry, height, width and so on begin: a mesh needs a cross-section there.
-    pub fn breaks(&self) -> Vec<f64> { let mut v = vec![0.0, self.len]; v.extend(self.geoms.iter().map(|g| g.s)); for c in [&self.elevation, &self.bank, &self.offset] { v.extend(c.iter().map(|c| c.s)) } for q in &self.sections { v.push(q.s); for l in q.sides.iter().flatten() { v.extend(l.width.iter().map(|c| q.s + c.s)); v.extend(l.heights.iter().map(|h| q.s + h[0])); v.extend(l.marks.iter().map(|m| q.s + m.s)) } } v.retain(|s| (0.0..=self.len).contains(s)); v.sort_by(f64::total_cmp); v.dedup_by(|a, b| (*a - *b).abs() < 1e-3); v }
+    pub fn breaks(&self) -> Vec<f64> { let mut v = vec![0.0, self.len]; v.extend(self.geoms.iter().map(|g| g.s)); v.extend(self.works.iter().flat_map(|w| [w.a, w.b])); for c in [&self.elevation, &self.bank, &self.offset] { v.extend(c.iter().map(|c| c.s)) } for q in &self.sections { v.push(q.s); for l in q.sides.iter().flatten() { v.extend(l.width.iter().map(|c| q.s + c.s)); v.extend(l.heights.iter().map(|h| q.s + h[0])); v.extend(l.marks.iter().map(|m| q.s + m.s)) } } v.retain(|s| (0.0..=self.len).contains(s)); v.sort_by(f64::total_cmp); v.dedup_by(|a, b| (*a - *b).abs() < 1e-3); v }
     /// How fast the course bends at `s`: change of heading per metre.
     pub fn curvature(&self, s: f64) -> f64 { let (a, b) = ((s - 0.25).max(0.0), (s + 0.25).min(self.len)); let d = self.line(b)[2] - self.line(a)[2]; (d - (d / std::f64::consts::TAU).round() * std::f64::consts::TAU) / (b - a).max(1e-6) }
 }
@@ -99,6 +103,9 @@ pub fn read(text: &str) -> R<Map> {
     let mut skipped: BTreeMap<String, usize> = BTreeMap::new(); let mut m = Map::default();
     for r in root.all("road") { let id = r.text("id"); let road = road(r, &mut skipped).map_err(|e| format!("road {id}: {e}"))?; if m.index.insert(id.clone(), m.roads.len()).is_some() { return Err(format!("two roads have the id {id}").into()) } m.roads.push(road) }
     if m.roads.is_empty() { return Err("the map has no roads".into()) }
+    for u in root.kid("header").iter().flat_map(|h| h.all("userData")) { let points = |r: &str| -> Option<Vec<[f64; 2]>> { r.split_whitespace().map(|p| { let (x, y) = p.split_once(',')?; Some([x.parse().ok().filter(|v: &f64| v.is_finite())?, y.parse().ok().filter(|v: &f64| v.is_finite())?]) }).collect() };
+        let kind = u.text("code"); if !matches!(kind.as_str(), "water" | "field" | "wood" | "park" | "houses" | "ferry") { continue } let rings: Option<Vec<_>> = u.text("value").split(';').map(points).collect(); let Some(rings) = rings else { *skipped.entry(format!("area ({kind}) with damaged points")).or_default() += 1; continue };
+        if kind == "ferry" { m.ferries.extend(rings.into_iter().filter(|r| r.len() > 1)) } else { m.areas.push((kind, rings.into_iter().filter(|r| r.len() > 2).collect())) } }
     for j in root.all("junction") { let kind = j.text("type"); if !matches!(kind.as_str(), "" | "default" | "common") { *skipped.entry(format!("junction of type {kind}")).or_default() += 1; continue } let mut q = Junction { id: j.text("id"), ..Default::default() };
         for c in j.all("connection") { let mut k = Connection { from: c.text("incomingRoad"), road: c.text("connectingRoad"), at_end: c.attr("contactPoint") == Some("end"), lanes: vec![] }; for l in c.all("laneLink") { k.lanes.push((l.need("from")? as i32, l.need("to")? as i32)) } if !m.index.contains_key(&k.road) { return Err(format!("junction {}: connecting road {} does not exist", q.id, k.road).into()) } q.connections.push(k) }
         let mut c: Vec<(f64, String)> = vec![]; for k in j.all("controller") { c.push((k.num("sequence", 0.0)?, k.text("id"))) } c.sort_by(|a, b| a.0.total_cmp(&b.0)); q.controllers = c.into_iter().map(|c| c.1).collect(); q.priority = j.all("priority").map(|p| (p.text("high"), p.text("low"))).collect(); m.junctions.push(q) }
@@ -109,6 +116,7 @@ fn road(r: &Node, skipped: &mut BTreeMap<String, usize>) -> R<Road> {
     let mut skip = |w: String| *skipped.entry(w).or_default() += 1; let mut o = Road { id: r.text("id"), name: r.text("name"), len: r.need("length")?, left_hand: r.attr("rule") == Some("LHT"), junction: Some(r.text("junction")).filter(|j| !j.is_empty() && j != "-1"), ..Default::default() };
     if o.len <= 0.0 { return Err("its length is not positive".into()) }
     if let Some(l) = r.kid("link") { let f = |k: &str| l.kid(k).filter(|e| !e.text("elementId").is_empty()).map(|e| Link { junction: e.attr("elementType") == Some("junction"), id: e.text("elementId"), at_end: e.attr("contactPoint") == Some("end") }); (o.pred, o.succ) = (f("predecessor"), f("successor")) }
+    o.motorway = r.all("type").any(|t| t.attr("type") == Some("motorway"));
     for t in r.all("type") { o.speed.push((t.num("s", 0.0)?, match t.kid("speed") { Some(v) => speed(v)?, None => 0.0 })) }
     for g in r.kid("planView").iter().flat_map(|p| p.all("geometry")) {
         let len = g.need("length")?; if len <= 1e-9 { continue } let k = g.kids.first().ok_or("a <geometry> without a shape")?; let c = |p: &str| -> R<[f64; 4]> { let q = |a: &str| k.num(&format!("{a}{p}"), 0.0); Ok([q("a")?, q("b")?, q("c")?, q("d")?]) };
@@ -124,6 +132,7 @@ fn road(r: &Node, skipped: &mut BTreeMap<String, usize>) -> R<Road> {
     for q in lanes.all("laneSection") { let mut k = Section { s: q.num("s", 0.0)?, ..Default::default() };
         for side in &q.kids { for l in side.all("lane") { let id = l.need("id")? as i32; if id == 0 { k.centre = marks(l)?; continue }
             let mut n = Lane { id, kind: l.text("type"), marks: marks(l)?, width: cubics(Some(l), "width", "sOffset")?, ..Default::default() }; if n.width.is_empty() { n.width = cubics(Some(l), "border", "sOffset")?; n.border = !n.width.is_empty() }
+            n.dirt = l.all("material").any(|m| matches!(m.attr("surface"), Some("dirt" | "gravel" | "ground" | "sand" | "grass" | "unpaved")));
             for h in l.all("height") { n.heights.push([h.num("sOffset", 0.0)?, h.num("inner", 0.0)?, h.num("outer", 0.0)?]) } n.heights.sort_by(|a, b| a[0].total_cmp(&b[0])); for v in l.all("speed") { n.speed.push((v.num("sOffset", 0.0)?, speed(v)?)) }
             if let Some(e) = l.kid("link") { let f = |k: &str| e.kid(k).and_then(|e| e.attr("id")).and_then(|v| v.trim().parse().ok()); (n.pred, n.succ) = (f("predecessor"), f("successor")) } k.sides[(id < 0) as usize].push(n) } }
         for v in &mut k.sides { v.sort_by_key(|l| l.id.abs()); if v.iter().enumerate().any(|(i, l)| l.id.unsigned_abs() as usize != i + 1) { return Err(format!("the lane numbers in the section at s = {} have gaps", k.s).into()) } } o.sections.push(k) }
@@ -131,10 +140,13 @@ fn road(r: &Node, skipped: &mut BTreeMap<String, usize>) -> R<Road> {
     if let Some(v) = r.kid("signals") { for q in &v.kids { let reference = q.name == "signalReference"; if !reference && q.name != "signal" { continue }
         let mut lanes = vec![]; for v in q.all("validity") { let (a, b) = (v.need("fromLane")? as i32, v.need("toLane")? as i32); lanes.push([a.min(b), a.max(b)]) }
         o.signals.push(Signal { id: q.text("id"), s: q.num("s", 0.0)?, t: q.num("t", 0.0)?, z: q.num("zOffset", 0.0)?, turn: q.num("hOffset", 0.0)?, dynamic: q.attr("dynamic") == Some("yes"), kind: q.text("type"), value: { let v = q.num("value", 0.0).unwrap_or(0.0); if q.attr("unit") == Some("mph") { v * 1.609344 } else { v } }, facing: match q.attr("orientation") { Some("+") => 1, Some("-") => -1, _ => 0 }, lanes, reference }) } }
-    if let Some(v) = r.kid("objects") { for q in &v.kids { if q.name != "object" { skip(format!("<{}>", q.name)); continue } if q.kid("repeat").is_some() { skip("<repeat> of an object, drawn once".into()) }
+    if let Some(v) = r.kid("objects") { for q in &v.kids { if let Some(kind) = match q.name.as_str() { "bridge" => Some(Build::Bridge), "tunnel" => Some(Build::Tunnel), _ => None } { let a = q.num("s", 0.0)?.clamp(0.0, o.len); o.works.push(Work { kind, a, b: (a + q.num("length", 0.0)?).min(o.len) }); continue }
+        if q.name != "object" { skip(format!("<{}>", q.name)); continue } if q.kid("repeat").is_some() { skip("<repeat> of an object, drawn once".into()) }
         let mut b = Object { kind: q.text("type"), name: q.text("name"), s: q.num("s", 0.0)?, t: q.num("t", 0.0)?, z: q.num("zOffset", 0.0)?, hdg: q.num("hdg", 0.0)?, size: [q.num("length", 0.0)?, q.num("width", 0.0)?, q.num("height", 0.0)?], outline: vec![] }; let (sn, c) = b.hdg.sin_cos();
         let out = q.kid("outline").or_else(|| q.kid("outlines").and_then(|o| o.kid("outline"))); if let Some(l) = out { for p in &l.kids { match p.name.as_str() { "cornerRoad" => b.outline.push([p.need("s")?, p.need("t")?]), "cornerLocal" => { let (u, v) = (p.need("u")?, p.need("v")?); b.outline.push([b.s + c * u - sn * v, b.t + sn * u + c * v]) } _ => {} } } }
         if b.outline.is_empty() && b.size[0] > 0.0 && b.size[1] > 0.0 { let (l, w) = (b.size[0] * 0.5, b.size[1] * 0.5); b.outline = [(l, w), (-l, w), (-l, -w), (l, -w)].iter().map(|(u, v)| [b.s + c * u - sn * v, b.t + sn * u + c * v]).collect() } o.objects.push(b) } }
+    for u in r.all("userData").filter(|u| u.attr("code") == Some("cut")) { let v = u.text("value"); if let Some((Ok(a), Ok(b))) = v.split_once(' ').map(|(a, b)| (a.parse::<f64>(), b.parse::<f64>())) { o.works.push(Work { kind: Build::Cut, a: a.clamp(0.0, o.len), b: b.clamp(0.0, o.len) }) } }
+    o.works.retain(|w| w.b - w.a > 0.5); o.works.sort_by(|a, b| a.a.total_cmp(&b.a));
     if r.kid("railroad").is_some_and(|k| !k.kids.is_empty()) { skip("<railroad>".into()) } Ok(o)
 }
 

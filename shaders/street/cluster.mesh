@@ -11,13 +11,13 @@ layout(location = 1) perprimitiveEXT flat out uvec2 prim[];        // visibility
 void main() {
     Globals g = pc.g; uint k = gl_DrawID * CHUNK + gl_WorkGroupID.y * 256 + gl_WorkGroupID.x, total = pc.a == 0 ? g.draw.v.n_opaque : g.draw.v.n_masked, l = gl_LocalInvocationIndex;
     if (k >= total) { SetMeshOutputsEXT(0, 0); return; }
-    uint slot = k + (pc.a == 0 ? 0 : g.draw.v.n_opaque); uvec2 c = g.clusters.v[slot]; uvec2 e = g.inst.v[c.x]; View w = g.views.v[e.x]; Instance o = g.instances.v[e.y]; Mesh m = g.meshes.v[o.mesh]; Meshlet t = g.meshlets.v[c.y];
+    uint slot = k + (pc.a == 0 ? 0 : g.draw.v.n_opaque); uvec2 c = g.clusters.v[slot]; uvec2 e = g.inst.v[c.x]; View w = g.views.v[e.x]; Instance o = g.instances.v[e.y]; Mesh m = g.meshes.v[mesh_of(e.y, g.statics, o)]; Meshlet t = g.meshlets.v[c.y];
     uint nv = t.counts & 0xffu, nt = t.counts >> 8; SetMeshOutputsEXT(nv, nt);
     if (l < nv) {
-        Vertex v = g.vertices.v[t.verts + l]; vec3 at = vpos(v, m); if (turns(t) && e.y >= g.statics) at = turned(t, o.seed, at); vec3 p = xform(o, at) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; vec4 h = w.vp * vec4(p, 1.0);
+        Vertex v = g.vertices.v[t.verts + l]; vec3 at = vpos(v, m); if (turns(t) && e.y >= g.statics) at = turned(t, o, at); vec3 p = xform(o, at) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; vec4 h = w.vp * vec4(p, 1.0);
         gl_MeshVerticesEXT[l].gl_ClipDistance[0] = h.w + h.x; gl_MeshVerticesEXT[l].gl_ClipDistance[1] = h.w - h.x; gl_MeshVerticesEXT[l].gl_ClipDistance[2] = h.w + h.y; gl_MeshVerticesEXT[l].gl_ClipDistance[3] = h.w - h.y;
         vec2 size = w.ext.x > 0 ? g.shadow_atlas : g.atlas; gl_MeshVerticesEXT[l].gl_Position = vec4(h.xy * w.rect.zw / size + h.w * ((2.0 * w.rect.xy + w.rect.zw) / size - 1.0), h.zw);
-        uv[l] = vuv(v, t);
+        uv[l] = vuv(g.tris.v[t.tris - nv + l], t);
     }
-    for (uint q = l; q < nt; q += 64) { uint i = g.tris.v[t.tris + q]; gl_PrimitiveTriangleIndicesEXT[q] = uvec3(i & 255u, i >> 8 & 255u, i >> 16 & 255u); prim[q] = uvec2(slot << 7 | q, t.material); }
+    bool other = e.y >= g.statics && mirrored(o); for (uint q = l; q < nt; q += 64) { uint i = g.tris.v[t.tris + q]; uvec3 c3 = uvec3(i & 255u, i >> 8 & 255u, i >> 16 & 255u); gl_PrimitiveTriangleIndicesEXT[q] = other ? c3.xzy : c3; prim[q] = uvec2(slot << 7 | q, t.material); }
 }

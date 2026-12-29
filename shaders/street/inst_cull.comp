@@ -13,7 +13,7 @@ void main() {
     if (i < count) {
         View w = g.views.v[pc.a + gl_WorkGroupID.y];
         Instance o = g.instances.v[(dyn ? g.statics + uint(w.cam_tile.z) * g.dyn_per_world : 0) + i];
-        Mesh m = g.meshes.v[o.mesh];
+        Mesh m = g.meshes.v[dyn ? o.mesh & 0xfffu : o.mesh];
         vec3 c = xform(o, m.sphere.xyz) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; float r = m.sphere.w * max_scale(o), d = length(c); bool ortho = w.ext.x > 0;
         bool ok = !(dyn && i == 0 && !ortho && (g.features & F_HIDE_EGO) != 0) && (ortho || (d - r < w.fwd.w && dot(w.fwd.xyz, c) > -r));
         for (int k = 0; k < 4; k++) ok = ok && dot(w.planes[k].xyz, c) + w.planes[k].w > -r;

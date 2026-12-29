@@ -58,10 +58,10 @@ def test_boxes_are_those_of_the_instance_image():
     assert seen > 60; a = env.world(); cars = {int(c.id): c for c in a.cars()}; near = [r for r in o["boxes"][0, 0] if int(r[0]) in cars]; assert near
     for r in near[:5]: c = cars[int(r[0])]; assert r[18] == pytest.approx(c.speed, abs=1e-3) and abs(r[14] - c.length) < .3
 def test_exposure_noise_and_tone():
-    plain = dict(x=1.2); env = run([plain, dict(plain, ev=1.), dict(plain, exposure="auto"), dict(plain, noise=.0001), dict(plain, noise=(.015, .003)), dict(plain, tone="standard"), dict(plain, vignette=.5), dict(plain, white=(1.5, 1, 1))], weather="night"); o = env.step()[0]["rgb"][0].astype(float); m = o.mean((1, 2, 3))
+    plain = dict(x=1.2); env = run([plain, dict(plain, ev=1.), dict(plain, exposure="auto"), dict(plain, noise=.0001), dict(plain, noise=(.015, .003)), dict(plain, tone="standard"), dict(plain, vignette=.5), dict(plain, tone="clipped"), dict(plain, tone="clipped", white=(1.5, 1, 1))], weather="night"); o = env.step()[0]["rgb"][0].astype(float); m = o.mean((1, 2, 3))
     assert m[1] > m[0] * 1.1 and m[2] != m[0]; assert (np.abs(o[3] - o[0]).max(-1) <= 2).mean() > .998; d = o[4] - o[0]; free = (o[0] > 40) & (o[0] < 215); assert abs(d[free].mean()) < .5 and 1 < d[free].std() < 15;  # no shift: the noise averages out
     assert np.abs(o[5] - o[0]).mean() > 1
-    assert (o[6][170:190, 310:330] - o[0][170:190, 310:330]).mean() == pytest.approx(0, abs=1) and o[6][:20, :20].mean() < o[0][:20, :20].mean(); assert o[7][..., 0].mean() > o[0][..., 0].mean() and alike(o[7][..., 1], o[0][..., 1]) > .998
+    assert (o[6][170:190, 310:330] - o[0][170:190, 310:330]).mean() == pytest.approx(0, abs=1) and o[6][:20, :20].mean() < o[0][:20, :20].mean(); assert o[8][..., 0].mean() > o[7][..., 0].mean() and alike(o[8][..., 1], o[7][..., 1]) > .998  # film mixes the colours, this curve does not
     day = last([dict(plain, exposure="auto")], weather="clear")["rgb"]; assert 70 < day.mean() < 160; again = last([dict(plain, noise=True)])["rgb"]; assert np.array_equal(again, last([dict(plain, noise=True)])["rgb"])
 def test_events_follow_the_light():
     cam = dict(x=1.2, tone="raw", event_threshold=.2); env = run([cam], steps=5, outputs=("rgb", "events")); o = env.reset(seed=4); assert not o["events"].any(); a = o["rgb"][0, 0].astype(float).copy(); o = env.step()[0]; b = o["rgb"][0, 0].astype(float); n = o["events"][0, 0].copy(); t = o["event_times"][0, 0]
@@ -76,3 +76,21 @@ def test_bad_cameras():
     for bad in (dict(colour=1), dict(lens="nosuch"), dict(fov=180), dict(tone="nosuch"), dict(exposure="nosuch"), dict(lens="radial", k=(-1.5,), fov=120), dict(k=(1,)), dict(event_threshold=0)):
         with pytest.raises(ValueError): streetloom.make(cameras=[bad], **K)
     with pytest.raises(RuntimeError): streetloom.make(cameras=[dict(lens="kannala_brandt", k=(-.5,), fov=190)], **K)
+def test_each_traffic_light_has_a_box_of_its_own():
+    n = 0
+    with streetloom.make(cameras=[dict(fov=60), dict(fov=60, yaw=50, lens="radial")], width=960, height=540, outputs=("semantic", "instance", "boxes"), lidar=dict(beams=64, steps=2048, lower=-5, upper=25), voxels=True, max_boxes=400, vehicles=10, pedestrians=5, device="cpu", auto_reset=False) as env:
+        for seed in range(4):
+            env.reset(seed=seed)
+            for _ in range(8):
+                [env.step(images=False) for _ in range(19)]; o = env.step()[0]; tag = o["lidar_tag"][0]; seen = {}
+                for c in range(2):
+                    s, ids = o["semantic"][0, c], o["instance"][0, c]; rows = [b for b in o["boxes"][0, c] if b[1] == 7]; assert len({b[0] for b in rows}) == len(rows)
+                    assert {int(b[0]) for b in rows} == set(np.unique(ids[s == 7]).tolist())
+                    for b in rows:
+                        y, x = np.nonzero((ids == int(b[0])) & (s == 7)); assert [x.min(), y.min(), x.max() + 1, y.max() + 1] == b[2:6].tolist() and len(x) == b[6]      # the box is that of the light in `instance`
+                        assert np.allclose(b[14:17], (.32, .52, 1.2), atol=.1) and b[4] - b[2] <= b[9] - b[7] + 1; seen[int(b[0])] = b[11:14]; n += 1
+                        if b[6] > 400 and b[2] > 0 and b[3] > 0 and b[4] < 960: assert b[6] > .45 * (b[4] - b[2]) * (b[5] - b[3])      # and hardly anything else is in it
+                p = o["lidar"][0]; hit = tag[:, 0] == 7
+                for i in np.unique(tag[hit, 1]):
+                    if int(i) in seen: at = p[hit & (tag[:, 1] == i)][:, :3] + [0, 0, 1.9]; assert (np.abs(np.linalg.norm(at - seen[int(i)], axis=1)) < .9).all()      # the LiDAR calls it by the same number
+    assert n > 60

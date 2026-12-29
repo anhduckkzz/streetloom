@@ -5,7 +5,7 @@
 layout(local_size_x = 64) in;
 void main() {
     Globals g = pc.g; uint i = gl_GlobalInvocationID.x; if (i >= min(g.args.v[0].n, g.cap_inst)) return;
-    uvec2 e = g.inst.v[i]; View w = g.views.v[e.x]; Instance o = g.instances.v[e.y]; Mesh m = g.meshes.v[o.mesh]; float s = max_scale(o);
+    uvec2 e = g.inst.v[i]; View w = g.views.v[e.x]; Instance o = g.instances.v[e.y]; Mesh m = g.meshes.v[mesh_of(e.y, g.statics, o)]; float s = max_scale(o);
     vec3 c = xform(o, m.sphere.xyz) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; float d = w.ext.x > 0 ? 1.0 : max(length(c) - m.sphere.w * s, 0.1); uint l = 0;
     for (uint k = 1; k < uint(m.lo.w); k++) if (m.lods[k].err * s * w.cam.w <= g.lod_px * d) l = k;
     g.lod_first.v[i] = m.lods[l].first; g.cl_offsets.v[i] = m.lods[l].count;
