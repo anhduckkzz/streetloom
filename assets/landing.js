@@ -143,10 +143,25 @@ new IntersectionObserver(function(l){var on=l[0].isIntersecting;if(on&&!onair){o
 /* labels against the picture they belong to */
 var look=$("#lookat");if(look){$("input",look).oninput=function(){look.style.setProperty("--x",this.value+"%")};$(".which").addEventListener("pointerenter",function(){all(".which button").forEach(function(b){new Image().src="assets/img/"+b.dataset.img+".webp"})},{once:true});all(".which button").forEach(function(b){b.onclick=function(){all(".which button").forEach(function(o){o.setAttribute("aria-pressed",o===b)});var i=$("#over");i.src="assets/img/"+b.dataset.img+".webp";i.alt="The same moment with "+b.dataset.alt}})}
 
-/* places to take it: the picture follows the line that is pointed at, or on a phone the one in the middle */
-var todo=all(".todo li"),shots=all(".there img");
-function show(k){if(todo[k].classList.contains("now"))return;todo.forEach(function(l,i){l.classList.toggle("now",i===k)});shots.forEach(function(p,i){var on=p.classList.contains("now");p.classList.remove("in","was","now");if(i===k)p.classList.add("now","in");else if(on)p.classList.add("was")})}
-todo.forEach(function(l,k){l.onpointerenter=function(){show(k)};l.addEventListener("focusin",function(){show(k)})});
-new IntersectionObserver(function(l,o){if(l[0].isIntersecting){o.disconnect();shots.forEach(function(p){p.loading="eager"})}},{rootMargin:"60%"}).observe($(".build"));
-if(small){var mid=new IntersectionObserver(function(l){l.forEach(function(e){if(e.isIntersecting)show(todo.indexOf(e.target))})},{rootMargin:"-62% 0px -37% 0px"});todo.forEach(function(l){mid.observe(l)})}
+/* sixty-four drives in one film, cut into tiles. A request moves the sixteen that answer it until they fill the wall, the others fold away.
+   It is all drawn from the film that is already running, so an answer shows in the next frame. */
+(function(){
+var c=$("#wall"),x=c.getContext("2d"),v=$("#worlds"),lines=all(".asks li"),tags={"rain":[3,5,9,11,13,27,28,30,37,39,42,44,48,49,51,56],"night":[4,8,10,12,16,19,23,32,38,40,41,45,55,57,58,63],"country":[2,6,15,16,25,29,34,43,44,48,51,53,54,55,56,59],"trouble":[1,7,11,17,28,32,36,37,39,40,45,46,50,52,58,61]},first=new Image(),on=false,mine=false,asked="all",t0=-1e9,LONG=750,cut,W=0,H=0;
+tags.all=[];for(var i=0;i<64;i++)tags.all.push(i);first.src=v.poster;
+function goal(name){var g=tags[name],n=Math.sqrt(g.length),o=[];for(var i=0;i<64;i++){var k=g.indexOf(i);if(k>=0)o.push([k%n/n,Math.floor(k/n)/n,1/n,1]);else o.push([(i%8+.5)/8,(Math.floor(i/8)+.5)/8,0,0])}return o}
+var from=goal("all"),to=goal("all"),at=goal("all");
+function size(){var r=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);W=c.width=Math.round(r.width*d);H=c.height=Math.round(r.height*d);draw()}
+function draw(){var p=still?1:Math.min(1,(performance.now()-t0)/LONG),src=v.readyState>1?v:first,sw=src.videoWidth||src.naturalWidth,sh=src.videoHeight||src.naturalHeight;if(!sw||!W)return;
+  sw/=8;sh/=8;x.clearRect(0,0,W,H);
+  for(var pass=0;pass<2;pass++)for(var i=0;i<64;i++){if(to[i][3]!==pass)continue;
+    var q=Math.max(0,Math.min(1,(p*1.35-.35*((i*37%64)/64))));q=1-Math.pow(1-q,4);var a=at[i];for(var j=0;j<3;j++)a[j]=from[i][j]+(to[i][j]-from[i][j])*q;
+    if(a[2]<.002)continue;var l=Math.round(a[0]*W),u=Math.round(a[1]*H),w=Math.round((a[0]+a[2])*W)-l,h=Math.round((a[1]+a[2])*H)-u,z=Math.min(sw/w,sh/h),cw=w*z-2,ch=h*z-2;
+    x.drawImage(src,i%8*sw+(sw-cw)/2,Math.floor(i/8)*sh+(sh-ch),cw,ch-1,l,u,w,h)}}
+function ask(name){if(name===asked)return;asked=name;from=at.map(function(a){return a.slice()});to=goal(name);t0=performance.now();lines.forEach(function(l){var b=$("button",l),y=b.dataset.ask===name;l.classList.toggle("now",y);b.setAttribute("aria-pressed",y)});if(!on)draw()}
+function turnOn(){if(!on)return;draw();requestAnimationFrame(turnOn)}
+lines.forEach(function(l){var b=$("button",l);b.onpointerdown=b.onclick=function(){mine=true;ask(b.dataset.ask)};l.addEventListener("focusin",function(){mine=true})});
+new IntersectionObserver(function(l){var s=l[0].isIntersecting;if(s&&!on){on=true;play(v);cut=setInterval(function(){if(mine||still)return clearInterval(cut);var k=lines.findIndex(function(l){return l.classList.contains("now")});ask($("button",lines[(k+1)%lines.length]).dataset.ask)},4200);turnOn()}else if(!s&&on){on=false;clearInterval(cut);v.pause()}},{threshold:.15}).observe(c);
+new IntersectionObserver(function(l,o){if(l[0].isIntersecting){o.disconnect();if(!v.getAttribute("src")){v.preload="auto";v.src=reel("wall")}}},{rootMargin:"120%"}).observe(c);
+first.onload=draw;addEventListener("resize",size);size();
+})();
 })();
