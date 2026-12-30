@@ -46,7 +46,7 @@ streetloom map city city.osm
 streetloom map company.osm company.xodr       # from Lanelet2 to OpenDRIVE
 ```
 
-Every `.osm` file is looked at: Lanelet2 maps are driven as they are, plain OpenStreetMap is [converted](maps#openstreetmap). Maps made here have no place on earth. `origin=(lat, lon)` gives them one.
+Every `.osm` file is looked at: Lanelet2 maps are driven as they are, plain OpenStreetMap is [converted](maps#openstreetmap). A map that came from OpenStreetMap keeps its place on earth and its credit in every file you save. Maps made here have no place on earth. `origin=(lat, lon)` gives them one.
 
 ## Survey the road by laser
 

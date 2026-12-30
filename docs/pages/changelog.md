@@ -1,6 +1,12 @@
 title: Changelog
 description: What changed between versions.
 
+## Unreleased
+
+- A map from OpenStreetMap, or any map file that says where it lies, keeps its true latitude and longitude when `env.map.save` writes it. Before, it was put at 49, 8.4 unless you gave an `origin`.
+- The credit that OpenStreetMap asks for goes into every saved Lanelet2, OpenDRIVE, GeoJSON and JSON file.
+- `env.map.place` and `env.map.credit` give both to your program.
+
 ## 3.0.0
 
 Sensors and physics. Programs written for 2.1.0 run, but realistic sensors and the car you drive give other numbers; see the end of this list. The city data stays the same.

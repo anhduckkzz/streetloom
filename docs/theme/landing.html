@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="assets/landing.css">
-<script defer src="assets/site.js"></script><script defer src="assets/moments.js"></script><script defer src="assets/landing.js"></script>
+<script defer src="assets/site.js"></script><script defer src="assets/moments.js"></script><script defer src="assets/junction.js"></script><script defer src="assets/landing.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the text</a>
@@ -62,26 +62,39 @@
   </div>
 </section>
 
-<section class="cloud" aria-labelledby="cloud-title">
-  <div class="cloud-text">
-    <h2 id="cloud-title">Step into the drive</h2>
-    <p>Ten seconds of a street, taken out of the simulator in three dimensions. The rings are the car's own LiDAR, turn by turn, exactly as your program receives them. Take hold of it and look around.</p>
-    <p><a href="docs/rigs.html">Carry the sensors of a real research car</a></p>
-    <div class="tint" role="group" aria-label="Show the street as"><button type="button" aria-pressed="true">Laser</button><button type="button" aria-pressed="false">Colour</button><button type="button" aria-pressed="false">Classes</button><button type="button" aria-pressed="false">Voxels</button></div>
+<section class="rig" id="rigs" aria-labelledby="rig-title">
+  <div class="rig-text">
+    <div><h2 id="rig-title">Borrow the eyes of a real research car</h2><p>Name the car. Its cameras, LiDARs and radars are mounted where they sit on the real one, with the same lenses and picture sizes, so a network trained on its data can be tested here as it is. <a href="docs/rigs.html">All nine cars</a></p></div>
+    <pre class="ran" id="answer"></pre>
   </div>
-  <canvas id="street" tabindex="0" role="img" aria-label="A car driving down a street with trees, a bus and other cars, in three dimensions. Drag or use the arrow keys to look around."></canvas>
+  <div class="cars" role="group" aria-label="Car"><button type="button" data-rig="nuscenes" aria-pressed="true">nuScenes</button><button type="button" data-rig="waymo" aria-pressed="false">Waymo</button><button type="button" data-rig="argoverse2" aria-pressed="false">Argoverse 2</button><button type="button" data-rig="kitti360" aria-pressed="false">KITTI-360</button></div>
+  <div class="eyes">
+    <figure class=now data-car="nuscenes" style="--w:2560;--h:962"><video data-film="rig_nuscenes" poster="assets/video/rig_nuscenes.webp" muted loop playsinline preload="none" width="2560" height="962" aria-label="The six cameras of the nuScenes car: three to the front, three to the back"></video><span style="left:0.0%;top:0.0%">CAM_FRONT_LEFT</span><span style="left:33.46%;top:0.0%">CAM_FRONT</span><span style="left:66.93%;top:0.0%">CAM_FRONT_RIGHT</span><span style="left:0.0%;top:50.55%">CAM_BACK_LEFT</span><span style="left:33.46%;top:50.55%">CAM_BACK</span><span style="left:66.93%;top:50.55%">CAM_BACK_RIGHT</span></figure>
+    <figure data-car="waymo" style="--w:2560;--h:1162"><video data-film="rig_waymo" poster="assets/video/rig_waymo.webp" muted loop playsinline preload="none" width="2560" height="1162" aria-label="The five cameras of the Waymo car: three to the front and one to each side"></video><span style="left:0.0%;top:0.0%">FRONT_LEFT</span><span style="left:33.46%;top:0.0%">FRONT</span><span style="left:66.93%;top:0.0%">FRONT_RIGHT</span><span style="left:0.0%;top:49.44%">SIDE_LEFT</span><span style="left:50.2%;top:49.44%">SIDE_RIGHT</span></figure>
+    <figure data-car="argoverse2" style="--w:2560;--h:750"><video data-film="rig_argoverse2" poster="assets/video/rig_argoverse2.webp" muted loop playsinline preload="none" width="2560" height="750" aria-label="The nine cameras of the Argoverse 2 car: an upright one ahead, a stereo pair and three to each side"></video><span style="left:38.93%;top:0.0%">ring_front_center</span><span style="left:0.0%;top:0.0%">ring_side_left</span><span style="left:19.46%;top:0.0%">ring_front_left</span><span style="left:0.0%;top:50.61%">ring_rear_left</span><span style="left:19.46%;top:50.61%">stereo_front_left</span><span style="left:61.46%;top:0.0%">ring_front_right</span><span style="left:80.93%;top:0.0%">ring_side_right</span><span style="left:61.46%;top:50.61%">stereo_front_right</span><span style="left:80.93%;top:50.61%">ring_rear_right</span></figure>
+    <figure data-car="kitti360" style="--w:1600;--h:1018"><video data-film="rig_kitti360" poster="assets/video/rig_kitti360.webp" muted loop playsinline preload="none" width="1600" height="1018" aria-label="The four cameras of the KITTI-360 car: a stereo pair ahead and a fisheye lens to each side"></video><span style="left:0.0%;top:0.0%">image_00</span><span style="left:50.31%;top:0.0%">image_01</span><span style="left:0.0%;top:21.84%">image_02</span><span style="left:50.31%;top:21.84%">image_03</span></figure>
+  </div>
 </section>
 
 <section class="atlas" id="maps" aria-labelledby="atlas-title">
   <div class="board">
-    <canvas id="atlas" role="img" aria-label="A junction in Karlsruhe as a stack of five maps: OpenStreetMap, lanes, paint and signs, a laser survey and the finished city with traffic"></canvas>
+    <canvas id="atlas" tabindex="0" role="img" aria-label="A junction in Karlsruhe as a stack of five maps: OpenStreetMap, lanes, paint and signs, a laser survey and the finished city with traffic. On the lanes and the signs, the left and right arrow keys go from one to the next."></canvas>
+    <svg id="found" aria-hidden="true"></svg>
     <div class="tell">
-      <div class="part now"><h2 id="atlas-title">A real junction, and every map of it</h2><p>This is Baumeisterstraße in Karlsruhe. The streets came from OpenStreetMap. Everything above them is written by Streetloom, and every layer agrees to the centimetre.</p></div>
-      <div class="part"><h3>It starts with a few lines</h3><p>Street names, points and how they join. An OpenStreetMap file is enough to get a city you can drive in.</p></div>
-      <div class="part"><h3>Lanes that know where they lead</h3><p>Centre lines, widths and directions. The bright ways through the junction have a green light at this very moment, and each white block is a car obeying it.</p></div>
-      <div class="part"><h3>Paint, crossings, signs and lights</h3><p>Every line with its type, colour and dashes. Every crossing with the lanes it cuts, every light with the lanes it rules.</p></div>
-      <div class="part"><h3>A laser survey with the answer attached</h3><p>Four drives with a LiDAR, joined into the kind of point cloud HD maps are drawn from. The finished map is there too, so you can measure how good yours is.</p></div>
-      <div class="part"><h3>The street itself</h3><p>Built on the same lines, with the same cars at the same moment. The roads are real. The houses are made up.</p></div>
+      <div class="part now"><h2 id="atlas-title">Bring a real junction. Take every map of it home.</h2><p>This one is Baumeisterstraße in Karlsruhe. Every layer is one command. Here is each of them with what it answered, and the files it wrote are yours to open.</p></div>
+      <div class="part"><h3>It starts with a few lines</h3><p>Draw a box on <a href="https://www.openstreetmap.org/export">OpenStreetMap</a> and hand over the file. Back comes a road network a car can drive.</p>
+        <pre class="ran"><b>$ streetloom convert karlsruhe.osm junction.xodr --bounds 49.0033 8.4062 49.0050 8.4098</b>
+0.55 km of road, 6 roads, 2 junctions, 1 of them with lights</pre><a class="take" href="assets/junction/junction.xodr" download>junction.xodr <span>OpenDRIVE, 61 kB</span></a></div>
+      <div class="part"><h3>Ask any lane where it leads</h3><p>Point at one. You read what your program reads, and the pale lanes are where a car can go next.</p>
+        <pre class="ran" data-row="junction.osm"><b>&gt;&gt;&gt; env.map.lanes[21]</b></pre><a class="take" href="assets/junction/junction.osm" download>junction.osm <span>Lanelet2, 867 kB</span></a></div>
+      <div class="part"><h3>Every light knows its lanes</h3><p>Point at a light or a crossing. The paint, the signs and the rules between them are data too.</p>
+        <pre class="ran" data-row="junction.geojson"><b>&gt;&gt;&gt; env.map.governs[2849]</b></pre><a class="take" href="assets/junction/junction.geojson" download>junction.geojson <span>GeoJSON, 129 kB</span></a></div>
+      <div class="part"><h3>Send a survey car through</h3><p>It drives with a LiDAR and joins the sweeps into the kind of point cloud HD maps are drawn from. You hold the finished map, so you can mark the work.</p>
+        <pre class="ran"><b>&gt;&gt;&gt; cloud = pointmap.build(env, seconds=10)</b>
+&lt;PointMap: 1,240,734 points, 143 x 135 x 29 m&gt;
+<b>&gt;&gt;&gt; cloud.thin(.35).save("junction.las")</b></pre><a class="take" href="assets/junction/junction.las" download>junction.las <span>LAS, 2.7 MB</span></a></div>
+      <div class="part"><h3>Now drive the file</h3><p>The film below runs on the junction.xodr from the first step. The roads are real. The houses are made up.</p>
+        <pre class="ran"><b>&gt;&gt;&gt; env = streetloom.make(map="junction.xodr")</b></pre><video id="onfile" data-film="junction" poster="assets/video/junction.webp" muted loop playsinline preload="none" aria-label="A blue car drives up to the junction, passes under its green light and goes straight on"></video></div>
     </div>
     <div class="rungs" role="group" aria-label="Map layers"><button type="button" aria-current="true">All five</button><button type="button">OpenStreetMap</button><button type="button">Lanes</button><button type="button">Paint and signs</button><button type="button">Laser survey</button><button type="button">City</button></div>
     <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>

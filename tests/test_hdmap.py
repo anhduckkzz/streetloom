@@ -87,3 +87,11 @@ def test_openscenario_there_and_back(drives, tmp_path):
 def test_commands(tmp_path, capsys):
     assert cli.main(["map", "hills", str(tmp_path / "h.osm")]) == 0 and cli.main(["map", str(tmp_path / "h.osm"), str(tmp_path / "h.xodr")]) == 0 and os.path.getsize(tmp_path / "h.xodr") > 1e5; assert cli.main(["map", "hills", "x.png"]) == 1
     assert cli.main(f"motion {tmp_path / 'm'} --seconds 10 --worlds 2 --map hills --vehicles 10 --pedestrians 5".split()) == 0 and "2 scenarios" in capsys.readouterr().out
+def test_a_saved_map_keeps_its_place_and_its_credit(tmp_path):
+    from osm_town import town
+    plain, xodr = str(tmp_path / "town.osm"), tmp_path / "a.xodr"; town().write(tmp_path / "town.osm"); streetloom.osm.convert(plain, str(xodr)); was = standards.provenance(str(xodr)); assert was["place"] and "OpenStreetMap" in was["credit"]
+    with streetloom.make(map=str(xodr), vehicles=0, pedestrians=0, **K) as e: m = e.map
+    files = [m.save(str(tmp_path / n)) for n in ("b.osm", "b.xodr", "b.geojson", "b.json")]
+    for f in files: assert "OpenStreetMap contributors" in open(f, encoding="utf8").read(), f
+    for back in (standards.read_lanelet2(files[0]).place, standards.provenance(files[1])["place"], hdmap.Map.load(files[3]).place): assert np.allclose(back, was["place"], atol=1e-6)
+    x, y = json.load(open(files[2], encoding="utf8"))["features"][0]["geometry"]["coordinates"][0][:2]; assert abs(x - was["place"][1]) < .02 and abs(y - was["place"][0]) < .02

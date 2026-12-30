@@ -34,7 +34,7 @@ def cut(p, inside):
 
 class Map:
     def __init__(self, data):
-        d = json.loads(data) if isinstance(data, (str, bytes)) else data; self.raw = d; self.size, self.repeats, self.origin = d["size"], d["repeats"], tuple(d["origin"])
+        d = json.loads(data) if isinstance(data, (str, bytes)) else data; self.raw = d; self.size, self.repeats, self.origin = d["size"], d["repeats"], tuple(d["origin"]); self.place, self.credit = d.get("place"), d.get("credit")      # latitude and longitude of the point (0, 0) of the file, and whom the data belongs to
         full = lambda rows: [dict(r, points=np.array(r["points"], float).reshape(-1, 3)) for r in rows]
         self.lanes = {l["id"]: l for l in full(d["lanes"])}; self.marks, self.crossings, self.walks = full(d["marks"]), full(d["crossings"]), full(d["walks"]); self.junctions = {j["id"]: j for j in d["junctions"]}
         self.lights = {l["id"]: l for l in d["lights"]}; self.signs = {s["id"]: dict(s, type=s["type"] if s["type"] in SIGNS.values() else SIGNS.get(s["type"], "other")) for s in d["signs"]}; self._governs = self._arms = None

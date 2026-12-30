@@ -6,8 +6,9 @@
     m = standards.read_lanelet2("other.osm")       # a Map; streetloom.make(map="other.osm") drives on it
     python -m streetloom.standards town.osm town.xodr
 
-`origin` is the latitude and longitude of the point (0, 0) of the map. Maps made here have no place on earth of their own, so it is only a convention, by default 49, 8.4."""
-import json, math, os, sys
+`origin` is the latitude and longitude of the point (0, 0) of the map. By default it is the place of the map that was driven, as for one from OpenStreetMap; maps made here have none, and get 49, 8.4 by convention.
+Where a map came from OpenStreetMap, its credit goes into every file."""
+import json, math, os, re, sys
 from collections import defaultdict
 from xml.sax.saxutils import quoteattr
 import numpy as np
@@ -28,6 +29,18 @@ class Plane:
     def __init__(self, origin=ORIGIN): self.origin = tuple(map(float, origin)); self.zone = int((self.origin[1] + 180) // 6) + 1; self.e, self.n = map(float, to_utm(*self.origin, self.zone))
     def out(self, x, y): return from_utm(np.asarray(x) + self.e, np.asarray(y) + self.n, self.zone)
     def back(self, lat, lon): e, n = to_utm(np.asarray(lat), np.asarray(lon), self.zone); return e - self.e, n - self.n
+
+def provenance(path):
+    """Where on earth the point (0, 0) of an OpenDRIVE file lies, and whom its data belongs to: `place` and `credit`, or None."""
+    with open(path, encoding="utf8", errors="replace") as f: head = f.read(20000)
+    c = re.search(r"<!--\s*([^<]*OpenStreetMap[^<]*?)\s*-->", head); g = re.search(r"<geoReference>(.*?)</geoReference>", head, re.S); g = g.group(1) if g else ""
+    k = {a: b for a, b in re.findall(r"\+(\w+)=([^\s\]]+)", g)}; o = re.search(r"<offset\b([^>]*)>", head); o = {a: float(b) for a, b in re.findall(r'\b(x|y|hdg)="([^"]+)"', o.group(1))} if o else {}; place = None
+    try:
+        if k.get("proj") == "tmerc" and not o and "lat_0" in k and "lon_0" in k and all(abs(float(k.get(n, d)) - d) < 1e-9 for n, d in (("k", 1.), ("x_0", 0.), ("y_0", 0.))): place = [float(k["lat_0"]), float(k["lon_0"])]
+        if k.get("proj") == "utm" and o and not o.get("hdg"): place = [float(v) for v in from_utm(o["x"], o["y"], int(k["zone"]))]
+    except (KeyError, ValueError): pass
+    return dict(place=place, credit=c.group(1) if c else None)
+def _credit(m): return f"<!-- {m.credit} -->\n" if m.credit else ""
 
 class _Net:
     """The lanes with only the links that hold in the plane: a city that repeats is cut open at its edges."""
@@ -88,9 +101,9 @@ class _Join:
         (x, s), (y, t) = self.find(a), self.find(b)
         if x != y: self.up[y] = x, s ^ t ^ turn
 _WAY = {"solid": ("solid", 1), "dashed": ("dashed", 1), "double_solid": ("solid_solid", 1), "double_dashed": ("dashed", 1), "solid_dashed": ("solid_dashed", 1), "dashed_solid": ("dashed_solid", 1), "dots": ("dashed", 1)}
-def write_lanelet2(m, path, origin=ORIGIN):
+def write_lanelet2(m, path, origin=None):
     """Lanelet2. Neighbours share a line, and lanes that follow each other share its ends, so that Lanelet2 finds who is beside and who comes next. Each point also has local_x, local_y and ele, as Autoware wants them."""
-    net = _Net(m); J, N = _Join(), _Join(); plane = Plane(origin); nodes, ways, rels = [], [], []; count = [0]
+    net = _Net(m); J, N = _Join(), _Join(); plane = Plane(origin or m.place or ORIGIN); nodes, ways, rels = [], [], []; count = [0]
     def new(): count[0] += 1; return count[0]
     for k, l in net.lanes.items():
         b = l["left"]
@@ -154,7 +167,7 @@ def write_lanelet2(m, path, origin=ORIGIN):
     for p, w in _pavements(net.walks): rel([("way", way([node(q) for q in beside(p, h)], dict(type="virtual")), n) for h, n in ((w / 2, "left"), (-w / 2, "right"))], dict(type="lanelet", subtype="walkway", location="urban", one_way="no", participant="pedestrian", speed_limit="10"))
     tag = lambda t: "".join(f"\n    <tag k={quoteattr(k)} v={quoteattr(str(v))}/>" for k, v in t.items() if v is not None)
     with open(path, "w", encoding="utf8", newline="\n") as f:
-        f.write(f'<?xml version="1.0" encoding="UTF-8"?>\n<osm version="0.6" generator="Streetloom">\n  <MetaInfo format_version="1.0" map_version="1"/>\n' + "\n".join(nodes) + "\n")
+        f.write(f'<?xml version="1.0" encoding="UTF-8"?>\n{_credit(m)}<osm version="0.6" generator="Streetloom">\n  <MetaInfo format_version="1.0" map_version="1"/>\n' + "\n".join(nodes) + "\n")
         for i, r, t in ways: f.write(f'  <way id="{i}" version="1">' + "".join(f'\n    <nd ref="{q}"/>' for q in r) + tag(t) + "\n  </way>\n")
         for i, r, t in rels: f.write(f'  <relation id="{i}" version="1">' + "".join(f'\n    <member type="{a}" ref="{b}" role="{c}"/>' for a, b, c in r) + tag(t) + "\n  </relation>\n")
         f.write("</osm>\n")
@@ -272,7 +285,10 @@ def read_lanelet2(path, origin=None):
         what = next((lanes[n]["rule"] for n in l["next"] if lanes[n]["rule"] in ("yield", "stop")), None); p = np.array(l["points"])
         if what and not any(q["type"] == what and np.hypot(q["point"][0] - p[-1, 0], q["point"][1] - p[-1, 1]) < 12 for q in signs): a = float(heading(p)[-1]); w = l["width"] / 2 + .8; signs.append(dict(id=3 * 10 ** 6 + len(signs), type=what, yaw=a - math.pi / 2, point=[p[-1, 0] + math.sin(a) * w - math.cos(a), p[-1, 1] - math.cos(a) * w - math.sin(a), p[-1, 2]]))
     every = np.concatenate([l["points"] for l in lets.values()]); size = float(np.ptp(every[:, :2], axis=0).max()) + 200
-    return Map(dict(size=size, repeats=False, origin=[0., 0.], lanes=lanes, marks=marks, crossings=out, walks=[dict(id=i, points=w.tolist()) for i, w in enumerate(walks)], junctions=[dict(id=i, phases=max(1, len(phases[i])), offset=0., center=np.concatenate([lets[k]["points"] for k in g])[:, :2].mean(0).tolist(), radius=float(max(np.ptp(np.concatenate([lets[k]["points"] for k in g])[:, :2], axis=0))) / 2, lanes=[num[k] for k in g]) for i, g in enumerate(groups.values())], lights=lights, signs=signs))
+    k = next(iter(raw)); la, lo, _ = raw[k]; place = None                                                           # where (0, 0) lies: from one point that is known in both ways
+    if la or lo: z = int((lo + 180) // 6) + 1; a, b = to_utm(la, lo, z); place = [float(v) for v in from_utm(float(a) - at[k][0], float(b) - at[k][1], z)]
+    with open(path, encoding="utf8", errors="replace") as f: credit = re.search(r"<!--\s*([^<]*OpenStreetMap[^<]*?)\s*-->", f.read(4000))
+    return Map(dict(size=size, repeats=False, place=place, credit=credit.group(1) if credit else None, origin=[0., 0.], lanes=lanes, marks=marks, crossings=out, walks=[dict(id=i, points=w.tolist()) for i, w in enumerate(walks)], junctions=[dict(id=i, phases=max(1, len(phases[i])), offset=0., center=np.concatenate([lets[k]["points"] for k in g])[:, :2].mean(0).tolist(), radius=float(max(np.ptp(np.concatenate([lets[k]["points"] for k in g])[:, :2], axis=0))) / 2, lanes=[num[k] for k in g]) for i, g in enumerate(groups.values())], lights=lights, signs=signs))
 
 # ---- OpenDRIVE
 _MARK = {"solid": "solid", "dashed": "broken", "double_solid": "solid solid", "double_dashed": "broken broken", "solid_dashed": "solid broken", "dashed_solid": "broken solid", "dots": "botts dots"}
@@ -288,7 +304,7 @@ def _curve(p):
             f = np.array([t[b, 0] * c + t[b, 1] * q, t[b, 1] * c - t[b, 0] * q]) * l; g = np.array([l, 0.]); C = 3 * e - 2 * g - f; D = g + f - 2 * e; poly = [np.array([0, g[i], C[i], D[i]]) for i in (0, 1)]; r = np.linspace(0, 1, 201); r = (r[1:] + r[:-1]) / 2; long = float(np.hypot(*(w[1] + 2 * w[2] * r + 3 * w[3] * r * r for w in poly)).mean())
         dz = p[b, 2] - p[a, 2]; za, zb = t[a, 2], t[b, 2]; out.append((at, p[a, 0], p[a, 1], h, long, poly, (p[a, 2], za, (3 * dz / long - 2 * za - zb) / long, (za + zb - 2 * dz / long) / long ** 2))); at += long
     return out, at
-def write_opendrive(m, path, origin=ORIGIN, signals=None):
+def write_opendrive(m, path, origin=None, signals=None):
     """OpenDRIVE 1.7. Lanes side by side become one road, each way through a junction a road of its own. Lanes keep one width along a road. Which light turns green with which is kept, how long it stays so has no place in the format. `signals`: a dict that is filled with the id of the signal for every light."""
     net = _Net(m); L = net.lanes; F = lambda v: repr(round(float(v), 9) + 0.); road, where, roads = 0, {}, []; done = set()
     def mutual(a, side):
@@ -374,7 +390,7 @@ def write_opendrive(m, path, origin=ORIGIN, signals=None):
     def link(k, forward):
         """What comes after (or before) a lane, as road, lane and which end of that road."""
         v = L[k]["next"] if forward else L[k]["prev"]; return [(where[n][0], where[n][1], "start" if (where[n][1] < 0) == forward else "end") for n in v if n in where]
-    text = []; lon = Plane(origin)
+    text = []; lon = Plane(origin or m.place or ORIGIN)
     for r in roads:
         right, left = r["rows"]; out = [f'<road name="" length="{F(r["len"])}" id="{r["id"]}" junction="{-1 if r["junction"] is None else r["junction"] + 1}" rule="RHT">']; ends = []
         for tag, fore in (("predecessor", False), ("successor", True)):
@@ -405,12 +421,12 @@ def write_opendrive(m, path, origin=ORIGIN, signals=None):
             for a, i, _ in link(k, False): out.append(f'<connection id="{n}" incomingRoad="{a["id"]}" connectingRoad="{r["id"]}" contactPoint="start"><laneLink from="{i}" to="-1"/></connection>'); n += 1
         out += [f'<priority high="{a}" low="{b}"/>' for a in sorted(high) for b in sorted(low)] if low else []; out += [f'<controller id="{i}" type="0" sequence="{q[1]}"/>' for q, i in names.items() if q[0] == j]; text.append("\n".join(out) + "\n</junction>")
     every = np.concatenate([r["ref"] for r in roads]); a, b = every.min(0), every.max(0); zone = f"+proj=utm +zone={lon.zone} +ellps=WGS84 +units=m +no_defs"
-    with open(path, "w", encoding="utf8", newline="\n") as f: f.write(f'<?xml version="1.0" encoding="UTF-8"?>\n<OpenDRIVE>\n<header revMajor="1" revMinor="7" name="Streetloom" version="1" north="{F(b[1])}" south="{F(a[1])}" east="{F(b[0])}" west="{F(a[0])}"><geoReference><![CDATA[{zone}]]></geoReference><offset x="{F(lon.e)}" y="{F(lon.n)}" z="0" hdg="0"/></header>\n' + "\n".join(text) + "\n</OpenDRIVE>\n")
+    with open(path, "w", encoding="utf8", newline="\n") as f: f.write(f'<?xml version="1.0" encoding="UTF-8"?>\n{_credit(m)}<OpenDRIVE>\n<header revMajor="1" revMinor="7" name="Streetloom" version="1" north="{F(b[1])}" south="{F(a[1])}" east="{F(b[0])}" west="{F(a[0])}"><geoReference><![CDATA[{zone}]]></geoReference><offset x="{F(lon.e)}" y="{F(lon.n)}" z="0" hdg="0"/></header>\n' + "\n".join(text) + "\n</OpenDRIVE>\n")
     return path
 
-def write_geojson(m, path, origin=ORIGIN):
+def write_geojson(m, path, origin=None):
     """Lanes, lines, crossings, walks, lights and signs as features in longitude and latitude."""
-    plane = Plane(origin); off = np.array([*m.origin, 0.]); out = []
+    plane = Plane(origin or m.place or ORIGIN); off = np.array([*m.origin, 0.]); out = []
     def put(shape, p, **k): p = np.asarray(p, float).reshape(-1, 3) - off; la, lo = plane.out(p[:, 0], p[:, 1]); c = np.stack([lo.round(9), la.round(9), p[:, 2].round(3)], 1).tolist(); out.append(dict(type="Feature", geometry=dict(type=shape, coordinates=c[0] if shape == "Point" else c if shape == "LineString" else [c + c[:1]]), properties=k))
     plain = lambda r: {k: v for k, v in r.items() if k not in ("points", "outline", "point", "s")}
     for l in m.lanes.values(): put("LineString", l["points"], layer="lane", **plain(l))
@@ -419,7 +435,7 @@ def write_geojson(m, path, origin=ORIGIN):
     for w in m.walks: put("LineString", w["points"], layer="walk", **plain(w))
     for l in m.lights.values(): put("Point", l["point"], layer="light", governs=m.governs[l["id"]], **plain(l))
     for s in m.signs.values(): put("Point", s["point"], layer="sign", **plain(s))
-    with open(path, "w", encoding="utf8") as f: json.dump(dict(type="FeatureCollection", features=out), f)
+    with open(path, "w", encoding="utf8") as f: json.dump(dict(type="FeatureCollection", **(dict(attribution=m.credit) if m.credit else {}), features=out), f)
     return path
 def _ccw(p): p = np.asarray(p); return p if np.sum(p[:, 0] * np.roll(p[:, 1], -1) - p[:, 1] * np.roll(p[:, 0], -1)) > 0 else p[::-1]
 

@@ -154,7 +154,9 @@ class Env(Branching):
         if not pack: self._h = None; raise FileNotFoundError("the city data is not there yet; download it once (1.55 GB) with: streetloom download city")
         table = np.array([["points" in r, *(r[k] for k in ("x", "y", "z", "yaw", "pitch", "roll")), r.get("beams", 2 * len(r.get("cone", []))), r.get("steps", r["rays"]), r.get("start", 0.), r["fov"], r.get("tall", 0.), r["range"], r["noise"], r["drop"], r["reach"], *_rangers_.row(r)] for r in rays] or [[0.]], np.float32); beams = np.array(_rangers_.beams(rays) or [0.], np.float32)
         from .osm import opened
-        with opened(map) as file: self._h = self._lib.ls_create(C.byref(c), os.fsencode(pack), os.fsencode(file) if file else None, full.ctypes.data, table.ctypes.data, beams.ctypes.data, grid.ctypes.data if grid is not None else None)
+        with opened(map) as file:
+            if file and str(file).lower().endswith(".xodr") and os.path.exists(file): from .standards import provenance; self._source = provenance(file)
+            self._h = self._lib.ls_create(C.byref(c), os.fsencode(pack), os.fsencode(file) if file else None, full.ctypes.data, table.ctypes.data, beams.ctypes.data, grid.ctypes.data if grid is not None else None)
         if not self._h: raise RuntimeError(self._lib.ls_error().decode())
         i = _Info(); self._ok(self._lib.ls_info(self._h, C.byref(i))); self.gpu = i.name.decode(); self.instances, self.decals, self.first_actor = i.instances, i.decals, i.first_actor
         self._ego, self._route, self._objects, self._flags = np.zeros((worlds, len(EGO)), np.float32), np.zeros((worlds, 20, 2), np.float32), np.zeros((worlds, 32, 8), np.float32), np.zeros(worlds, np.uint32)
@@ -309,7 +311,7 @@ class Env(Branching):
         if getattr(self, "_map", None) is None:
             from .hdmap import Map; n = self._lib.ls_map(self._h, None, 0); b = C.create_string_buffer(max(n, 1))
             if n < 0 or self._lib.ls_map(self._h, b, n) != n: raise RuntimeError(self._lib.ls_error().decode())
-            self._map = Map(b.raw[:n])
+            import json; self._map = Map({**json.loads(b.raw[:n]), **getattr(self, "_source", {})})
         return self._map
     def close(self):
         if getattr(self, "_h", None):
