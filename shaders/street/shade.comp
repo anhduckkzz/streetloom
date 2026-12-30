@@ -444,8 +444,21 @@ float brightness(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float exposure(Globals g, View w, Eye e) { return (e.flags & E_AUTO) != 0 ? g.meters.v[e.cam].gain * e.ev : g.env.v[uint(w.ext.z)].sh[0].w * e.ev; }
 uint luck; float chance() { luck = hash(luck * 747796405u + 2891336453u); return (float(luck >> 8) + 0.5) / 16777216.0; }
 float bell() { float a = chance(), b = chance(); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
+#ifdef PHOTO
+float lit_by_sun(Globals g, View w, vec3 wp, vec3 n, float ndl, float z) { return (g.features & F_SHADOW) != 0 && in_shade(g, Lidar(g.rays), city_of(w, wp + n * 0.01), to_sun(g.env.v[uint(w.ext.z)].sun_dir.xyz), uint(w.cam_tile.z)) ? 0.0 : 1.0; }
+#elif defined(TRACED)
+float lit_by_sun(Globals g, View w, vec3 wp, vec3 n, float ndl, float z) { vec3 keep = sun_near; sun_near = vec3(0); float s = shadow(g, w, wp, n, ndl, vec3(.02, 0, 0), vec3(0, .02, 0), z); sun_near = keep; return s; }
+#else
+float lit_by_sun(Globals g, View w, vec3 wp, vec3 n, float ndl, float z) { return shadow(g, w, wp, n, ndl, vec3(.02, 0, 0), vec3(0, .02, 0), z); }
+#endif
+uvec4 near_cell(Globals g, View w, vec3 p) { ivec2 k = ivec2(floor(p.xy / TILE)); ivec2 t = w.cam_tile.xy + k; if (g.side == 0u) return uvec4(0); t = (t % int(g.side) + int(g.side)) % int(g.side); return cell_at(g, uint(t.x) | uint(t.y) << 16, vec3(p.xy - vec2(k) * TILE, p.z)); }
+vec3 lamps_there(Globals g, View w, vec3 wp, vec3 n, vec3 v, vec3 diff) {
+    uvec4 cell = near_cell(g, w, wp); vec3 add = vec3(0); for (uint i = 0; i < min(cell.w, 24u); i++) { Light L = g.lights.v[g.items.v[cell.z + i]]; add += lamp(L, L.pos + tile_offset(g, L.tile, w.cam_tile.xy) - wp, n, v, diff, 0.2, vec3(.04), false); }
+    for (uint i = 0; i < g.n_moving; i++) { Light L = g.moving.v[uint(w.cam_tile.z) * g.n_moving + i]; if (L.radius > 0.1) add += lamp(L, L.pos + tile_offset(g, L.tile, w.cam_tile.xy) - wp, n, v, diff, 0.2, vec3(.04), false); } return add;
+}
+#include "specks.glsl"
 // The light that arrives along a ray, haze included. `far`: how far it has come.
-vec3 seen(Globals g, View w, Hit h, vec3 ray, vec3 rdx, vec3 rdy) {
+vec3 clear(Globals g, View w, Hit h, vec3 ray, vec3 rdx, vec3 rdy) {
     vec3 dir = normalize(ray), haze = sky(g, w, normalize(vec3(dir.xy, 0.06)), 5.0); float fog = w.ext2.x + mix(1.0 / 960.0, 1.0 / 1400.0, w.ext2.z);
 #ifdef LENS
     float far = length(h.q);
@@ -461,6 +474,13 @@ vec3 seen(Globals g, View w, Hit h, vec3 ray, vec3 rdx, vec3 rdy) {
         return mix(haze, c, exp(-far * fog)); } vec3 above = sky(g, w, dir, 0.0); if (w.ext2.z > 0.5) { float up = max(dir.z, 0.0); vec2 at = dir.xy / (up + 0.18) * 1.6; float cloud = 0.6 * vnoise(at + 31.0) + 0.3 * vnoise(at * 2.3 + 7.0) + 0.1 * vnoise(at * 5.1); above *= mix(vec3(1.25, 1.0, 0.78), vec3(0.26, 0.33, 0.50), 1.0 - exp(-3.4 * up)) * (0.70 + 0.75 * smoothstep(0.35, 0.75, cloud)); }   // a city lights its sky from below
         return mix(haze, above, exp(-min(w.ext2.x * 350.0 / max(dir.z + 0.08, 0.02), 30.0)));
 }
+vec3 seen(Globals g, View w, Hit h, vec3 ray, vec3 rdx, vec3 rdy) {
+    vec3 c = clear(g, w, h, ray, rdx, rdy); if (!sp_any) return c; float keep = fly(g, w, normalize(ray), h.ok ? length(h.q) : 1e4, length(rdx - ray) / length(ray), c);
+#ifdef PHOTO
+    soft_by *= keep;
+#endif
+    return c;
+}
 #ifdef METER
 void main() {                                                                              // each thread takes one pixel out of 8 x 8
     Globals g = pc.g; int ss = int(g.ss);
@@ -471,7 +491,7 @@ void main() {                                                                   
     uvec2 vd = uvec2(g.view_w, g.view_h), blocks = (vd + 63u) / 64u, cell = gl_WorkGroupID.xy / blocks, l = (gl_WorkGroupID.xy % blocks * 8u + gl_LocalInvocationID.xy) * 8u + 4u; uint v = pc.a + cell.y * g.cols + cell.x; if (cell.x >= g.cols || v < pc.b || v >= pc.c || any(greaterThanEqual(l, vd))) return;
     Eye e = g.eyes.v[v]; View w = g.views.v[v]; vec2 inv = 2.0 / vec2(vd); ivec2 org = ivec2(cell * vd + l) * ss; precise vec2 n = (vec2(l) + 0.5 / float(ss)) * inv - 1.0; precise vec3 ray = w.fwd.xyz + n.x * w.ray_x.xyz - n.y * w.ray_y.xyz, rdx = ray + inv.x * w.ray_x.xyz, rdy = ray - inv.y * w.ray_y.xyz;
 #endif
-    if ((e.flags & E_AUTO) == 0) return; reach_mask = w.ext2.z > 0.0 ? (1u << g.n_moving) - 1u : 0u; ao_px = org; ao_rect = ivec4(w.rect);
+    if ((e.flags & E_AUTO) == 0) return; reach_mask = w.ext2.z > 0.0 ? (1u << g.n_moving) - 1u : 0u; all_specks(g, w); ao_px = org; ao_rect = ivec4(w.rect);
     float b = brightness(seen(g, w, fetch(g, w, texelFetch(t_vis, org, 0).x, ray), ray, rdx, rdy)); atomicAdd(g.meters.v[e.cam].bins[uint(clamp((log2(max(b, 1e-9)) + 16.0) * 2.0, 0.0, 63.0))], 1u);
 }
 #else
@@ -525,6 +545,7 @@ void main() {
         if ((g.features & F_AO) != 0) load_ao(g, w, corner + ivec2(at) * ss);
         if (w.ext2.z > 0.0 && g.n_moving > 0) find_headlights(g, w, at, vec2(vd), org, inside); else reach_mask = 0u;
 #endif
+        find_specks(g, w, rc, inside);
         // A pair's place in the list must not depend on which thread came first: texture units give slightly different last bits to a pixel depending on its neighbours.
         uint slot[4], first[4]; if (inside) for (int s = 0; s < ss * ss; s++) {
 #ifdef LENS

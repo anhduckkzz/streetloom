@@ -4,7 +4,7 @@
 use crate::{net::{wrap, Net, Path, Pose, Rule, BEYOND, NONE}, scene::{self, Instance, Rng, TILE}};
 pub use crate::net::{overlap, Obb};
 use std::{collections::VecDeque, f64::consts::{PI, TAU}};
-pub mod body; pub mod dents; pub mod falls; mod lanes; pub mod orders; pub mod tumble; pub mod tyres; pub use orders::{Patch, Stroll, ACTOR}; pub use lanes::{Ask, Swap, Will}; use lanes::{follow, shortest};
+pub mod body; pub mod dents; pub mod falls; mod lanes; pub mod orders; pub mod specks; pub mod tumble; pub mod tyres; pub use orders::{Patch, Stroll, ACTOR}; pub use lanes::{Ask, Swap, Will}; use lanes::{follow, shortest};
 
 /// What the mirrors add to the width of a car, metres.
 pub const MIRRORS: f64 = 0.35;
@@ -45,7 +45,7 @@ impl Car {
 #[derive(Clone)] struct Ped { walk: u32, on: bool, s: f64, v: f64, pace: f64, walked: f64, who: u8, wait: Option<(u32, bool)>, /** Off the pavements. */ free: Option<Stroll>, fall: Option<falls::Fall>, /** The colours of their clothes, if they came off a bicycle. */ look: Option<u32>, pinned: bool, hidden: bool }
 #[derive(Clone, Default)] pub struct Ego { /** Viewer-selected parking gear. Negative policy actions remain brakes. */ pub reverse: bool, pub x: f64, pub y: f64, pub z: f64, pub yaw: f64, /** Rise per metre ahead and to the left. */ pub slope: f64, pub bank: f64, pub v: f64, pub acc: f64, pub steer: f64, plan: VecDeque<u32>, s: f64, pub lateral: f64, pub progress: f64, slip: (f64, f64, f64), brisk: f64, prev: u32, go: bool, halted: bool, wait: f64, swap: Option<Swap>, ask: Option<Ask>, rest: f64, /** Speed to the left and turning speed, with `tyres`. */ pub vy: f64, pub spin: f64, /** Drives to a destination. */ routed: bool, /** As `Car::drift`. */ crash: Option<[f64; 3]>, /** Has hit something: the autopilot drives no further. */ dent: bool, pub sway: body::Sway, /** Engine and brakes, sliding tyres only. */ gear: tyres::Gear, /** Rolls over. */ pub roll: tumble::Roll, pub dents: dents::Dents }
 /// `order`: cars by path and place. `hold`: who may touch a junction, as (way, place on it, car, granted but still outside). `on_road`: people on crossings, as (crossing, place, direction, pace).
-#[derive(Clone)] pub struct World { pub seed: u64, r: Rng, pub time: f64, pub steps: u32, pub ego: Ego, cars: Vec<Car>, peds: Vec<Ped>, /** So many people have a place in this world, whether or not they are there. */ room: usize, order: Vec<(u32, f64, u16)>, hold: Vec<(u32, f64, u16)>, on_road: Vec<(u32, f64, f64, f64)>, /** What moves outside the lanes, and how fast: the ego when someone else drives it, cars and people placed freely. */ loose: Vec<(Obb, f64)>, pub flags: u32, /** Changes of lane so far. */ pub changes: u32, /** Grip of the road: 1 dry asphalt. */ pub grip: f64, /** Water that stands on the road, 0 to 1: fast tyres swim on it. */ pub water: f64, /** Brakes that do not lock, wheels that do not spin, and stability control. */ pub aids: bool, pub patches: Vec<Patch> }
+#[derive(Clone)] pub struct World { pub seed: u64, r: Rng, pub time: f64, pub steps: u32, pub ego: Ego, cars: Vec<Car>, peds: Vec<Ped>, /** So many people have a place in this world, whether or not they are there. */ room: usize, order: Vec<(u32, f64, u16)>, hold: Vec<(u32, f64, u16)>, on_road: Vec<(u32, f64, f64, f64)>, /** What moves outside the lanes, and how fast: the ego when someone else drives it, cars and people placed freely. */ loose: Vec<(Obb, f64)>, pub flags: u32, /** Changes of lane so far. */ pub changes: u32, /** Grip of the road: 1 dry asphalt. */ pub grip: f64, /** Water that stands on the road, 0 to 1: fast tyres swim on it. */ pub water: f64, /** Brakes that do not lock, wheels that do not spin, and stability control. */ pub aids: bool, pub patches: Vec<Patch>, /** How wet the road is, 0 to 1. */ pub damp: f64, specks: Vec<specks::Speck>, /** The dents of the ego and the cars one step ago. */ marks: Vec<dents::Dents> }
 /// Read-only facts shared by all worlds.
 pub struct Town { pub side: usize, pub size: f64, pub cast: Cast, pub net: Net, /** What stands in each tile, and which kind of car it is (255: none). */ tiles: Vec<Vec<(Obb, u8)>>, slots: usize, /** Ferries under way. */ boats: usize }
 pub struct Sim { pub town: Town, pub worlds: Vec<World>, pub dt: f64, /** The ego slides when it asks too much of its tyres. */ pub tyres: bool, n_cars: usize, n_peds: usize }
@@ -260,6 +260,7 @@ impl Town {
         let (sn, c) = o.yaw.sin_cos(); let (wx, wy) = (o.hx - 0.75, o.hy - 0.1); for (a, b) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] { if !self.net.floor(o.x + c * a * wx - sn * b * wy, o.y + sn * a * wx + c * b * wy, o.z).is_some_and(|g| g.1) { w.flags |= OFF_ROAD } }
         if w.ego.plan.len() == 1 && w.ego.s > self.path(w.ego.plan[0]).len - 6.0 { w.flags |= TRIP_END }
         let p = self.path(p0); if next0 != NONE && p.junction.is_none() { let front = if w.ego.plan[0] == p0 { w.ego.s } else { p.len + w.ego.s } + 0.5 * k0.l; if front0 <= p.stop + 1.0 && front > p.stop + 1.0 && self.net.light(next0, w.time) == Some(2) { w.flags |= RED_LIGHT } }
+        self.specks(w, dt, tyres);
     }
     /// Progress of an ego that is not on its lane along the planned route.
     fn follow_route(&self, w: &mut World) {
@@ -278,7 +279,7 @@ fn on(s: &mut Option<Swap>, d: f64) { if let Some(q) = s { q.at += d; q.s += d; 
 /// Is the ego about to leave the map?
 fn g_ends(g: &Ego, t: &Town) -> bool { g.plan.len() == 1 && g.s >= t.path(g.plan[0]).len - 3.0 }
 fn tile(x: f64, y: f64, side: usize) -> usize { let t = |a: f64| ((a / TILE).floor() as i64).rem_euclid(side as i64) as usize; t(y) * side + t(x) }
-impl World { fn blank() -> World { World { seed: 0, r: Rng::new(0), time: 0.0, steps: 0, ego: Ego::default(), cars: vec![], peds: vec![], room: 0, order: vec![], hold: vec![], on_road: vec![], loose: vec![], flags: 0, changes: 0, grip: 1.0, water: 0.0, aids: true, patches: vec![] } } }
+impl World { fn blank() -> World { World { seed: 0, r: Rng::new(0), time: 0.0, steps: 0, ego: Ego::default(), cars: vec![], peds: vec![], room: 0, order: vec![], hold: vec![], on_road: vec![], loose: vec![], flags: 0, changes: 0, grip: 1.0, water: 0.0, aids: true, patches: vec![], damp: 0.0, specks: vec![], marks: vec![] } } }
 
 impl Sim {
     pub fn new(net: Net, cast: Cast, obstacles: &[Obb], worlds: usize, cars: usize, peds: usize, dt: f64) -> Sim {

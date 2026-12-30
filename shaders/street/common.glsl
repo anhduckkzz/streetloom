@@ -75,6 +75,9 @@ struct Dent { vec4 at, to; };                                                   
 struct Damage { Dent v[4]; uvec2 base; uint own; float reach; };                               // 144 B
 layout(buffer_reference, scalar) readonly buffer Hurts { Damage v[]; };                      // of each moving actor
 
+struct Speck { vec3 pos; float size; vec3 way; float thick; uint tile, seed, kind; float age; };   // 48 B, see specks.glsl
+layout(buffer_reference, scalar) readonly buffer Specks { Speck v[]; };
+
 layout(buffer_reference, scalar) readonly buffer Globals {
     Instances instances; Meshes meshes; Meshlets meshlets; Vertices vertices; Uints tris; Materials materials; Views views; Envs env;
     // work buffers of one cull run
@@ -86,7 +89,7 @@ layout(buffer_reference, scalar) readonly buffer Globals {
     uint statics, dyn_per_world, views_cam, cols, view_w, view_h, cap_inst, cap_cl;
     vec2 atlas; float near, small_px; float lod_px; uint ss, shadow_views, sky_tex; vec4 shadow_half; float shadow_res, exposure; uint features, cams; uint side, n_moving; vec2 shadow_atlas; Uints tex_dims; uint n_tex, cap_vis;
     Uints solids; HzbB hzb; uvec2 rays; Before before;                                                                  // instances that are solid boxes; farthest depth of those, coarse; `before` may be null
-    Eyes eyes; Meters meters; Counts boxes; Uints labels; Pairs2 film; Chars o_normal; Pairs2 o_flow; Words o_event; uint n_labels, posts; uvec2 glow, bounce, optics, photo; uint passes, pad; Hurts hurts;   // photo: sums of the passes that a traced picture takes; labels: slot of each static instance that gets a box; film: for each pixel the light at its last event and in the last picture
+    Eyes eyes; Meters meters; Counts boxes; Uints labels; Pairs2 film; Chars o_normal; Pairs2 o_flow; Words o_event; uint n_labels, posts; uvec2 glow, bounce, optics, photo; uint passes, pad; Hurts hurts; uvec2 flying;   // photo: sums of the passes that a traced picture takes; labels: slot of each static instance that gets a box; film: for each pixel the light at its last event and in the last picture
 };
 // Cameras are drawn in batches that share one atlas. For the passes over pixels: a = view in the first atlas cell, [b, c) = views drawn now.
 #ifndef NO_PC

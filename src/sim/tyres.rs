@@ -9,7 +9,7 @@ const STIFF: [f64; 2] = [8.5, 11.5]; /// Metres a tyre rolls until its side forc
 const ROLLS: f64 = 0.5; /// Gears with the final drive over the wheel radius: 1/m.
 const RATIO: [f64; 6] = [45.3, 25.8, 17.1, 13.0, 10.6, 8.8]; const BRAKES: f64 = 9.5;
 /// Radius of a wheel, its inertia and that of the engine.
-const WHEEL: f64 = 0.31; const TURNS: f64 = 1.1; const ENGINE: f64 = 0.16; /// Slip at which a tyre holds best, lengthwise, is 2.3 over this.
+pub(super) const WHEEL: f64 = 0.31; const TURNS: f64 = 1.1; const ENGINE: f64 = 0.16; /// Slip at which a tyre holds best, lengthwise, is 2.3 over this.
 const GRAB: f64 = 19.0; /// Springs and dampers of one wheel, the anti-roll bars, and the inertia of the body when it leans and dives.
 const SPRING: f64 = 23600.0; const DAMPER: f64 = 2100.0; const BARS: f64 = 45600.0; const LEANS: f64 = 560.0; const DIVES: f64 = 2300.0;
 /// `pedal`: throttle and brake as they have arrived, 0 to 1. `side`: acceleration to the left. `fy`: side forces of the wheels, `turn`: how fast they turn, rad/s, `load`: the weight on them, N. `free`: how far the
@@ -19,6 +19,7 @@ const SPRING: f64 = 23600.0; const DAMPER: f64 = 2100.0; const BARS: f64 = 45600
 fn torque(rpm: f64) -> f64 { if rpm < 1750.0 { 250.0 * (0.4 + 0.6 * rpm / 1750.0) } else if rpm < 4200.0 { 250.0 } else if rpm < 6500.0 { 110e3 / (rpm * TAU / 60.0) } else { 0.0 } }
 fn drag(rpm: f64) -> f64 { (15.0 + 0.006 * rpm) * ((rpm - 900.0) / 400.0).clamp(0.0, 1.0) }
 impl Gear {
+    pub fn on(&self) -> bool { self.on }
     /// Force of the engine on the road at speed `v`, N. An automatic gearbox: 0.2 s without drive when it shifts.
     fn drive(&mut self, v: f64, h: f64) -> f64 {
         let a = self.pedal[0]; let rpm = |g: usize| v * RATIO[g] * 60.0 / TAU; self.since += h; self.shift -= h;
