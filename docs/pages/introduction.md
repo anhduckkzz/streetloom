@@ -42,7 +42,7 @@ The same simulator, with the same names for maps, weather and scenarios, can be 
 
 ## What it is careful about
 
-**Memory.** Six cameras of 1280 x 720 in a city with 1.3 GB of assets take about 0.5 to 0.7 GB of video memory, so your network has the rest of the card.
+**Memory.** Six cameras of 1280 x 720 in a city with 1.5 GB of assets take about 0.7 to 0.9 GB of video memory, so your network has the rest of the card.
 
 **Repeatability.** The same seed and the same actions give the same drive, and the same pictures bit for bit on the same machine.
 

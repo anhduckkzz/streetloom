@@ -1,0 +1,26 @@
+#version 460
+// What saving a picture as JPEG does to it: blocks of 16 x 16 pixels with half the colour detail, taken apart into waves of 8 x 8 and rounded as the quality asks (tables of Annex K of the standard).
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(buffer_reference, scalar) buffer Rgb { uint8_t v[]; };
+const int BRIGHT[64] = int[](16,11,10,16,24,40,51,61, 12,12,14,19,26,58,60,55, 14,13,16,24,40,57,69,56, 14,17,22,29,51,87,80,62, 18,22,37,56,68,109,103,77, 24,35,55,64,81,104,113,92, 49,64,78,87,103,121,120,101, 72,92,95,98,112,100,103,99);
+const int COLOUR[64] = int[](17,18,24,47,99,99,99,99, 18,21,26,66,99,99,99,99, 24,26,56,99,99,99,99,99, 47,66,99,99,99,99,99,99, 99,99,99,99,99,99,99,99, 99,99,99,99,99,99,99,99, 99,99,99,99,99,99,99,99, 99,99,99,99,99,99,99,99);
+shared vec3 px[256]; shared float a[384], b[384];                                             // four blocks of brightness, then one for each of the two colours, 64 values each
+float wave(uint x, uint u) { return (u == 0u ? 0.35355339 : 0.5) * cos((2.0 * float(x) + 1.0) * float(u) * 0.19634954); }
+uint slot(uvec2 p) { return (p.y / 8u * 2u + p.x / 8u) * 64u + p.y % 8u * 8u + p.x % 8u; }
+void main() {
+    Globals g = pc.g; Eye e = g.eyes.v[pc.a]; Rgb o = Rgb(uvec2(g.o_rgb)); uvec2 p = gl_GlobalInvocationID.xy, l = gl_LocalInvocationID.xy, q = min(p, e.size - 1u); uint i = (e.first + q.y * e.size.x + q.x) * 3u, me = gl_LocalInvocationIndex;
+    vec3 c = vec3(uint(o.v[i]), uint(o.v[i + 1u]), uint(o.v[i + 2u])); px[me] = vec3(dot(c, vec3(0.299, 0.587, 0.114)) - 128.0, dot(c, vec3(-0.168736, -0.331264, 0.5)), dot(c, vec3(0.5, -0.418688, -0.081312))); barrier();
+    a[slot(l)] = px[me].x; if (all(lessThan(l, uvec2(8)))) { vec2 s = vec2(0); for (uint k = 0; k < 4u; k++) s += px[(l.y * 2u + (k >> 1)) * 16u + l.x * 2u + (k & 1u)].yz; uint n = l.y * 8u + l.x; a[256u + n] = s.x * 0.25; a[320u + n] = s.y * 0.25; } barrier();
+    // 384 values for 256 threads: each does its own, the first 128 one more.
+    float scale = (e.jpeg < 50.0 ? 5000.0 / max(e.jpeg, 1.0) : 200.0 - 2.0 * e.jpeg) / 100.0;
+    for (uint n = me; n < 384u; n += 256u) { uint from = n & ~7u; float s = 0.0; for (uint k = 0; k < 8u; k++) s += a[from + k] * wave(k, n & 7u); b[n] = s; } barrier();
+    for (uint n = me; n < 384u; n += 256u) { uint from = n & ~56u, v = n >> 3 & 7u; float s = 0.0; for (uint k = 0; k < 8u; k++) s += b[from + k * 8u] * wave(k, v); float t = clamp(floor(float(n < 256u ? BRIGHT[n & 63u] : COLOUR[n & 63u]) * scale + 0.5), 1.0, 255.0); a[n] = round(s / t) * t; } barrier();
+    for (uint n = me; n < 384u; n += 256u) { uint from = n & ~56u, y = n >> 3 & 7u; float s = 0.0; for (uint k = 0; k < 8u; k++) s += a[from + k * 8u] * wave(y, k); b[n] = s; } barrier();
+    for (uint n = me; n < 384u; n += 256u) { uint from = n & ~7u; float s = 0.0; for (uint k = 0; k < 8u; k++) s += b[from + k] * wave(n & 7u, k); a[n] = s; } barrier();
+    if (any(greaterThanEqual(p, e.size))) return;
+    vec2 at = clamp((vec2(l) + 0.5) * 0.5 - 0.5, vec2(0), vec2(7)), f = fract(at); uvec2 lo = uvec2(at), hi = min(lo + 1u, uvec2(7)); vec2 w = vec2(0);
+    for (uint k = 0; k < 2u; k++) { uint n = 256u + k * 64u; w[k] = mix(mix(a[n + lo.y * 8u + lo.x], a[n + lo.y * 8u + hi.x], f.x), mix(a[n + hi.y * 8u + lo.x], a[n + hi.y * 8u + hi.x], f.x), f.y); }
+    float y = a[slot(l)] + 128.0; uvec3 r = uvec3(clamp(vec3(y + 1.402 * w.y, y - 0.344136 * w.x - 0.714136 * w.y, y + 1.772 * w.x), 0.0, 255.0) + 0.5); o.v[i] = uint8_t(r.r); o.v[i + 1u] = uint8_t(r.g); o.v[i + 2u] = uint8_t(r.b);
+}

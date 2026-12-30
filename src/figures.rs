@@ -37,9 +37,19 @@ struct Pose { hips: V3, lean: f32, head: f32, ankle: [V3; 2], foot: [f32; 2], kn
 /// The bones a pose moves; legs: thigh, shin, foot; arms: upper and lower.
 #[derive(Clone, Copy)] struct Bones { trunk: Bone, skull: Bone, legs: [(Bone, Bone, Bone); 2], arms: [(Bone, Bone); 2] }
 
-#[derive(Clone)] struct Point { p: V3, n: V3, uv: [u16; 2] }
+/// `sleeve`: how much a garment belongs to an arm here. Its uv says so (tools/folk.py adds 64 to the first number for sleeves); around the seam it goes over from one to the other, so that nothing tears.
+#[derive(Clone)] struct Point { p: V3, n: V3, uv: [u16; 2], sleeve: Option<f32> }
 #[derive(Clone)] struct Part { let_: Meshlet, part: usize, v: Vec<Point> }
 #[derive(Clone)] struct Figure { levels: Vec<(f32, Vec<Part>)> }
+/// Lets the arm's share of a shirt fall off over a few centimetres on both sides of the seam of the sleeve, where both sides have their own points in the same places.
+fn sewn(mut levels: Vec<(f32, Vec<Part>)>) -> Vec<(f32, Vec<Part>)> {
+    for (_, l) in &mut levels {
+        let mut sides = std::collections::HashMap::new(); let key = |p: V3| p.map(|x| x.to_bits()); for v in l.iter().filter(|q| q.part == SHIRT).flat_map(|q| &q.v) { *sides.entry(key(v.p)).or_insert(0u8) |= match v.sleeve { Some(s) if s > 0.5 => 1, Some(_) => 2, None => 0 } }
+        let mut seam: Vec<V3> = sides.iter().filter(|s| *s.1 == 3).map(|s| s.0.map(f32::from_bits)).collect(); if seam.is_empty() { continue } seam.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        for v in l.iter_mut().filter(|q| q.part == SHIRT).flat_map(|q| &mut q.v) { if let Some(s) = &mut v.sleeve { let d = seam.iter().map(|p| len(sub(*p, v.p))).fold(f32::MAX, f32::min); let k = 0.5 * over(d, 0.0, 0.06); *s = if *s > 0.5 { 0.5 + k } else { 0.5 - k } } }
+    }
+    levels
+}
 fn open(n: [i8; 2]) -> V3 { let o = n.map(|v| (v as f32 / 127.0).max(-1.0)); let z = 1.0 - o[0].abs() - o[1].abs(); let t = (-z).max(0.0); unit([o[0] - t.copysign(o[0]), o[1] - t.copysign(o[1]), z]) }
 fn packed(n: V3) -> [i8; 2] { let s = n[0].abs() + n[1].abs() + n[2].abs(); let (x, y) = (n[0] / s, n[1] / s); let o = if n[2] < 0.0 { [(1.0 - y.abs()) * 1f32.copysign(x), (1.0 - x.abs()) * 1f32.copysign(y)] } else { [x, y] }; o.map(|v| (v * 127.0).round() as i8) }
 
@@ -56,7 +66,7 @@ impl Figure {
         let (all, vs): (&[Meshlet], &[Vertex]) = (bytemuck::cast_slice(p.section(1)), bytemuck::cast_slice(p.section(2))); let m = &p.meshes[mesh as usize]; let mut kinds: Vec<u32> = vec![];
         let mut kind = |k: u32| kinds.iter().position(|x| *x == k).unwrap_or_else(|| { kinds.push(k); kinds.len() - 1 });
         for l in m.lods.iter().filter(|l| l.tris > 0) { for c in &all[l.first as usize..][..l.count as usize] { kind(c.material); } }
-        let e0 = m.lods[first].err; Figure { levels: m.lods[first..].iter().filter(|l| l.tris > 0).enumerate().map(|(i, l)| (if i == 0 { 0.0 } else { l.err.max(e0) }, all[l.first as usize..][..l.count as usize].iter().map(|c| Part { let_: *c, part: kind(c.material), v: vs[c.verts as usize..][..(c.counts & 255) as usize].iter().map(|v| Point { p: m.at(v.p), n: open(v.n), uv: v.uv }).collect() }).collect())).collect() }
+        let told = all[m.lods[0].first as usize..][..m.lods[0].count as usize].iter().any(|c| c.uv[0] >= 32.0); let e0 = m.lods[first].err; Figure { levels: sewn(m.lods[first..].iter().filter(|l| l.tris > 0).enumerate().map(|(i, l)| (if i == 0 { 0.0 } else { l.err.max(e0) }, all[l.first as usize..][..l.count as usize].iter().map(|c| Part { let_: *c, part: kind(c.material), v: vs[c.verts as usize..][..(c.counts & 255) as usize].iter().map(|v| Point { p: m.at(v.p), n: open(v.n), uv: v.uv, sleeve: told.then(|| (c.uv[0] + v.uv[0] as f32 / 65535.0 * c.uv[2] >= 32.0) as u32 as f32) }).collect() }).collect())).collect()) }
     }
     fn each(&mut self, mut f: impl FnMut(usize, &mut Point)) { for (_, l) in &mut self.levels { for q in l { for v in &mut q.v { f(q.part, v) } } } }
     fn scaled(mut self, k: f32) -> Figure { self.each(|_, v| v.p = mul(v.p, k)); for l in &mut self.levels { l.0 *= k } self }
@@ -66,11 +76,13 @@ impl Figure {
         let Bones { trunk, skull, legs, arms } = *b; let neck = grown(NECK);
         let (hip, knee, ankle, elbow) = (grown(HIP)[2], grown(KNEE)[2], grown(ANKLE)[2], grown(ELBOW)[2]);
         self.each(|part, v| {
+            if part == LEGS && v.sleeve.is_some() { v.p = sub(v.p, mul(v.n, 0.014 * over(v.p[2], hip - 0.08, hip + 0.02))) } // what the shirt covers stays under it
             let p = v.p; let (s, y, z) = (if p[1] >= 0.0 { 0 } else { 1 }, p[1].abs(), p[2]); let mut w: Vec<(Bone, f32)> = vec![];
             let head = if part == HAIR || part == EYES { 1.0 } else if part == LEGS { 0.0 } else { over(z, neck[2] - 0.03, neck[2] + 0.05) };
             if head >= 1.0 { w.push((skull, 1.0)) } else {
-                let leg = match part { LEGS => 1.0 - over(z, hip - 0.10, hip + 0.06), SHIRT => 0.0, SKIN => (z < hip - 0.25) as u32 as f32, _ => 1.0 };
-                let arm = if part == SKIN && z < elbow + 0.1 && leg == 0.0 { 1.0 } else if part == SHIRT || part == SKIN && leg == 0.0 { let top = over(z, 1.30, 1.42); over(y, 0.165 - 0.06 * top, 0.20 + 0.04 * top) } else { 0.0 };
+                let leg = match part { LEGS => 1.0 - over(z, hip - 0.10, hip + 0.06), SHIRT if v.sleeve.is_some() => (1.0 - over(z, hip - 0.10, hip + 0.06)) * (1.0 - v.sleeve.unwrap()), SHIRT => 0.0, SKIN => (z < hip - 0.25) as u32 as f32, _ => 1.0 };
+                let arm = if part == SKIN && z < elbow + 0.1 && leg == 0.0 { 1.0 } else if part == SHIRT || part == SKIN && leg == 0.0 { let top = over(z, 1.30, 1.42); let near = over(y, 0.165 - 0.06 * top, 0.20 + 0.04 * top); match v.sleeve { Some(s) if part == SHIRT => { let t = over(z, 1.24, 1.34); near * t + s * (1.0 - t) } _ => near } } else { 0.0 };
+                let leg = leg.min(1.0 - arm);
                 if leg > 0.0 { let left = over(p[1], -0.02, 0.02); let low = 1.0 - over(z, knee - 0.08, knee + 0.08); let foot = 1.0 - over(z, ankle - 0.02, ankle + 0.04); for (k, side) in [(0, left), (1, 1.0 - left)] { let l = &legs[k]; let a = leg * side; w.extend([(l.0, a * (1.0 - low)), (l.1, a * low * (1.0 - foot)), (l.2, a * low * foot)]) } }
                 if arm > 0.0 { let low = 1.0 - over(z, elbow - 0.06, elbow + 0.06); w.extend([(arms[s].0, arm * (1.0 - low)), (arms[s].1, arm * low)]) }
                 w.push((trunk, (1.0 - leg - arm).max(0.0) * (1.0 - head))); w.push((skull, head * (1.0 - arm)));
@@ -81,8 +93,8 @@ impl Figure {
     /// A tapered bar between two places as one more cluster of every level but the last. `kind`: material.
     fn bar(&mut self, tris: u32, kind: u32, a: V3, b: V3, half: [f32; 2], side: V3) {
         let d = unit(sub(b, a)); let s = unit(sub(side, mul(d, dot(side, d)))); let u = cross(d, s); let mut v = vec![];
-        for (n, o, p, q) in [(d, b, s, u), (mul(d, -1.0), a, u, s)] { let (hp, hq) = if n == d { (half[0], half[1]) } else { (half[1], half[0]) }; for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { v.push(Point { p: add(o, add(mul(p, x * hp), mul(q, y * hq))), n, uv: [0; 2] }) } }
-        for (n, h, t, w) in [(s, half[0], u, half[1]), (mul(s, -1.0), half[0], mul(u, -1.0), half[1]), (u, half[1], mul(s, -1.0), half[0]), (mul(u, -1.0), half[1], s, half[0])] { for (e, y) in [(a, -1.0), (a, 1.0), (b, 1.0), (b, -1.0)] { v.push(Point { p: add(e, add(mul(n, h), mul(t, -y * w))), n, uv: [0; 2] }) } }
+        for (n, o, p, q) in [(d, b, s, u), (mul(d, -1.0), a, u, s)] { let (hp, hq) = if n == d { (half[0], half[1]) } else { (half[1], half[0]) }; for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { v.push(Point { p: add(o, add(mul(p, x * hp), mul(q, y * hq))), n, uv: [0; 2], sleeve: None }) } }
+        for (n, h, t, w) in [(s, half[0], u, half[1]), (mul(s, -1.0), half[0], mul(u, -1.0), half[1]), (u, half[1], mul(s, -1.0), half[0]), (mul(u, -1.0), half[1], s, half[0])] { for (e, y) in [(a, -1.0), (a, 1.0), (b, 1.0), (b, -1.0)] { v.push(Point { p: add(e, add(mul(n, h), mul(t, -y * w))), n, uv: [0; 2], sleeve: None }) } }
         let n = self.levels.len(); for l in &mut self.levels[..n - 1] { l.1.push(Part { let_: Meshlet { sphere: [0.0; 4], cone: [0.0, 0.0, 1.0, 1.0], uv: [0.0, 0.0, 1.0, 1.0], verts: 0, tris, counts: 24 | 12 << 8, material: kind }, part: 99, v: v.clone() }) }
     }
 }

@@ -13,6 +13,8 @@ obs["voxel_instance"].shape             # which object it is
 
 `voxels=True` is the grid of Occ3D-nuScenes: 40 metres each way, from 1 metre below the road to 5.4 above it, in cubes of 40 cm. The first index goes forward, the second to the left, the third up.
 
+![A street as cubes of 25 cm, coloured by class.](voxels.webp)
+
 ## Another grid
 
 ```python
@@ -36,5 +38,5 @@ env.close()
 
 - A cube counts as filled when a surface runs through it. Closed things, such as houses, are hollow.
 - The own car is left out.
-- Voxels need a GPU with ray tracing. They take about 4 ms and 126 MiB on an RTX 4060 Laptop.
+- Voxels need a GPU with ray tracing. They take about 2 ms and hardly any memory on top of the default light on an RTX 4060 Laptop; with `quality="light"` they need about 120 MiB of their own.
 - In the [live window](live-window), key 7 shows them.

@@ -22,6 +22,7 @@ env.close()
 | fewer `outputs` | saves memory at once; without `rgb` and `events` most of the drawing time too |
 | `step(images=False)` | no drawing in this step |
 | more `worlds`, smaller pictures | one simulator with many worlds shares everything |
+| `quality="light"` | about a third less time than `fast`, with flatter light. See [How light is worked out](weather#how-light-is-worked-out) |
 | `shadows=False` | good for pictures of 128 x 72 and less |
 | `indirect_light=False`, `ambient_occlusion=False` | flatter light |
 | `antialias=False` | jagged edges |
@@ -31,7 +32,7 @@ env.close()
 
 Only the parts of textures that a camera sees are loaded, and unloaded again. That is why the size of the city hardly matters. What does take memory is pictures: their number, size and outputs.
 
-`vram_budget=600` sets a limit in MiB for everything the simulator uses. If the settings do not fit, `make` says so at once.
+`vram_budget=900` sets a limit in MiB for everything the simulator uses. If the settings do not fit, `make` says so at once.
 
 ## Many worlds
 

@@ -16,6 +16,9 @@ bool on_decal(Globals g, Hit h, vec3 l, uint i, out Decal d, out vec3 q) { d = g
 bool takes_decals(Globals g, Hit h, uint cls) { return (g.features & F_DECALS) != 0 && h.pair.y < g.statics && (cls <= 4u || cls == 10u || cls == 24u); }
 // The packed texture coordinates of the three corners.
 uvec3 corners(Globals g, Hit h) { uvec3 l = h.idx - h.t.verts + h.t.tris - (h.t.counts & 255u); return uvec3(g.tris.v[l.x], g.tris.v[l.y], g.tris.v[l.z]); }
+// Roads have three more layers from t3 on: worn asphalt, litter and smooth asphalt. Each has its colour, then its normal map, and before them the rest.
+const float LAYER = 1.5;                                                                   // how much smaller their pattern is
+bool layered(Material m) { return m.cls == 1u && m.t3 != NONE && (m.flags & (M_WORLD_UV | M_NIGHT | M_EMISSIVE)) == M_WORLD_UV; }
 void coords(Hit h, Material m, vec3 b, vec3 qx, vec3 qy, vec3 lp, Vertex v0, Vertex v1, Vertex v2, uvec3 tc, inout vec3 n, out precise vec2 uv, out precise vec2 dx, out precise vec2 dy, out vec3 T, out vec3 B) {
     precise vec3 fn = normalize(h.fn);
     if ((m.flags & M_WORLD_UV) != 0) {

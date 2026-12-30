@@ -27,7 +27,7 @@ def test_each_camera_keeps_its_picture_in_any_company():
 def test_a_lens_without_distortion_is_a_pinhole():
     env = run([dict(x=1.2), dict(x=1.2, lens="radial")], outputs=streetloom.IMAGES); o = env.step()[0]; s, d, c = o["semantic"][0], o["depth"][0], o["rgb"][0].astype(int); near = (d[0] > 0) & (d[0] < 60) & (s[0] != 9)
     assert (s[0] == s[1])[near].mean() > .985 and np.median(np.abs(c[0] - c[1])[near]) <= 2; x, y = grid(env.camera_list[0]); f = env.camera_list[0]["focal"][0]; far = d[0] * np.sqrt(1 + ((x - 320) / f) ** 2 + ((y - 180) / f) ** 2); same = near & (o["instance"][0, 0] == o["instance"][0, 1]); assert np.median(np.abs(far - d[1])[same] / far[same]) < 1e-3
-    assert np.median(np.abs(o["flow"][0, 0] - o["flow"][0, 1])[same]) < .05 and (np.abs(o["normal"][0, 0].astype(int) - o["normal"][0, 1]).max(-1) <= 2)[same].mean() > .97
+    assert np.median(np.abs(o["flow"][0, 0] - o["flow"][0, 1])[same]) < .05 and (np.abs(o["normal"][0, 0].astype(int) - o["normal"][0, 1]).max(-1) <= 2)[same & (s[0] != 10)].mean() > .97    # not grass: its blades are thinner than a pixel
 @pytest.mark.parametrize("lens", [dict(FISH), dict(FISH, lens="kannala_brandt", k=(-.02, .003, -.001), yaw=20, pitch=-10, roll=5), dict(FISH, lens="ftheta", fov=150, k=(0, .0045, 0, 1e-9)), dict(FISH, lens="equisolid", fov=170), dict(FISH, lens="stereographic", fov=200), dict(FISH, lens="radial", fov=95, k=(-.1, .01), center=(310, 290))])
 def test_wide_lenses_put_points_where_their_formula_says(lens):
     env = run([dict(x=1.2, fov=80), lens], outputs=("depth", "instance", "semantic")); o = env.step()[0]; a, b = env.camera_list; z = o["depth"][0][0]; p = rays(a, z); xy, ok = streetloom.project(b, p); ids = o["instance"][0][0]; still = (ids > 0) & (z < 80) & (o["semantic"][0][0] != 9)
@@ -58,8 +58,8 @@ def test_boxes_are_those_of_the_instance_image():
     assert seen > 60; a = env.world(); cars = {int(c.id): c for c in a.cars()}; near = [r for r in o["boxes"][0, 0] if int(r[0]) in cars]; assert near
     for r in near[:5]: c = cars[int(r[0])]; assert r[18] == pytest.approx(c.speed, abs=1e-3) and abs(r[14] - c.length) < .3
 def test_exposure_noise_and_tone():
-    plain = dict(x=1.2); env = run([plain, dict(plain, ev=1.), dict(plain, exposure="auto"), dict(plain, noise=.0001), dict(plain, noise=(.015, .003)), dict(plain, tone="standard"), dict(plain, vignette=.5), dict(plain, tone="clipped"), dict(plain, tone="clipped", white=(1.5, 1, 1))], weather="night"); o = env.step()[0]["rgb"][0].astype(float); m = o.mean((1, 2, 3))
-    assert m[1] > m[0] * 1.1 and m[2] != m[0]; assert (np.abs(o[3] - o[0]).max(-1) <= 2).mean() > .998; d = o[4] - o[0]; free = (o[0] > 40) & (o[0] < 215); assert abs(d[free].mean()) < .5 and 1 < d[free].std() < 15;  # no shift: the noise averages out
+    plain = dict(x=1.2); env = run([plain, dict(plain, ev=1.), dict(plain, exposure="auto"), dict(plain, noise=.0001), dict(plain, noise=(.015, .003)), dict(plain, tone="standard"), dict(plain, vignette=.5), dict(plain, tone="clipped", glare=0), dict(plain, tone="clipped", glare=0, white=(1.5, 1, 1))], weather="night"); o = env.step()[0]["rgb"][0].astype(float); m = o.mean((1, 2, 3))
+    assert m[1] > m[0] * 1.1 and m[2] != m[0]; assert (np.abs(o[3] - o[0]).max(-1) <= 2).mean() > .998; d = o[4] - o[0]; free = (o[0] > 40) & (o[0] < 215); assert abs(d[free].mean()) < .8 and 1 < d[free].std() < 15;  # hardly a shift: only the bend of the tone curve leaves one, a quarter of it at half the noise
     assert np.abs(o[5] - o[0]).mean() > 1
     assert (o[6][170:190, 310:330] - o[0][170:190, 310:330]).mean() == pytest.approx(0, abs=1) and o[6][:20, :20].mean() < o[0][:20, :20].mean(); assert o[8][..., 0].mean() > o[7][..., 0].mean() and alike(o[8][..., 1], o[7][..., 1]) > .998  # film mixes the colours, this curve does not
     day = last([dict(plain, exposure="auto")], weather="clear")["rgb"]; assert 70 < day.mean() < 160; again = last([dict(plain, noise=True)])["rgb"]; assert np.array_equal(again, last([dict(plain, noise=True)])["rgb"])
@@ -94,3 +94,8 @@ def test_each_traffic_light_has_a_box_of_its_own():
                 for i in np.unique(tag[hit, 1]):
                     if int(i) in seen: at = p[hit & (tag[:, 1] == i)][:, :3] + [0, 0, 1.9]; assert (np.abs(np.linalg.norm(at - seen[int(i)], axis=1)) < .9).all()      # the LiDAR calls it by the same number
     assert n > 60
+
+def test_own_car_is_seen_from_behind():
+    def cars(**k):
+        with streetloom.make(cameras=[dict(x=-7.6, z=2.9, pitch=-7, fov=68)], width=320, height=180, device="cpu", vehicles=0, pedestrians=0, outputs=("rgb", "semantic"), **k) as e: return (np.array(e.reset(seed=1)["semantic"][0, 0])[90:, 100:220] == 14).mean()
+    assert cars() < .05 and cars(own_car=True) > .25

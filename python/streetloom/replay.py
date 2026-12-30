@@ -12,7 +12,7 @@ import numpy as np
 from . import Env
 
 MAGIC = b"lightsim recording 1\n"; CHECK = 50; NOBODY = 0xFFFF
-SEES = ("cameras", "width", "height", "antialias", "lidar", "radar", "voxels", "neural", "device", "shadows", "shadow_resolution", "sun_shadows", "ambient_occlusion", "indirect_light", "view_distance", "lod_pixels", "pack", "validate", "vram_budget", "full_textures", "outputs", "auto_reset", "max_steps", "weather")
+SEES = ("cameras", "width", "height", "antialias", "lidar", "radar", "voxels", "neural", "device", "shadows", "shadow_resolution", "sun_shadows", "ambient_occlusion", "indirect_light", "look", "view_distance", "lod_pixels", "pack", "validate", "vram_budget", "full_textures", "outputs", "auto_reset", "max_steps", "weather", "quality", "passes")
 def _digest(path): return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 class Tape:

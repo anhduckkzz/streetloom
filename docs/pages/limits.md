@@ -20,7 +20,8 @@ description: What is simplified or missing, so that you can judge what a result 
 
 - It is a rendered world, and networks notice. Test on real data before you trust a number. [Neural rendering](neural-rendering) narrows the gap and does not close it.
 - Reflections of what is outside the picture come from a simple stand-in for the surroundings.
-- Street lamps and headlamps cast no shadows.
+- With `quality="light"` street lamps and headlamps cast no shadows. Otherwise the two strongest at each point do.
+- The looks of cameras are set by eye, not measured on one device. JPEG stands in for all compression; there are no artefacts of video codecs.
 - Fisheye pictures are resampled from ordinary projections.
 - Pictures are taken at one instant. There is no rolling shutter.
 

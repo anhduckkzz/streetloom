@@ -23,25 +23,4 @@ var box=$("dialog.search");if(box){var inp=$("input",box),hits=$("#hits"),at=0;
   var open=function(){if(!box.open){box.showModal();inp.select();draw()}};all("[data-search]").forEach(function(b){b.onclick=open});inp.oninput=draw;
   inp.onkeydown=function(e){if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sel(e.key==="ArrowDown"?1:-1)}if(e.key==="Enter"){var a=all("a",hits)[at];if(a){box.close();a.click()}}};hits.onclick=function(){box.close()};
   box.onclick=function(e){if(e.target===box)box.close()};addEventListener("keydown",function(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"||e.key==="/"&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();open()}});if(/Mac/.test(navigator.platform))all(".find kbd").forEach(function(k){k.textContent="⌘ K"})}
-/* the front page: films play while they can be seen. The large one holds the camera above the chosen output in the same frame, so both halves always show the same moment */
-var sc=$(".scope");if(sc){var r=$("input",sc),out=$(".keys output"),stop=$(".stop"),pics=all("img",sc),cans=all("canvas",sc),names=all(".keys button[data-pic]"),put=function(){sc.style.setProperty("--x",r.value+"%")};r.oninput=put;put();
-  sc.addEventListener("pointermove",function(e){if(e.pointerType==="mouse"){var b=sc.getBoundingClientRect();r.value=(e.clientX-b.left)/b.width*100;put()}});
-  var run=!matchMedia("(prefers-reduced-motion: reduce)").matches&&!(navigator.connection&&navigator.connection.saveData),seen=new Set(),now=null,next=null,small=all(".home video");
-  function draw(v){if(v!==now||!v.videoWidth)return;var h=v.videoHeight/2;cans.forEach(function(c,i){c.getContext("2d").drawImage(v,0,i*h,v.videoWidth,h,0,0,c.width,c.height);c.hidden=false})}
-  function watch(v){var f=function(){if(v!==now)return;draw(v);v.requestVideoFrameCallback?v.requestVideoFrameCallback(f):requestAnimationFrame(f)};f()}
-  function say(){stop.textContent=run?"Pause":"Play"}
-  function go(v){if(run&&seen.has(v===now?sc:v)){var p=v.play();if(p)p.catch(function(e){if(e.name==="NotAllowedError"){run=false;say()}})}else v.pause()}
-  function all_(){say();if(now)go(now);small.forEach(go)}
-  function choose(b){names.forEach(function(o){o.setAttribute("aria-pressed",o===b)});out.textContent=b.dataset.what;pics[1].alt=b.dataset.alt;pics[1].src="assets/video/"+b.dataset.pic+".webp";
-    if(!now&&!run)return;
-    var v=document.createElement("video"),old=next;v.muted=v.playsInline=v.loop=true;v.preload="auto";if(old){old.removeAttribute("src");old.load()}next=v;
-    var swap=function(){if(v!==next)return;var was=now;now=v;next=null;if(was){was.pause();if(/^blob:/.test(was.src))URL.revokeObjectURL(was.src);was.removeAttribute("src");was.load()}watch(v);go(v)};
-    v.addEventListener("loadeddata",function(){if(now&&now.currentTime>.05){v.addEventListener("seeked",swap,{once:true});v.currentTime=(now.currentTime+(now.paused?0:.12))%v.duration}else swap()},{once:true});
-    v.addEventListener("error",function(){if(v===next){next=null;if(now){now.pause();now=null}cans.forEach(function(c){c.hidden=true})}});var url="assets/video/"+b.dataset.pic+".mp4";
-    if(!now){v.src=url;return}
-    fetch(url).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(d){if(v===next)v.src=URL.createObjectURL(d)}).catch(function(){if(v===next)v.src=url})}   // whole in memory, so that it can start at the present moment on any server
-  names.forEach(function(b){b.onclick=function(){choose(b)}});
-  stop.onclick=function(){run=!run;if(run&&!now&&!next)choose($(".keys button[aria-pressed=true]"));all_()};
-  var io=new IntersectionObserver(function(l){l.forEach(function(e){seen[e.isIntersecting?"add":"delete"](e.target);if(e.target===sc){if(now)go(now)}else go(e.target)})},{threshold:.2});io.observe(sc);small.forEach(function(v){io.observe(v)});
-  say();if(run)choose(names[0])}
 })();

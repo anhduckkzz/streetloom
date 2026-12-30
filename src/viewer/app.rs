@@ -16,9 +16,12 @@ fn grey(d: f32) -> u32 { if d == 0.0 { 0 } else { (255.0 * (1.0 - (d.max(1.0).ln
 fn pack() -> R<PathBuf> {
     if let Some(p) = std::env::var_os("STREETLOOM_PACK") { return Ok(p.into()) }
     let exe = std::env::current_exe()?; let mut tried: Vec<PathBuf> = exe.ancestors().skip(1).take(4).map(Path::to_path_buf).collect(); tried.push(std::env::current_dir()?);
-    tried.iter().flat_map(|d| [d.join("assets").join("city_hd.lsp"), d.join("assets").join("city.lsp"), d.join("city.lsp")]).find(|p| p.is_file()).ok_or_else(|| "The city data is missing. Download city.lsp, city.lsp.1, city.lsp.2 and city.lsp.3 from the release page and put them into a folder called \"assets\" beside this program.".into())
+    tried.iter().flat_map(|d| [d.join("assets").join("city_hd.lsp"), d.join("assets").join("city.lsp"), d.join("city.lsp")]).find(|p| p.is_file()).ok_or_else(|| "The city data is missing. Download city.lsp, city.lsp.1, city.lsp.2, city.lsp.3 and detail.lsp from the release page and put them into a folder called \"assets\" beside this program.".into())
 }
-fn single() -> Camera { Camera { pos: [0.3, 0.0, 1.45], fov: 75.0, shutter: 0.02, film: Film { flare: 1.0, drops: 1.0, ..Default::default() }, ..Default::default() } }
+/// How far the driver looks up or down at rest, and at most down: any lower and the car, which has no inside, would show it.
+const GAZE: [f64; 2] = [-0.12, -0.35];
+/// The driver's eyes, just over the windscreen, so that the car is seen whole from there.
+fn single() -> Camera { Camera { pos: [0.6, 0.0, 1.52], fov: 75.0, shutter: 0.02, film: Film { flare: 1.0, drops: 1.0, ..Default::default() }, ..Default::default() } }
 /// Which camera of `surround` is where in the picture, from the top left: ahead above, behind below.
 const PLACES: [(usize, &str); 6] = [(1, "front left"), (0, "front"), (2, "front right"), (4, "rear left"), (3, "rear"), (5, "rear right")];
 fn open(pack: PathBuf, map: Option<PathBuf>, w: usize, h: usize) -> Result<Engine, String> {
@@ -55,7 +58,7 @@ impl App {
             0x31..=0x35 => self.act(e, Act::View(*k as usize - 0x31)), 0x37 => self.act(e, Act::View(5)), 0x36 => { let n = if self.view == View::Round { self.rig % rigs::NAMES.len() + 1 } else { self.rig.max(1) }; self.act(e, Act::Rig(n)) }
             0x50 => { self.manual = true; self.act(e, Act::Pilot) } 0x54 => self.act(e, Act::Weather((self.weather + 1) % Weather::NAMES.len())), 0x4e => self.act(e, Act::Weather(if e.weather[0].night > 0.9 { 0 } else { 5 })), 0x56 => self.act(e, Act::Image((self.image + 1) % 3)),
             0x4c => self.act(e, Act::Lens), 0x52 => self.act(e, Act::Restart), 0x48 => self.menu.toggle_keys(), 0x7a => self.full = true, 0x1b => self.quit |= !self.menu.close(), _ => {} } }
-        let turn = [-i.drag[0] as f64 * 0.004, -i.drag[1] as f64 * 0.004]; let v = if self.view == View::Free { &mut self.face } else { &mut self.look }; v[0] += turn[0]; v[1] = (v[1] + turn[1]).clamp(-1.5, 1.5);
+        let turn = [-i.drag[0] as f64 * 0.004, -i.drag[1] as f64 * 0.004]; let v = if self.view == View::Free { &mut self.face } else { &mut self.look }; v[0] += turn[0]; v[1] = (v[1] + turn[1]).clamp(if self.view == View::Car { GAZE[1] - GAZE[0] } else { -1.5 }, 1.5);
         let zoom = 0.88f64.powi(i.wheel); if self.view == View::Above { self.high = (self.high * zoom).clamp(12.0, 250.0) } else { self.away = (self.away * zoom).clamp(4.0, 40.0) }
     }
     /// One step of the world: the user's pedals and wheel, or the autopilot.
@@ -86,9 +89,9 @@ impl App {
     /// Puts the camera where the chosen view wants it.
     fn aim(&mut self, e: &mut Engine, dt: f64) {
         let g = &e.sim.worlds[0].ego; let (x, y, z, yaw) = (g.x, g.y, g.z, g.yaw); let d = (yaw - self.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI; self.yaw += d * (1.0 - (-dt * 5.0).exp());
-        let net = &e.sim.town.net; let above = |p: [f64; 3], h: f64| [p[0], p[1], p[2].max(net.floor(p[0], p[1], p[2] - h).map_or(-1e9, |g| g.0) + h)]; let show = !matches!(self.view, View::Car | View::Round | View::Voxels);
+        let net = &e.sim.town.net; let above = |p: [f64; 3], h: f64| [p[0], p[1], p[2].max(net.floor(p[0], p[1], p[2] - h).map_or(-1e9, |g| g.0) + h)]; let show = !matches!(self.view, View::Round | View::Voxels);
         let w = match self.view {
-            View::Car => { let c = &mut e.cfg.cameras[0]; (c.yaw, c.pitch) = (self.look[0].to_degrees(), self.look[1].to_degrees()); None }
+            View::Car => { let c = &mut e.cfg.cameras[0]; (c.yaw, c.pitch) = (self.look[0].to_degrees(), (self.look[1] + GAZE[0]).to_degrees()); None }
             View::Chase => { let (a, p) = (self.yaw + self.look[0], (-0.2 + self.look[1]).clamp(-1.4, 0.3)); let (c, s) = (p.cos() * self.away, p.sin() * self.away); Some((above([x - a.cos() * c, y - a.sin() * c, z + 1.3 - s], 0.5), a, p)) }
             View::Above => { let p = (-1.45 + self.look[1]).clamp(-1.55, -0.3); let a = self.yaw + self.look[0]; let c = self.high / -p.tan(); Some(([x - a.cos() * c, y - a.sin() * c, z + self.high], a, p)) }
             View::Free => { self.at = above(self.at, 0.4); Some((self.at, self.face[0], self.face[1])) } View::Round | View::Voxels => None };

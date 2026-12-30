@@ -1,6 +1,6 @@
 """Files too large for the package: the city, and weights of networks. They are downloaded once, checked, and kept in a folder of your user account.
 
-    streetloom download city          # 1.33 GB, needed for everything that renders or drives
+    streetloom download city          # 1.55 GB, needed for everything that renders or drives
     streetloom download natural       # 25 MB, a network for make(neural="natural")
 
 The folder is `home()`: STREETLOOM_HOME if set, else %LOCALAPPDATA%\\streetloom on Windows and ~/.cache/streetloom elsewhere.
@@ -8,9 +8,10 @@ The folder is `home()`: STREETLOOM_HOME if set, else %LOCALAPPDATA%\\streetloom 
 import hashlib, os, sys, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
-RELEASE = "https://github.com/anhduckkzz/streetloom/releases/download/v0.1.0/"
+RELEASE = "https://github.com/anhduckkzz/streetloom/releases/download/v2.0.0/"
 CITY = (("city.lsp", 380000000, "085c26a65dcebf1c84c254f138e66d85bcd919ac9a8070747e7352f1ef645f8d"), ("city.lsp.1", 380000000, "160f47144011869ee1ea46a3a962ed78ef96e97e9e7746786e3bad2e49d3baad"),
-        ("city.lsp.2", 380000000, "de85ddd6fe9c4b627204f104cc8f65cb9e071dd91cbbbf952e52038eb5b9c239"), ("city.lsp.3", 194213488, "ea7a9ce71ba05070934667ddce4b5801801a62e2c195bb5dd871b1e355bf74c3"))
+        ("city.lsp.2", 380000000, "de85ddd6fe9c4b627204f104cc8f65cb9e071dd91cbbbf952e52038eb5b9c239"), ("city.lsp.3", 194213488, "ea7a9ce71ba05070934667ddce4b5801801a62e2c195bb5dd871b1e355bf74c3"),
+        ("detail.lsp", 214312688, "0eed03feac8e7b7fb6f8074897234d55d57eb05f7e366f61b53a749568392049"))
 
 def home():
     h = os.environ.get("STREETLOOM_HOME") or (os.path.join(os.environ["LOCALAPPDATA"], "streetloom") if os.name == "nt" and os.environ.get("LOCALAPPDATA") else os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"), "streetloom")); return os.path.abspath(h)

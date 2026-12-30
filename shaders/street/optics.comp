@@ -1,7 +1,8 @@
 #version 460
 // What a real lens adds to the finished picture of one camera: blur from motion while the shutter is open, drops of rain on the glass, the flare of the sun, and after them the noise of the sensor.
 // Works on the 8 bit colours, for the whole picture of a camera at once, also of a wide lens. Labels stay as they are. Everything follows from the time, the camera and what is seen, so it repeats exactly.
-// Step 0 copies the picture, 1 finds the fastest motion of each tile, 2 blurs, 3 adds drops, flare and noise.
+// Step 0 copies the picture, 1 finds the fastest motion of each tile, 2 blurs, 3 adds drops and flare, 4 the softness and colour fringes of the lens, 5 and 6 the sensor with one colour per pixel
+// and the guess of the other two, 7 sharpens. The noise comes with the last of 3, 4 and 5 that runs. jpeg.comp follows.
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -82,11 +83,35 @@ vec3 toned(vec3 x) { x = clamp(x, 0.0, 1.0); vec3 a = x * x, b = a * a; return p
 vec3 stops(vec3 c) { return (log2(max(c * vec3(3.75, 3.55, 3.2), vec3(1e-10))) + 12.47393) / 16.5; }
 vec3 unfilm(vec3 c) { vec3 lo = vec3(0), hi = vec3(1); for (int k = 0; k < 12; k++) { vec3 m = 0.5 * (lo + hi); bvec3 up = lessThan(toned(m), c); lo = mix(lo, m, up); hi = mix(m, hi, up); } return exp2(hi * 16.5 - 12.47393) / vec3(3.75, 3.55, 3.2); }
 // The noise of shade.comp, which leaves it to this pass: it belongs to the sensor, so no blur or drop may smooth it. The light is worked out from the finished colour.
-vec3 noisy(ivec2 p, vec3 c, float gain) {
-    float iso = gain / 0.85; luck = hash(e.seed ^ hash(at(p) * 2654435761u)); vec3 n = vec3(bell(), bell(), bell()); bool own = (e.flags & E_TONE) != 0; uint k = own ? e.curve : 0u;
-    vec3 s = own ? (c - 0.5) / max(e.contrast, 0.1) + 0.5 : c, q = k == 0u ? unfilm(s) : k == 4u ? s : k == 3u ? exp2(s * 12.0 - 9.0) : light(s); q = max(q, vec3(0)); vec3 r = q + sqrt(q * (e.shot * e.shot * iso) + e.read * e.read * iso * iso) * n;
-    vec3 d = k == 0u ? toned(stops(max(r, vec3(0)))) - toned(stops(q)) : k == 4u ? r - q : k == 3u ? (log2(max(r, vec3(1e-5))) - log2(max(q, vec3(1e-5)))) / 12.0 : curve(clamp(r, 0.0, 1.0)) - curve(clamp(q, 0.0, 1.0));
-    float vivid = (own ? e.saturation : 1.0) * (k == 0u ? 1.24 : 1.0); d = mix(vec3(dot(d, vec3(0.2126, 0.7152, 0.0722))), d, vivid); return c + d * (own ? e.contrast : 1.0);
+bool own() { return (e.flags & E_TONE) != 0; }
+uint form() { return own() ? e.curve : 0u; }
+vec3 before(vec3 c) { uint k = form(); vec3 s = own() ? (c - 0.5) / max(e.contrast, 0.1) + 0.5 : c; return max(k == 0u ? unfilm(s) : k == 4u ? s : k == 3u ? exp2(s * 12.0 - 9.0) : light(s), vec3(0)); }
+// How the colour `c`, made by the light `q`, changes when the sensor sees `r` instead.
+vec3 seen(vec3 c, vec3 q, vec3 r) {
+    uint k = form(); vec3 d = k == 0u ? toned(stops(max(r, vec3(0)))) - toned(stops(q)) : k == 4u ? r - q : k == 3u ? (log2(max(r, vec3(1e-5))) - log2(max(q, vec3(1e-5)))) / 12.0 : curve(clamp(r, 0.0, 1.0)) - curve(clamp(q, 0.0, 1.0));
+    float vivid = (own() ? e.saturation : 1.0) * (k == 0u ? 1.24 : 1.0); d = mix(vec3(dot(d, vec3(0.2126, 0.7152, 0.0722))), d, vivid); return c + d * (own() ? e.contrast : 1.0);
+}
+vec3 noise(ivec2 p, vec3 q) {
+    if ((e.flags & E_NOISE) == 0) return vec3(0); float gain = (e.flags & E_AUTO) != 0 ? g.meters.v[e.cam].gain * e.ev : g.env.v[uint(w.ext.z)].sh[0].w * e.ev, iso = gain / 0.85; luck = hash(e.seed ^ hash(at(p) * 2654435761u)); vec3 n = vec3(bell(), bell(), bell());
+    return sqrt(q * (e.shot * e.shot * iso) + e.read * e.read * iso * iso) * n;
+}
+vec3 noisy(ivec2 p, vec3 c) { vec3 q = before(c); return seen(c, q, q + noise(p, q)); }
+// The lens: every point of light spreads over a few pixels, and red and blue land a little further out or in than green.
+vec3 lens(ivec2 p) {
+    vec2 mid = 0.5 * vec2(size), d = vec2(p) + 0.5 - mid; float f = e.fringe / length(mid), s = max(e.soft, 0.3); vec3 sum = vec3(0), all = vec3(0); vec3 by = vec3(-f, 0.0, f); int R = int(ceil(2.5 * s + e.fringe));
+    R = min(R, 6); for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) { vec3 o = opened(kept(p + ivec2(x, y))), t; for (int k = 0; k < 3; k++) { vec2 r = vec2(x, y) - d * by[k]; t[k] = exp(-dot(r, r) / (2.0 * s * s)); } sum += o * t; all += t; }
+    return closed(sum / all);
+}
+uint second() { return uint(size.x * size.y); }                                              // the light on each pixel lies behind the copy of the picture
+int filt(ivec2 p) { return (p.x & 1) + (p.y & 1); }                                          // 0 red, 1 green, 2 blue
+float raw(ivec2 p) { ivec2 q = p; if (q.x < 0) q.x = -q.x; if (q.y < 0) q.y = -q.y; if (q.x >= size.x) q.x = 2 * size.x - 2 - q.x; if (q.y >= size.y) q.y = 2 * size.y - 2 - q.y; return uintBitsToFloat(Counts(g.optics).v[second() + at(q)]); }
+// After Malvar, He and Cutler, "High-quality linear interpolation for demosaicing of Bayer-patterned color images" (2004).
+vec3 guess(ivec2 p) {
+    float c = raw(p), n = raw(p + ivec2(0, -1)), s = raw(p + ivec2(0, 1)), l = raw(p + ivec2(-1, 0)), r = raw(p + ivec2(1, 0)), n2 = raw(p + ivec2(0, -2)), s2 = raw(p + ivec2(0, 2)), l2 = raw(p + ivec2(-2, 0)), r2 = raw(p + ivec2(2, 0)), x = raw(p + ivec2(-1, -1)) + raw(p + ivec2(1, -1)) + raw(p + ivec2(-1, 1)) + raw(p + ivec2(1, 1));
+    int k = filt(p); vec3 o;
+    if (k != 1) { float green = (4.0 * c + 2.0 * (n + s + l + r) - (n2 + s2 + l2 + r2)) / 8.0, other = (6.0 * c + 2.0 * x - 1.5 * (n2 + s2 + l2 + r2)) / 8.0; o = k == 0 ? vec3(c, green, other) : vec3(other, green, c); }
+    else { float side = (5.0 * c + 4.0 * (l + r) - (l2 + r2) - x + 0.5 * (n2 + s2)) / 8.0, up = (5.0 * c + 4.0 * (n + s) - (n2 + s2) - x + 0.5 * (l2 + r2)) / 8.0; o = (p.y & 1) == 0 ? vec3(side, c, up) : vec3(up, c, side); }
+    return max(o, vec3(0));
 }
 void main() {
     g = pc.g; e = g.eyes.v[pc.a]; w = g.views.v[pc.a]; size = ivec2(e.size); ivec2 l = ivec2(gl_GlobalInvocationID.xy); Counts o = Counts(g.optics);
@@ -97,9 +122,17 @@ void main() {
     bool inside = all(lessThan(l, size));
     if (STEP == 0u) { if (inside) o.v[at(l)] = packUnorm4x8(vec4(get(l), 0)); return; }
     if (STEP == 2u) { if (inside) put(l, blurred(l)); return; }
+    if (STEP >= 4u) {
+        if (!inside || !glass(vec2(l) + 0.5)) { if (STEP == 5u && inside) o.v[second() + at(l)] = 0u; return; } bool one = e.bayer > 0.0;
+        if (STEP == 4u) { vec3 c = lens(l); put(l, one ? c : noisy(l, c)); }
+        if (STEP == 5u) { vec3 c = get(l), q = before(c); o.v[at(l)] = packUnorm4x8(vec4(c, 0)); o.v[second() + at(l)] = floatBitsToUint((q + noise(l, q))[filt(l)]); }
+        if (STEP == 6u) { vec3 c = kept(l); put(l, seen(c, before(c), guess(l))); }
+        if (STEP == 7u) { vec3 c = kept(l); float sum = 0.0, all = 0.0; for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { float t = exp(-float(x * x + y * y) / 2.0); sum += t * dot(kept(l + ivec2(x, y)), vec3(0.299, 0.587, 0.114)); all += t; } put(l, c + e.sharpen * (dot(c, vec3(0.299, 0.587, 0.114)) - sum / all)); }
+        return;
+    }
     // How much of the sun is free: 64 points on its disc, one for each thread.
     Env env = g.env.v[uint(w.ext.z)]; vec3 s = sun(env); if (gl_LocalInvocationIndex == 0u) open = 0u; barrier();
     if (s.z > 0.0) { vec2 d = (vec2(gl_LocalInvocationID.xy) + 0.5) / 4.0 - 1.0; if (deep(ivec2(s.xy + d * max(0.012 * float(size.x), 2.0))) >= 1e6) atomicAdd(open, 1u); } barrier(); if (!inside || !glass(vec2(l) + 0.5)) return;
     vec3 c = opened(get(l)); if (e.drops > 0.0 && w.ext2.y > 0.0) c = rained(vec2(l) + 0.5, c, min(e.drops * w.ext2.y, 1.6)); if (open > 0u) c = 1.0 - (1.0 - min(c, vec3(1))) * exp(-flare(vec2(l) + 0.5, s) * float(open) / 64.0); c = closed(c);
-    if ((e.flags & E_NOISE) != 0) c = noisy(l, c, (e.flags & E_AUTO) != 0 ? g.meters.v[e.cam].gain * e.ev : env.sh[0].w * e.ev); put(l, c);
+    if ((e.flags & E_NOISE) != 0 && e.soft <= 0.0 && e.fringe <= 0.0 && e.bayer <= 0.0) c = noisy(l, c); put(l, c);
 }

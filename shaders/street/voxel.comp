@@ -6,6 +6,7 @@
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform sampler smp;
 layout(set = 0, binding = 1) uniform texture2D tex[];
+#define SENSOR
 #include "rays.glsl"
 struct Spot { vec4 r0, r1, r2, origin, moving, q0, q1, q2; vec3 air; uint seed; };          // as in lidar.comp
 layout(buffer_reference, scalar) readonly buffer Spots { Spot v[]; };

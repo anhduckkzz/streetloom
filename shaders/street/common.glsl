@@ -10,8 +10,8 @@
 
 const float TILE = 128.0;
 const uint NONE = 0xffffffffu;
-const uint M_ALPHA = 1, M_WORLD_UV = 2, M_TINT = 4, M_GLASS = 8, M_PAINT = 16, M_TWO_SIDED = 32, M_EMISSIVE = 64, M_MACRO = 128, M_NIGHT = 256, M_BURIED = 512;
-const uint F_SHADOW = 1, F_AO = 2, F_HIDE_EGO = 4, F_DECALS = 8, F_RGB = 16, F_DEPTH = 32, F_SEM = 64, F_INST = 128, F_NORMAL = 256, F_FLOW = 512, F_EVENT = 1024, F_BOX = 2048, F_OCCLUDE = 1u << 16, F_NO_SUN = 1u << 17, F_BOUNCE = 1u << 18;   // F_RGB to F_BOX: outputs that are wanted
+const uint M_ALPHA = 1, M_WORLD_UV = 2, M_TINT = 4, M_GLASS = 8, M_PAINT = 16, M_TWO_SIDED = 32, M_EMISSIVE = 64, M_MACRO = 128, M_NIGHT = 256, M_BURIED = 512, M_FINE = 1024;   // M_FINE: the texture coordinates are normals in 16 bits, see fnormal()
+const uint F_SHADOW = 1, F_AO = 2, F_HIDE_EGO = 4, F_DECALS = 8, F_RGB = 16, F_DEPTH = 32, F_SEM = 64, F_INST = 128, F_NORMAL = 256, F_FLOW = 512, F_EVENT = 1024, F_BOX = 2048, F_OCCLUDE = 1u << 16, F_NO_SUN = 1u << 17, F_BOUNCE = 1u << 18, F_TRACED = 1u << 19;   // F_RGB to F_BOX: outputs that are wanted
 const uint E_TONE = 1, E_AUTO = 2, E_NOISE = 4, E_FRESH = 8, E_DONE = 16, E_OPTICS = 32;                   // of an Eye: own tone, exposure from the picture, noise, first picture, events of this frame already found, optics.comp follows
 
 struct Lod { uint first, count; float err; uint tris; };
@@ -27,12 +27,12 @@ struct View {                                                                   
     vec4 ext;                                                                                 // x: 1 = orthographic, y: light depth, z: sky, w: wetness
     vec4 ext2;                                                                                // fog per metre, rain, night, time
 };
-struct Eye {                                                                                  // 240 B, what a view belongs to: a camera, its lens and its film
+struct Eye {                                                                                  // 272 B, what a view belongs to: a camera, its lens and its film
     uvec2 size; uint first, cam, flags, face, faces, seed;                                    // size of the picture and its first pixel in the outputs
     vec4 right, up, fwd, old_right, old_up, old_fwd;                                          // the camera's axes now and one step ago; old .w: how far it has moved since
     vec4 k, span;                                                                             // focal lengths, centre in pixels; table steps per distance, largest angle, table steps per angle
     float ev, shot, read, vignette, contrast, saturation; uint curve; float blur; vec4 white, event; // event: thresholds up and down, their spread
-    uvec2 lens; float flare, drops;                                                          // blur: how much of a step the shutter is open; see optics.comp
+    uvec2 lens; float flare, drops, soft, fringe, sharpen, jpeg, glare, bayer, pad0, pad1;                                                          // blur: how much of a step the shutter is open; see optics.comp
 };
 struct Meter { uint bins[64]; float gain; };
 struct Group { uvec4 mask; uint count, offset, pad0, pad1; };
@@ -82,7 +82,7 @@ layout(buffer_reference, scalar) readonly buffer Globals {
     uint statics, dyn_per_world, views_cam, cols, view_w, view_h, cap_inst, cap_cl;
     vec2 atlas; float near, small_px; float lod_px; uint ss, shadow_views, sky_tex; vec4 shadow_half; float shadow_res, exposure; uint features, cams; uint side, n_moving; vec2 shadow_atlas; Uints tex_dims; uint n_tex, cap_vis;
     Uints solids; HzbB hzb; uvec2 rays; Before before;                                                                  // instances that are solid boxes; farthest depth of those, coarse; `before` may be null
-    Eyes eyes; Meters meters; Counts boxes; Uints labels; Pairs2 film; Chars o_normal; Pairs2 o_flow; Words o_event; uint n_labels, posts; uvec2 glow, bounce, optics;   // labels: slot of each static instance that gets a box; film: for each pixel the light at its last event and in the last picture
+    Eyes eyes; Meters meters; Counts boxes; Uints labels; Pairs2 film; Chars o_normal; Pairs2 o_flow; Words o_event; uint n_labels, posts; uvec2 glow, bounce, optics, photo; uint passes, pad;   // photo: sums of the passes that a traced picture takes; labels: slot of each static instance that gets a box; film: for each pixel the light at its last event and in the last picture
 };
 // Cameras are drawn in batches that share one atlas. For the passes over pixels: a = view in the first atlas cell, [b, c) = views drawn now.
 #ifndef NO_PC
@@ -118,5 +118,6 @@ vec3 vnormal(Vertex v) {
     vec2 o = max(vec2(int(v.b << 8) >> 24, int(v.b) >> 24) / 127.0, -1.0);
     vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y)); float t = max(-n.z, 0.0); n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0))); return normalize(n);
 }
+vec3 fnormal(uint v) { vec2 o = max(vec2(int(v << 16) >> 16, int(v) >> 16) / 32767.0, -1.0); vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y)); float t = max(-n.z, 0.0); n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0))); return normalize(n); }
 vec2 vuv(uint v, Meshlet k) { return k.uv.xy + k.uv.zw * vec2(v & 0xffffu, v >> 16) / 65535.0; }
 uint hash(uint n) { n = (n ^ 61u) ^ (n >> 16); n *= 9u; n ^= n >> 4; n *= 0x27d4eb2du; return n ^ (n >> 15); }

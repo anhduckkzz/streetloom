@@ -297,6 +297,8 @@ def build(name, detail):
 # ---------- normals, clusters, levels ----------
 def oct8(n):
     n = n / np.maximum(np.abs(n).sum(1, keepdims=True), 1e-9); o = n[:, :2].copy(); m = n[:, 2] < 0; o[m] = (1 - np.abs(n[m][:, 1::-1])) * np.where(n[m][:, :2] >= 0, 1, -1); return np.round(np.clip(o, -1, 1) * 127).astype(np.int8)
+def oct16(n):
+    n = n / np.maximum(np.abs(n).sum(1, keepdims=True), 1e-9); o = n[:, :2].copy(); m = n[:, 2] < 0; o[m] = (1 - np.abs(n[m][:, 1::-1])) * np.where(n[m][:, :2] >= 0, 1, -1); return np.round(np.clip(o, -1, 1) * 32767).astype(np.int16)
 def normals(P, F, crease=38.):
     """Welds equal places; a corner's normal is the mean of the faces around it that turn less than `crease` degrees away from its own."""
     _, inv = np.unique(np.round(P, 5), axis=0, return_inverse=True); W = inv.reshape(-1)[F]; T = P[F]; fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); un = fn / (np.linalg.norm(fn, axis=1, keepdims=True) + 1e-15); cos = np.cos(np.radians(crease)); c = W.ravel(); face = np.repeat(np.arange(len(F)), 3); order = np.argsort(c, kind="stable"); c2, f2 = c[order], face[order]; start = np.r_[0, np.where(np.diff(c2))[0] + 1, len(c2)]; N = np.zeros((len(c), 3))
@@ -307,7 +309,7 @@ def level(M):
     out = []
     for w in dict.fromkeys(p[3] for p in M.parts):
         ps = [p for p in M.parts if p[3] == w]; off = np.cumsum([0] + [len(p[1]) for p in ps]); P = np.concatenate([p[1] for p in ps]); F = np.concatenate([p[2] + o for p, o in zip(ps, off)]); mat = np.concatenate([[p[0]] * len(p[2]) for p in ps]); N = normals(P, F)
-        for m in dict.fromkeys(mat): k = mat == m; V = np.c_[np.round(P[F[k]].reshape(-1, 3), 5), oct8(N[k].reshape(-1, 3))]; U, inv = np.unique(V, axis=0, return_inverse=True); f = inv.reshape(-1, 3); first = np.zeros(len(U), int); first[inv.reshape(-1)] = np.arange(len(V)); out.append((m, w, U[:, :3], N[k].reshape(-1, 3)[first], f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]))
+        for m in dict.fromkeys(mat): k = mat == m; V = np.c_[np.round(P[F[k]].reshape(-1, 3), 5), np.round(N[k].reshape(-1, 3), 3)]; U, inv = np.unique(V, axis=0, return_inverse=True); f = inv.reshape(-1, 3); first = np.zeros(len(U), int); first[inv.reshape(-1)] = np.arange(len(V)); out.append((m, w, U[:, :3], N[k].reshape(-1, 3)[first], f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]))
     return out
 def clusters(P, F):
     """Grows groups of at most 64 vertices and 124 triangles, always taking the neighbour that adds the fewest vertices."""
@@ -348,11 +350,11 @@ def work(name):
         out.append((err, [(m, w, P, N, clusters(P, F)) for m, w, P, N, F in q]))
     return out
 def write(path, order=ORDER, work=work):
-    """Header 'LSCR', sizes in bytes, then materials, meshes and meshlets in the layout of the pack, vertices of 8 and triangles of 3 bytes (see Pack::new_cars)."""
+    """Header 'LSCR', sizes in bytes, then materials, meshes and meshlets in the layout of the pack, vertices of 12 (the last 4 are the normal once more, finer) and triangles of 3 bytes (see Pack::new_cars)."""
     names, mats, meshes, lets, vb, tb = {}, [], [], [], [], []; nv = nt = 0
     def mat(m, car):
         key = (m, CLASS.get(car, 14), COLOUR[car] if m == "fixed" else None)
-        if key not in names: c, rough, metal, fl, emit, lamp = MATS[m]; names[key] = len(mats); mats.append(struct.pack("4f4f4I2IfI", *(key[2] or c), 0., rough, metal, 1., 1., *(0xffffffff,) * 4, key[1], fl, emit, lamp))
+        if key not in names: c, rough, metal, fl, emit, lamp = MATS[m]; names[key] = len(mats); mats.append(struct.pack("4f4f4I2IfI", *(key[2] or c), 0., rough, metal, 1., 1., *(0xffffffff,) * 4, key[1], fl | 1024, emit, lamp))
         return names[key]
     with Pool(min(6, cpu_count())) as pool: made = pool.map(work, order, 1)
     for name, L in zip(order, made):
@@ -380,8 +382,8 @@ def write(path, order=ORDER, work=work):
                     p = P[v]; c = (p.min(0) + p.max(0)) / 2; rad = np.linalg.norm(p - c, axis=1).max(); fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); fn = fn / (np.linalg.norm(fn, axis=1, keepdims=True) + 1e-15); ax, cut, uv = np.float64([0, 0, 1]), 1., marking
                     if w is None: s = fn.sum(0); s /= max(np.linalg.norm(s), 1e-9); k = (fn @ s).min(); ax, cut = (s, np.sqrt(max(1 - k * k, 0))) if k > .1 else (ax, cut)
                     else: c, rad, uv = np.float64(w[0]), np.linalg.norm(p - w[0], axis=1).max(), (*w[0], -float(w[1]))   # turns: its place is the whole wheel, and it faces every way
-                    lets.append(struct.pack("4f4f4f4I", *c, rad * 1.0001 + 1e-4, *ax, min(cut + 2e-3, 1.), *uv, nv, nt, len(v) | len(t) << 8, mat(m, name))); o = np.zeros(len(v), np.dtype([("p", "<u2", 3), ("n", "i1", 2)])); o["p"] = np.round((p - a) / e * 65535); o["n"] = oct8(N[v]); vb.append(o.tobytes()); tb.append(t.astype(np.uint8).tobytes()); nv += len(v); nt += len(t); tris += len(t)
+                    lets.append(struct.pack("4f4f4f4I", *c, rad * 1.0001 + 1e-4, *ax, min(cut + 2e-3, 1.), *uv, nv, nt, len(v) | len(t) << 8, mat(m, name))); o = np.zeros(len(v), np.dtype([("p", "<u2", 3), ("n", "i1", 2), ("fine", "<i2", 2)])); o["fine"] = oct16(N[v]); o["p"] = np.round((p - a) / e * 65535); o["n"] = oct8(N[v]); vb.append(o.tobytes()); tb.append(t.astype(np.uint8).tobytes()); nv += len(v); nt += len(t); tris += len(t)
             table.append((first, len(lets) - first, err, tris))
         meshes.append(struct.pack("32s4f4f4f", ("car_" + name).encode(), *(a + e / 2), np.linalg.norm(e) / 2, *a, float(len(L)), *e, 0.) + b"".join(struct.pack("2IfI", *x) for x in table + [(0, 0, 0., 0)] * 2)); print(f"{name:<8} size {e.round(3).tolist()}  triangles {[x[3] for x in table]}  clusters {[x[1] for x in table]}  error {[round(x[2], 3) for x in table]}", flush=True)
-    s = [b"".join(mats), b"".join(meshes), b"".join(lets), b"".join(vb), b"".join(tb)]; open(path, "wb").write(struct.pack("4s5I", b"LSCR", *[len(x) for x in s]) + b"".join(s)); print(sum(map(len, s)) // 1024, "KiB")
+    s = [b"".join(mats), b"".join(meshes), b"".join(lets), b"".join(vb), b"".join(tb)]; open(path, "wb").write(struct.pack("4s5I", b"LSCS", *[len(x) for x in s]) + b"".join(s)); print(sum(map(len, s)) // 1024, "KiB")
 if __name__ == "__main__": write(sys.argv[1] if len(sys.argv) > 1 else __file__.replace("\\", "/").rsplit("/", 2)[0] + "/src/cars.bin")

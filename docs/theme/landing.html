@@ -2,66 +2,145 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Streetloom, a driving simulator for programs</title>
-<meta name="description" content="A driving simulator that you import. Pictures, labels, LiDAR and traffic for reinforcement learning, perception and AI agents, on a laptop, in a notebook or on a server.">
-<meta property="og:title" content="Streetloom, a driving simulator for programs">
-<meta property="og:description" content="Pictures, labels, LiDAR and traffic from Python, MCP or a config file. No window, no engine to install.">
-<meta property="og:image" content="{{BASE}}/assets/img/rgb.webp">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Streetloom, an open-source driving simulator</title>
+<meta name="description" content="A driving simulator for people who train and test self-driving software. Python in, camera pictures, LiDAR, radar and labels out, on one graphics card.">
+<meta property="og:title" content="Streetloom, an open-source driving simulator">
+<meta property="og:description" content="Python in, camera pictures, LiDAR, radar and labels out, on one graphics card.">
+<meta property="og:image" content="{{BASE}}/assets/video/hero_clear.jpg">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
-<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preload" as="image" href="assets/video/hero_clear.jpg" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..900&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="assets/landing.css">
+<script defer src="assets/site.js"></script><script defer src="assets/landing.js"></script>
 </head>
-<body class="home">
+<body>
 <a class="skip" href="#main">Skip to the text</a>
-<header class="bar"><a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
-<nav aria-label="Site"><a class="keep" href="docs/introduction.html">Docs</a><a href="docs/mcp.html">MCP</a><a href="docs/api.html">API</a><a href="docs/platforms.html">Colab and Kaggle</a><a href="{{REPO}}" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav></header>
+<header class="top">
+  <a class="logo" href="#top"><img class="on-film" src="assets/mark-white.svg" width="34" height="34" alt=""><img class="on-paper" src="assets/mark.svg" width="34" height="34" alt="">Streetloom</a>
+  <nav aria-label="Site"><a href="#sensors">Sensors</a><a href="#what-if">What if</a><a href="#build">Build on it</a><a href="docs/introduction.html">Docs</a><a href="{{REPO}}">GitHub</a><a class="go" href="#install">Install</a></nav>
+</header>
+
+<section class="hero" id="top">
+  <div class="film" aria-hidden="true">
+    <video data-sky="clear" class="now" src="assets/video/hero_clear.mp4" poster="assets/video/hero_clear.jpg" muted loop playsinline preload="auto"></video>
+    <video data-sky="sunset" muted loop playsinline preload="none"></video>
+    <video data-sky="rain" muted loop playsinline preload="none"></video>
+    <video data-sky="night_rain" muted loop playsinline preload="none"></video>
+  </div>
+  <div class="hero-text">
+    <h1>A whole city on one graphics card</h1>
+    <p>Streetloom is an open-source driving simulator for people who train and test self-driving software. Python goes in. Camera pictures, LiDAR, radar and labels come out.</p>
+    <div class="acts"><a class="btn" href="#install">Install Streetloom</a><a class="btn ghost" href="docs/introduction.html">Read the docs</a></div>
+  </div>
+  <div class="skies" role="group" aria-label="Weather of the film">
+    <p>One drive, repeated exactly. Only the weather changes.</p>
+    <div><button type="button" data-sky="clear" aria-pressed="true">Clear</button><button type="button" data-sky="sunset" aria-pressed="false">Dusk</button><button type="button" data-sky="rain" aria-pressed="false">Rain</button><button type="button" data-sky="night_rain" aria-pressed="false">Night rain</button><button type="button" class="hold" aria-pressed="false">Pause</button></div>
+  </div>
+</section>
+
 <main id="main">
-<div class="hero"><div class="in"><h1>A driving simulator you import</h1>
-<div class="row"><p>Streetloom is made for programs: policies that learn, pipelines that collect data, assistants that try things out. Install it with pip, call it from Python, and get pictures, labels and traffic back. No window and no engine to set up.</p>
-<div class="go"><a class="btn" href="docs/quickstart.html">Start in five minutes</a><a class="btn quiet" href="docs/mcp.html">Connect an assistant</a></div></div></div></div>
+<section class="layers" id="sensors" aria-labelledby="layers-title">
+  <div class="stick">
+    <canvas id="bands" role="img" aria-label="The same moment of a drive as a colour picture, distances, classes, boxes, motion and surface directions"></canvas>
+    <video id="stack" muted loop playsinline preload="none" poster="assets/video/layers_small.jpg" hidden></video>
+    <div class="caption">
+      <div class="say now"><h2 id="layers-title">Every pixel knows what it is</h2><p>Six pictures of the same instant. Labels come from the simulator itself, so nobody has to draw them. Scroll to take them apart.</p></div>
+      <div class="say"><h2>Colour</h2><p>Bounced light, traced reflections, wet roads, lens flaws. Give it the lens, exposure and noise of the camera you really have.</p></div>
+      <div class="say"><h2>Distance</h2><p>Metres to every pixel, out to the horizon, to train or check a depth network.</p></div>
+      <div class="say"><h2>Classes</h2><p>What each pixel belongs to: road, lane marking, car, tree. Which car or tree it is comes beside it.</p></div>
+      <div class="say"><h2>Boxes</h2><p>Every car, rider and person in 2D and 3D, with distance, speed and how much of them is hidden.</p></div>
+      <div class="say"><h2>Motion</h2><p>Where each pixel goes next. The car that films stands still, the street runs outwards.</p></div>
+      <div class="say"><h2>Surfaces</h2><p>The direction each surface faces, down to the bark of the trees.</p></div>
+    </div>
+    <div class="pick" role="group" aria-label="Layer"><button type="button" aria-current="true">All six</button><button type="button">Colour</button><button type="button">Distance</button><button type="button">Classes</button><button type="button">Boxes</button><button type="button">Motion</button><button type="button">Surfaces</button></div>
+  </div>
+</section>
 
-<div class="scope"><img src="assets/video/rgb.webp" alt="A drive through a city street with parked cars, people and a bus ahead, as the simulated camera sees it"><canvas width="1280" height="720" hidden aria-hidden="true"></canvas><img class="over" src="assets/video/semantic.webp" alt="The same drive as classes"><canvas class="over" width="1280" height="720" hidden aria-hidden="true"></canvas><div class="seam"></div><input type="range" min="0" max="100" value="56" step="1" aria-label="Move the line between the colour picture and the chosen output"></div>
-<div class="keys"><div class="in" role="group" aria-label="Output on the right side">
-<button type="button" aria-pressed="true" data-pic="semantic" data-alt="The same drive as classes" data-what="What each pixel belongs to">semantic</button>
-<button type="button" aria-pressed="false" data-pic="depth" data-alt="The same drive as depth" data-what="Metres from the camera, for each pixel">depth</button>
-<button type="button" aria-pressed="false" data-pic="instance" data-alt="The same drive, one colour for each object" data-what="Which object each pixel belongs to">instance</button>
-<button type="button" aria-pressed="false" data-pic="boxes" data-alt="The same drive with boxes around cars and people" data-what="2D and 3D boxes, with distance and speed">boxes</button>
-<button type="button" aria-pressed="false" data-pic="flow" data-alt="The same drive as optical flow" data-what="Where each pixel moved since the last step">flow</button>
-<button type="button" aria-pressed="false" data-pic="normal" data-alt="The same drive as surface directions" data-what="The direction of each surface">normal</button>
-<button type="button" aria-pressed="false" data-pic="lanes" data-alt="The lanes of the same drive" data-what="Lanes, crossings and stop lines from the map">lanes</button>
-<button type="button" aria-pressed="false" data-pic="neural" data-alt="The same drive repainted by a network" data-what="Repainted by a network to look like a real camera">neural</button>
-<output aria-live="polite">What each pixel belongs to</output><button type="button" class="stop">Pause</button></div></div>
+<section class="cloud" aria-labelledby="cloud-title">
+  <div class="cloud-text">
+    <h2 id="cloud-title">The same street, by laser</h2>
+    <p>Twelve LiDAR sweeps from the drive above, 128,723 points. Take hold of it and turn it round.</p>
+    <p>Beam layouts of real sensors are built in, and so are the complete sensor sets of nine research cars, from nuScenes to Waymo. <a href="docs/rigs.html">See the sensor sets</a></p>
+    <div class="tint" role="group" aria-label="Colour the points by"><button type="button" aria-pressed="true" data-by="0">Class</button><button type="button" aria-pressed="false" data-by="1">Height</button><button type="button" aria-pressed="false" data-by="2">Returned light</button></div>
+  </div>
+  <canvas id="points" tabindex="0" role="img" aria-label="A street with parked cars and trees as a cloud of LiDAR points. Drag or use the arrow keys to turn it."></canvas>
+</section>
 
-<section><div class="in"><h2>Drive it from whatever you already use</h2><p>One simulator, one set of names for maps, weather and scenarios, five ways in.</p>
-<div class="ways"><div role="tablist" aria-label="Ways to connect" aria-orientation="vertical">
-<button role="tab" type="button" id="w0" aria-controls="p0" aria-selected="true"><b>Python</b>Tensors stay on the GPU</button>
-<button role="tab" type="button" id="w1" aria-controls="p1" aria-selected="false" tabindex="-1"><b>MCP</b>For Claude and other assistants</button>
-<button role="tab" type="button" id="w2" aria-controls="p2" aria-selected="false" tabindex="-1"><b>Config file</b>A whole run you can share</button>
-<button role="tab" type="button" id="w3" aria-controls="p3" aria-selected="false" tabindex="-1"><b>Remote</b>The GPU is in another machine</button>
-<button role="tab" type="button" id="w4" aria-controls="p4" aria-selected="false" tabindex="-1"><b>Plugins</b>Your scenarios, rewards, sensors</button></div>
-<div>
-<div role="tabpanel" id="p0" aria-labelledby="w0">
+<section class="whatif" id="what-if" aria-labelledby="if-title">
+  <div class="intro"><h2 id="if-title">Stop time, then try all the ways it could go</h2>
+  <p>A car comes towards you on your side of the road. Streetloom keeps that moment and lives it four times over, with the same traffic down to the last turn of a wheel.</p></div>
+  <figure class="futures">
+    <video data-play muted loop playsinline preload="none" src="assets/video/what_if.mp4" poster="assets/video/what_if.jpg" width="1920" height="1080" aria-label="Four films of the same moment side by side. Only the braking car is not hit head-on."></video>
+    <figcaption><span><b>Brake</b> Stops, no contact</span><span><b>Change lane</b> Hit after 3.1 s</span><span><b>Keep going</b> Hit after 3.0 s</span><span><b>Built-in driver</b> Hit after 2.7 s</span></figcaption>
+  </figure>
+  <div class="under">
+{{code python}}
+ways = env.what_if({
+    "brake": (-1, 0),
+    "change lane": [(.1, .12)] * 8 + [(.1, -.12)] * 8,
+    "my planner": lambda obs: planner(obs),
+}, seconds=3)
+
+for way in ways:
+    print(way.name, way.crashed, way.closest)
+{{/code}}
+  <div><p>Put your own planner among the options and see where it stands. Or let the <a href="docs/find-failures.html">failure search</a> look for the situations in which it crashes, and hand you each one to replay.</p><p><a href="docs/what-if.html">How branching works</a></p></div></div>
+</section>
+
+<section class="scenes" aria-labelledby="scenes-title">
+  <div class="intro"><h2 id="scenes-title">The days you hope never to record</h2><p>Eighteen situations are ready to call by name, each different with every seed. Write the nineteenth in a few lines of Python.</p></div>
+  <div class="reel" tabindex="0" role="group" aria-label="Situations, scroll sideways">
+    <figure><video data-play muted loop playsinline preload="none" src="assets/video/wrong_side.mp4" poster="assets/video/wrong_side.jpg"></video><figcaption><code>wrong_side</code>Somebody overtakes where they should not</figcaption></figure>
+    <figure><video data-play muted loop playsinline preload="none" src="assets/video/cut_in.mp4" poster="assets/video/cut_in.jpg"></video><figcaption><code>cut_in</code>A car pulls in close ahead on a wet road</figcaption></figure>
+    <figure><video data-play muted loop playsinline preload="none" src="assets/video/traffic_jam.mp4" poster="assets/video/traffic_jam.jpg"></video><figcaption><code>traffic_jam</code>Stop and go through the old town at night</figcaption></figure>
+    <figure><video data-play muted loop playsinline preload="none" src="assets/video/cyclist_falls.mp4" poster="assets/video/cyclist_falls.jpg"></video><figcaption><code>cyclist_falls</code>The rider ahead is about to come off</figcaption></figure>
+    <figure><video data-play muted loop playsinline preload="none" src="assets/video/sudden_stop.mp4" poster="assets/video/sudden_stop.jpg"></video><figcaption><code>sudden_stop</code>Brake lights on a dirt road</figcaption></figure>
+    <figure><video data-play muted loop playsinline preload="none" src="assets/video/person_steps_out.mp4" poster="assets/video/person_steps_out.jpg"></video><figcaption><code>person_steps_out</code>Rain, an oncoming bus and a pedestrian</figcaption></figure>
+    <a class="more" href="docs/scenarios.html">All eighteen situations</a>
+  </div>
+</section>
+
+<section class="build" id="build" aria-labelledby="build-title">
+  <div class="build-list">
+    <h2 id="build-title">What would you do with a city that never says no?</h2>
+    <ul>
+      <li><a href="docs/reinforcement-learning.html" data-img="assets/img/surround.webp"><b>Train a driver in 64 cities at once</b><span>Worlds run side by side in one process, tensors stay on the graphics card.</span></a></li>
+      <li><a href="docs/maps.html" data-img="assets/img/bev.webp"><b>Drive through your own neighbourhood</b><span>Import any place from OpenStreetMap, or your company's OpenDRIVE map.</span></a></li>
+      <li><a href="docs/rigs.html" data-img="assets/img/lidar.webp"><b>Try a sensor layout before you buy it</b><span>Cameras, fisheyes, LiDAR and radar anywhere on the car.</span></a></li>
+      <li><a href="docs/datasets.html" data-img="assets/img/boxes_2d_3d.webp"><b>Make the dataset you could not collect</b><span>COCO, YOLO, KITTI, nuScenes, and questions with answers for vision-language models.</span></a></li>
+      <li><a href="docs/models.html" data-img="assets/img/yolo_rain.webp"><b>Watch your detector struggle in the rain</b><span>Run ONNX, TensorRT, OpenVINO or PyTorch networks on the live pictures.</span></a></li>
+      <li><a href="docs/mcp.html" data-img="assets/img/mcp_bus.webp"><b>Let an AI assistant take the wheel</b><span>Fourteen MCP tools to start a world, drive, look and try things.</span></a></li>
+      <li><a href="docs/neural-rendering.html" data-img="assets/img/neural.webp"><b>Repaint the city with a neural network</b><span>Three networks ready to use, or bring your own.</span></a></li>
+      <li><a href="docs/plugins.html" data-img="assets/img/voxels.webp"><b>Add the thing that is missing</b><span>Scenarios, rewards, sensors, maps and networks plug in by name.</span></a></li>
+    </ul>
+  </div>
+  <div class="build-pic" aria-hidden="true"><img src="assets/img/surround.webp" alt="" width="1200" height="750"></div>
+</section>
+
+<section class="ways-in" aria-labelledby="ways-title">
+  <h2 id="ways-title">Five ways in, one simulator behind them</h2>
+  <div class="ways"><div role="tablist" aria-label="Ways to connect">
+    <button role="tab" type="button" id="w0" aria-controls="p0" aria-selected="true">Python</button><button role="tab" type="button" id="w1" aria-controls="p1" aria-selected="false" tabindex="-1">AI assistants</button><button role="tab" type="button" id="w2" aria-controls="p2" aria-selected="false" tabindex="-1">Config file</button><button role="tab" type="button" id="w3" aria-controls="p3" aria-selected="false" tabindex="-1">Another machine</button><button role="tab" type="button" id="w4" aria-controls="p4" aria-selected="false" tabindex="-1">Plugins</button></div>
+  <div role="tabpanel" id="p0" aria-labelledby="w0">
 {{code python}}
 import streetloom
 
-env = streetloom.make(worlds=64, cameras="front", width=128, height=72, device="cuda")
+env = streetloom.make(worlds=64, cameras="front", width=128, height=72)
 obs = env.reset(seed=0)
 
 for _ in range(1000):
-    actions = policy(obs["rgb"])                 # a torch tensor that never left the GPU
-    obs, reward, terminated, truncated, info = env.step(actions)
+    actions = policy(obs["rgb"])                       # a tensor on the graphics card
+    obs, reward, done, cut, info = env.step(actions)
 {{/code}}
-<p>64 worlds in one process, each with its own traffic and weather. Gymnasium environments are included. <a href="docs/python.html">Python guide</a></p></div>
-<div role="tabpanel" id="p1" aria-labelledby="w1" hidden>
+  <p>The interface of Gymnasium, for one world or many. <a href="docs/python.html">Python guide</a></p></div>
+  <div role="tabpanel" id="p1" aria-labelledby="w1" hidden>
 {{code bash}}
 claude mcp add streetloom -- streetloom mcp
 {{/code}}
-<div class="talk"><p class="me">Put a stopped bus 40 metres ahead in the rain and drive on. What does the camera see?</p><p><code>start</code>, <code>place</code>, <code>drive</code>, <code>look</code></p><img src="assets/img/mcp_bus.webp" alt="A red bus stands ahead on a wet road, its reflection in a puddle" width="960" height="540" loading="lazy"></div>
-<p>Fourteen tools: start a world, drive it, look, place cars and people, try several ways to go on, write a dataset and search it. Time stands still while the assistant thinks. <a href="docs/mcp.html">Set up MCP</a></p></div>
-<div role="tabpanel" id="p2" aria-labelledby="w2" hidden>
+  <p>Then ask: "Put a stopped bus 40 metres ahead in the rain and drive on. What does the camera see?" Time stands still while the assistant thinks. <a href="docs/mcp.html">Set up MCP</a></p></div>
+  <div role="tabpanel" id="p2" aria-labelledby="w2" hidden>
 {{code toml}}
 [env]
 map = "region"
@@ -74,20 +153,15 @@ folder = "out"
 formats = ["nuscenes", "coco"]
 frames = 500
 {{/code}}
-{{code bash}}
-streetloom run run.toml --set env.weather=night_rain
-{{/code}}
-<p>A misspelt setting is refused with the nearest one that exists. <a href="docs/configuration.html">Configuration files</a></p></div>
-<div role="tabpanel" id="p3" aria-labelledby="w3" hidden>
-{{code bash}}
-streetloom serve --host 0.0.0.0 --token my-secret
-{{/code}}
+  <p>A whole run in a file you can keep, compare and share. <a href="docs/configuration.html">Configuration files</a></p></div>
+  <div role="tabpanel" id="p3" aria-labelledby="w3" hidden>
 {{code python}}
-env = streetloom.connect("gpu-box:7077", token="my-secret", map="region", only=("rgb", "ego"))
+# on the machine with the graphics card:  streetloom serve --host 0.0.0.0 --token my-secret
+env = streetloom.connect("gpu-box:7077", token="my-secret", map="region")
 obs = env.reset(seed=0)
 {{/code}}
-<p>The same calls as with a local one. The protocol is JSON and raw arrays, so a client in another language is short. <a href="docs/remote.html">Remote simulator</a></p></div>
-<div role="tabpanel" id="p4" aria-labelledby="w4" hidden>
+  <p>The same calls as with a local one. The protocol is JSON and raw arrays, so a client in another language is short. <a href="docs/remote.html">Remote simulator</a></p></div>
+  <div role="tabpanel" id="p4" aria-labelledby="w4" hidden>
 {{code python}}
 from streetloom import plugins
 
@@ -97,45 +171,29 @@ def van_and_child(world, rng):
     child = world.person(world.point(33, -3), who="child")
     world.when(lambda w: van.ahead < 18, lambda: child.walk(2.5, world.point(20, 6)))
 {{/code}}
-<p>From then on <code>van_and_child</code> works in Python, in config files, on the server and in MCP. Packages can bring their own. <a href="docs/plugins.html">Write a plugin</a></p></div>
-</div></div></div></section>
+  <p>From then on <code>van_and_child</code> works in Python, in config files, on the server and for assistants. <a href="docs/plugins.html">Write a plugin</a></p></div>
+  </div>
+</section>
 
-<section><div class="in"><h2>Situations you cannot wait for on a real road</h2><p>18 surprises and accidents are ready to use, and a new one takes a few lines. The same seed plays the same story again, so you can compare two drivers on it. <a href="docs/scenarios.html">All scenarios</a></p></div>
-<div class="strip"><figure><video src="assets/video/cyclist_falls.mp4" poster="assets/video/cyclist_falls.webp" aria-label="A cyclist has fallen in front of the car" width="960" height="540" muted loop playsinline preload="none"></video><figcaption>cyclist_falls</figcaption></figure><figure><video src="assets/video/person_falls.mp4" poster="assets/video/person_falls.webp" aria-label="Somebody has fallen and lies in our lane" width="960" height="540" muted loop playsinline preload="none"></video><figcaption>person_falls</figcaption></figure><figure><video src="assets/video/child_runs_out.mp4" poster="assets/video/child_runs_out.webp" aria-label="A child runs into the road" width="960" height="540" muted loop playsinline preload="none"></video><figcaption>child_runs_out</figcaption></figure><figure><video src="assets/video/traffic_jam.mp4" poster="assets/video/traffic_jam.webp" aria-label="Cars stand in a traffic jam" width="960" height="540" muted loop playsinline preload="none"></video><figcaption>traffic_jam</figcaption></figure><figure><video src="assets/video/wrong_side.mp4" poster="assets/video/wrong_side.webp" aria-label="A car comes towards us on the wrong side" width="960" height="540" muted loop playsinline preload="none"></video><figcaption>wrong_side</figcaption></figure><figure><video src="assets/video/cut_in.mp4" poster="assets/video/cut_in.webp" aria-label="A car cuts in ahead" width="960" height="540" muted loop playsinline preload="none"></video><figcaption>cut_in</figcaption></figure></div></section>
+<section class="speed" aria-labelledby="speed-title">
+  <div><h2 id="speed-title">Leaves room for your network</h2>
+  <p>Milliseconds for one step with 60 vehicles and 60 pedestrians, four outputs for each camera, and the video memory of the process. Measured with version {{VERSION}} on the RTX 4060 of a laptop.</p>
+  <p>It is a rendered world and networks notice. <a href="docs/limits.html">What is simplified or missing</a> is written down, so that you can judge a result.</p></div>
+  <table><thead><tr><th>Setting</th><th>Time</th><th>Memory</th></tr></thead><tbody>
+  <tr><td>One camera, 1280 x 720</td><td>12.6 ms</td><td>729 MiB</td></tr>
+  <tr><td>Six cameras, 1280 x 720</td><td>65.7 ms</td><td>866 MiB</td></tr>
+  <tr><td>Six cameras with simpler light</td><td>38.0 ms</td><td>826 MiB</td></tr>
+  <tr><td>Six cameras and a LiDAR</td><td>66.7 ms</td><td>869 MiB</td></tr>
+  <tr><td>16 cities, 320 x 180</td><td>33.8 ms</td><td>736 MiB</td></tr>
+  <tr><td>64 cities, 128 x 72, no shadows</td><td>27.8 ms</td><td>606 MiB</td></tr>
+  <tr><td>256 cities, numbers without pictures</td><td>19.8 ms</td><td>none</td></tr>
+  </tbody></table>
+</section>
 
-<section><div class="in"><h2>One moment, several endings</h2><p>Stop a drive anywhere and go on from there in as many ways as you like, side by side, with every sensor. Or let the simulator look for the situations in which your driver crashes: it films them and tells how late each crash could still have been avoided. <a href="docs/what-if.html">What if</a> and <a href="docs/find-failures.html">Find failures</a></p>
-<figure><video src="assets/video/what_if.mp4" poster="assets/video/what_if.webp" aria-label="The same street four times: a child has run into the road. Only the car that brakes stops in time" width="1280" height="720" muted loop playsinline preload="none"></video></figure></div></section>
-
-<section><div class="in"><h2>Your network, in the format it ships in</h2><p>Load ONNX, TensorRT, OpenVINO or TorchScript files and run them on the camera picture. Or train in PyTorch on data that the simulator makes as you go, without writing files. <a href="docs/models.html">Perception models</a> and <a href="docs/model-formats.html">model formats</a></p>
-<div class="pair"><div>
-{{code python}}
-from streetloom import models
-
-net = models.load("detector.engine")
-boxes = net(models.pictures(obs["rgb"][:, 0]))
-{{/code}}
-{{code python}}
-from streetloom.torch_data import Live
-
-data = Live(dict(worlds=4, scenario="all"), "depth")
-loader = DataLoader(data, batch_size=8)
-{{/code}}
-</div><div class="table"><table><thead><tr><th>One network, 1280 x 720, 16 bit</th><th>Time</th></tr></thead><tbody>
-<tr><td>TensorRT</td><td>11 ms</td></tr><tr><td>ONNX Runtime</td><td>15 ms</td></tr><tr><td>PyTorch</td><td>21 ms</td></tr><tr><td>OpenVINO, on the processor</td><td>413 ms</td></tr></tbody></table><p>RTX 4060 Laptop and Core i7-13650HX</p></div></div></div></section>
-
-<section><div class="in"><h2>Leaves the graphics card to your network</h2><p>Only the parts of textures that a camera sees are loaded. Six cameras take 0.6 to 0.8 GB, in a city with 1.3 GB of assets. It renders natively on the free GPUs of Colab and Kaggle, without a virtual display.</p>
-<div class="table"><table><thead><tr><th>One step, traffic and four outputs included</th><th>RTX 4060 Laptop</th><th>Colab T4</th></tr></thead><tbody>
-<tr><td>1 camera, 1280 x 720</td><td>12.6 ms, 549 MiB</td><td>15.3 ms, 419 MiB</td></tr>
-<tr><td>6 cameras, 1280 x 720</td><td>34.9 ms, 729 MiB</td><td>51.0 ms, 536 MiB</td></tr>
-<tr><td>6 cameras and a LiDAR</td><td>40.7 ms, 778 MiB</td><td>63.0 ms, 564 MiB</td></tr>
-<tr><td>16 worlds, 320 x 180</td><td>22.0 ms, 608 MiB</td><td>25.6 ms, 446 MiB</td></tr></tbody></table></div><p><a href="docs/platforms.html">All measurements, and how to run it in a notebook</a></p></div></section>
-
-<section><div class="in two"><div><h2>Sensors of cars that exist</h2><p>Cameras, LiDARs and radars of nuScenes, Waymo, Argoverse 2, nuPlan, KITTI-360, PandaSet and others, with their places, lenses and beams. Test a model without changing how it reads its input.</p><p><a href="docs/rigs.html">Sensor rigs</a></p></div>
-<div><h2>Datasets your code already reads</h2><p>COCO, YOLO, KITTI, nuScenes, MMDetection3D, video, and questions with answers for vision-language models. Then ask for the frames that matter: a person nearer than 15 metres, in the rain, at a red light.</p><p><a href="docs/datasets.html">Datasets</a></p></div>
-<div><h2>Roads from anywhere</h2><p>Drive on OpenDRIVE maps, or export a district from OpenStreetMap and start in it. Three maps come along, one with a motorway, a tunnel, a ferry and farm tracks.</p><p><a href="docs/maps.html">Maps</a></p></div>
-<div><h2>Its limits, written down</h2><p>Cars do not dent, people do not avoid each other, and a rendered street is not a real one. We list what is simplified, so you can judge what a result is worth.</p><p><a href="docs/limits.html">Limits</a></p></div></div></section>
-
-<section class="end"><div class="in"><h2>From source to the first picture</h2>
+<section class="install" id="install" aria-labelledby="install-title">
+  <div><h2 id="install-title">Your first drive</h2>
+  <p>Windows or Linux, an NVIDIA card with ray tracing, Python 3.8 or newer. Without one, start in <a href="docs/platforms.html">Colab or Kaggle</a>.</p>
+  <p>Free under the MIT licence. On Windows you can also <a href="{{REPO}}/releases/latest">download the program</a> and drive with the keyboard, no Python needed.</p></div>
 {{code bash}}
 git clone https://github.com/anhduckkzz/streetloom
 cd streetloom
@@ -144,9 +202,7 @@ pip install .
 streetloom download city
 streetloom render street.jpg --map region
 {{/code}}
-<div class="go"><a class="btn" href="docs/installation.html">Installation guide</a></div></div></section>
+</section>
 </main>
-<footer class="foot"><div class="in"><span>Streetloom {{VERSION}}, MIT licence</span><a href="docs/changelog.html">Changelog</a><a href="docs/license.html">Credits</a><a href="llms.txt">llms.txt</a><a href="{{REPO}}">GitHub</a></div></footer>
-<script src="assets/site.js" defer></script>
-</body>
-</html>
+<footer><a class="logo" href="#top"><img src="assets/mark-white.svg" width="34" height="34" alt="">Streetloom</a><nav aria-label="More"><a href="docs/introduction.html">Documentation</a><a href="docs/changelog.html">What is new in {{VERSION}}</a><a href="docs/limits.html">Limits</a><a href="docs/license.html">Licence</a><a href="llms.txt">llms.txt</a><a href="{{REPO}}">GitHub</a></nav></footer>
+</body></html>

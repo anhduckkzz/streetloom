@@ -9,6 +9,8 @@ import cv2, numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.ndimage import map_coordinates
 from scipy.sparse import coo_matrix, diags
+from scipy.sparse.linalg import splu
+from scipy.spatial import cKDTree
 SIZE = 1024
 # reach: how far back the outlines of the nose go, clad: width of the plastic round the wheels, sill and bumper: height of the plastic between the wheels and at the front, sunroof: half width, x from and to, well: outer side of the wheel wells, drop: cut off below this near the wheels
 # size: length, width with mirrors, height; belt: lower edge of the windows, roof: their upper limit; wheel: x of the axles, radius, outer side; lamp: |y| and z of the front lamps,
@@ -198,6 +200,21 @@ def smooth(P, F, rounds=2):
     for _ in range(rounds):
         for k in (.5, -.53): P = P + k * (A @ P - P)
     return P
+def fair(P, F, wave=.42, turn=11., most=.022):
+    """Takes the dents out of the panels, which paint shows in every reflection: the smoothest skin near the old one, waves shorter than `wave` metres go. Where the skin turns by
+    more than about `turn` degrees within a few centimetres (edges, lamps, mirrors) it stays as it is. No point moves further than `most`."""
+    n = len(P); i, j = np.r_[F.ravel(), np.roll(F, -1, 1).ravel()], np.r_[np.roll(F, -1, 1).ravel(), F.ravel()]; G = coo_matrix((np.ones(len(i)), (i, j)), (n, n)).tocsr(); G.data[:] = 1; G = diags(1 / np.maximum(np.asarray(G.sum(1)).ravel(), 1)) @ G; old = P
+    for again in range(2):
+        N = normals(P, F); S = N
+        for _ in range(3): S = G @ S * .5 + S * .5
+        S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-12; tree = cKDTree(P); near = tree.query(P, 24, distance_upper_bound=.05)[1]; ok = near < n; bend = np.degrees(np.arccos(np.clip(np.einsum("nd,nkd->nk", S, S[np.where(ok, near, 0)]), -1, 1))) * ok; bend = np.sort(bend, 1)[:, -4]; s = np.exp(-(bend / turn) ** 4)
+        for _ in range(3): s = np.minimum(s, G @ s)                          # a soft border between what is kept and what is smoothed
+        I, J, W = [], [], []; area = np.zeros(n)
+        for k in range(3):
+            a, b, c = F[:, k], F[:, (k + 1) % 3], F[:, (k + 2) % 3]; u, v = P[b] - P[a], P[c] - P[a]; x = np.linalg.norm(np.cross(u, v), axis=1); cot = np.clip((u * v).sum(1) / np.maximum(x, 1e-12), .02, 8.) / 2; I += [b, c]; J += [c, b]; W += [cot, cot]; np.add.at(area, a, x / 6)
+        w = coo_matrix((np.concatenate(W), (np.concatenate(I), np.concatenate(J))), (n, n)).tocsr(); L = diags(np.asarray(w.sum(1)).ravel()) - w; area = np.maximum(area, np.quantile(area, .05)); A = diags(area); B = L.T @ diags(s ** 2 / area) @ L; keep = 1 + 400 * (1 - s) ** 2
+        Q = splu((A @ diags(keep) + (wave / (2 * np.pi)) ** 4 * B).tocsc()).solve((area * keep)[:, None] * old); D = Q - old; d = np.linalg.norm(D, axis=1, keepdims=True); P = old + D * np.minimum(1, most / np.maximum(d, 1e-9))
+    return P
 PX = .005
 def curves(m, tol, corner):
     """The outlines of a mask drawn anew with as few smooth curves as stay within `tol` metres of them, meeting only in real corners (found over `corner` metres). Twice as fine, 255 inside."""
@@ -256,7 +273,7 @@ TAIL = dict(sedan=(.10, .22, .03), coupe=(.05, .30, .045), hatch=(.25, -.10, .05
     esuv=(.02, .22, .03), bigsuv=(.0, .15, .025), compact=(.10, .25, .05), hothatch=(.22, .02, .06), fastback=(-.05, .12, .035), saloon=(.20, .28, .045), mpv=(.20, -.05, .05), panel=(-.10, .0, .05), box=(0, 0, .05), minitruck=(0, 0, .03))
 def make(args):
     name, folder, out = args; c = CARS[name]; P, _, U, F, im = fitted(name, folder); L, W, H = c["size"]; G, hit = atlas(P, U, F, SIZE); fields = masks(c, G, hit, cv2.resize(im["diffuse"], (SIZE, SIZE), interpolation=cv2.INTER_AREA)); uv = U[F]
-    P, T = weld(P, F); ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); P = smooth(P, T[ok]); m = Cut(P, T[ok], uv[ok])
+    P, T = weld(P, F); ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); P = fair(smooth(P, T[ok]), T[ok]); m = Cut(P, T[ok], uv[ok])
     # the left half, without its wheels
     f, _ = m.along(m.P[:, 1].copy()); k = f[m.F].max(1) > 0; m.F, m.uv = m.F[k], m.uv[k]; xf, xr, r, yo = c["wheel"]; q = m.P[m.F]; mid = q.mean(1)
     heavy = name in ("school", "box"); arch = 1.07 if heavy else 1.06; inside = .45 if name == "school" else yo - .36

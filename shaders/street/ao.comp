@@ -5,8 +5,19 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef TRACED                                                                 // rays look for what stands around instead of the depth image, so that a car darkens the road below it
+#extension GL_EXT_nonuniform_qualifier : require
+layout(set = 0, binding = 0) uniform sampler smp;
+layout(set = 0, binding = 1) uniform texture2D tex[];
+layout(set = 0, binding = 2) uniform utexture2D t_vis;
+#include "rays.glsl"
+#include "geom.glsl"
+#endif
 layout(set = 0, binding = 3) uniform texture2D t_depth;
-layout(set = 0, binding = 5, r8) uniform writeonly image2D o_ao;
+layout(set = 0, binding = 5, rgba8) uniform writeonly image2D o_ao;
+#ifdef TRACED
+mat2x3 f_sun(vec3 s) { mat3 f = frame_of(s); return mat2x3(f[0], f[1]); }
+#endif
 vec3 at(Globals g, View w, ivec2 org, ivec2 dim, ivec2 q) {
     q = clamp(q, ivec2(0), dim - 1); float d = texelFetch(t_depth, org + q, 0).x; precise vec2 n = (vec2(q) + 0.5) / vec2(dim) * 2.0 - 1.0;
     precise vec3 p = (w.fwd.xyz + n.x * w.ray_x.xyz - n.y * w.ray_y.xyz) * (g.near / max(d, 1e-7)); return p;
@@ -14,11 +25,27 @@ vec3 at(Globals g, View w, ivec2 org, ivec2 dim, ivec2 q) {
 void main() {
     Globals g = pc.g; ivec2 px = ivec2(gl_GlobalInvocationID.xy) * 2, dim = ivec2(g.view_w, g.view_h) * int(g.ss); uvec2 cell = uvec2(px / dim); uint v = pc.a + cell.y * g.cols + cell.x;
     if (any(greaterThanEqual(px, ivec2(g.atlas))) || cell.x >= g.cols || v < pc.b || v >= pc.c) return;
-    View w = g.views.v[v]; ivec2 org = ivec2(cell) * dim, l = px - org; float d = texelFetch(t_depth, px, 0).x, ao = 1.0;
+    View w = g.views.v[v]; ivec2 org = ivec2(cell) * dim, l = px - org; float d = texelFetch(t_depth, px, 0).x, ao = 1.0; vec3 sun = vec3(0);   // of the sun: 1 where seen, how far what hides it is, 1 where this was looked at
     if (d > 0.0 && g.near / d < 150.0) {
         precise float z = g.near / d; precise vec3 p = at(g, w, org, dim, l), px1 = at(g, w, org, dim, l + ivec2(1, 0)) - p, px0 = p - at(g, w, org, dim, l - ivec2(1, 0)), py1 = at(g, w, org, dim, l + ivec2(0, 1)) - p, py0 = p - at(g, w, org, dim, l - ivec2(0, 1));
         precise float lx0 = dot(px0, px0), lx1 = dot(px1, px1), ly0 = dot(py0, py0), ly1 = dot(py1, py1); vec3 a1 = ly0 < ly1 ? py0 : py1, a2 = lx0 < lx1 ? px0 : px1;
         precise vec3 c = a1.yzx * a2.zxy - a1.zxy * a2.yzx, n = c * inversesqrt(dot(c, c)); precise float side = dot(n, p); if (side > 0) n = -n;
+#ifdef TRACED
+        // The direction comes from the triangle: taken from depths it trembles in its last bits, enough for a long ray to meet another leaf.
+        precise vec2 at_px = (vec2(l) + 0.5) / vec2(dim) * 2.0 - 1.0; Hit h = fetch(g, w, texelFetch(t_vis, px, 0).x, w.fwd.xyz + at_px.x * w.ray_x.xyz - at_px.y * w.ray_y.xyz);
+        if (h.ok && dot(h.fn, h.fn) > 0.0) { p = h.q; n = normalize(h.fn); if (dot(n, p) > 0.0) n = -n; }
+        const float R = 7.0; const int RAYS = 2; Lidar li = Lidar(g.rays); mat3 f = frame_of(n); vec3 o = p + w.cam.xyz + n * (0.04 + 0.0015 * z); uvec2 b = uvec2(l / 2) & 3u; uint k = b.x + b.y * 4u; float lost = 0.0;
+        for (int i = 0; i < RAYS; i++) {                                      // 32 directions shared by each square of 4 x 4 pixels, which shade.comp averages
+            uint j = uint(i) * 16u + (k * 5u & 15u); float u = (float(j) + 0.5) / 32.0, t = 2.3999632 * float(j) + 0.4, r = sqrt(u); vec3 d = f * vec3(r * cos(t), r * sin(t), sqrt(1.0 - u));
+            Found e = look(g, li, w, o, d, R); if (e.inst != NONE) { float q = e.t / R; lost += 1.0 - q * q; }
+        }
+        ao = 1.0 - lost / float(RAYS);
+        vec3 s = g.env.v[uint(w.ext.z)].sun_dir.xyz;
+        if (s.z > 0.0 && dot(n, s) > 0.0 && (g.features & (F_SHADOW | F_NO_SUN)) == F_SHADOW) {   // one of 16 points of the sun, all of them in each square of 4 x 4
+            float q = float(k * 5u & 15u), r = 0.0047 * sqrt((q + 0.5) / 16.0), a = 2.3999632 * q; Found e = look(g, li, w, o, normalize(s + f_sun(s) * vec2(cos(a), sin(a)) * r), 1200.0);
+            sun = e.inst == NONE ? vec3(1, 0, 1) : vec3(0, min(sqrt(e.t / 100.0), 1.0), 1);
+        }
+#else
         const float R = 1.6; precise float rp = clamp(R * w.cam.w * float(g.ss) / z, 4.0, 220.0); uvec2 b = gl_GlobalInvocationID.xy & 3u; precise float j = float((b.x * 5u + b.y * 11u + b.x * b.y * 7u) & 15u) / 16.0, sum = 0.0;
         for (int a = 0; a < 6; a++) {
             precise float th = (float(a) + j) * 1.0471976; precise vec2 dir = vec2(cos(th), sin(th)); precise float h = 0.0;
@@ -26,6 +53,7 @@ void main() {
             sum += h;
         }
         ao = pow(clamp(1.0 - sum / 6.0 * 1.25, 0.0, 1.0), 1.4);
+#endif
     }
-    imageStore(o_ao, px / 2, vec4(ao));
+    imageStore(o_ao, px / 2, vec4(ao, sun));
 }

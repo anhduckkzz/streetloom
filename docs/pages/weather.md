@@ -38,10 +38,27 @@ env.step(); env.close()
 
 It lasts until the next reset.
 
+## How light is worked out
+
+`quality` chooses between speed and truth. Labels are the same in all three.
+
+| Quality | What it does |
+|---|---|
+| `"light"` | sky light is estimated from what the picture shows; the fastest |
+| `"fast"` | the default: rays to the surroundings find corners, contact shadows and the soft edge of the sun's shadow |
+| `"photo"` | light is followed over several surfaces, `passes` times for each pixel, then smoothed; seconds for each picture |
+
+```python
+env = streetloom.make(cameras="front", quality="photo", passes=16, weather="sunset", width=320, height=180, device="cpu")
+env.reset(seed=0); env.close()
+```
+
+`fast` and `photo` need a GPU with ray tracing. Use `photo` for stills and test sets, and `fast` for everything that has to keep moving. Pictures of the same start are the same byte for byte in each quality.
+
 ## What else changes
 
 - Wet roads have less [grip](driving#tyres).
 - Rain and fog weaken a realistic [LiDAR](lidar-radar#realism) and give false returns.
 - `drops` on a [camera](cameras#effects-of-the-lens) collects rain on the lens.
 
-Street lamps and headlamps light the road but cast no shadows.
+Street lamps and headlamps light the road. In `fast` and `photo` the two strongest at each point also cast shadows.

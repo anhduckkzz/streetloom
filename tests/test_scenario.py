@@ -93,3 +93,14 @@ def test_recording(tmp_path, poses):
     with pytest.raises(ValueError): streetloom.Replay(f, vehicles=3)
 
 def test_score(): s = sc.Score(100.); [s.add(0, 1.) for _ in range(50)]; assert s.value == pytest.approx(50); s.add(1, 0); s.add(1, 0); assert s.value == pytest.approx(50 / 1.7)
+
+
+def test_cyclists_ride_in_traffic():
+    def share(**k):
+        env = streetloom.make(worlds=16, cameras=None, device="cpu", auto_reset=False, **k); o = env.reset(seed=3); n = m = 0
+        for _ in range(4):
+            q = o["objects"]; cars = q[..., 0] == 1; n += (cars & (q[..., 6] < 1.)).sum(); m += cars.sum()
+            for _ in range(150): o, *_ = env.step()
+        env.close(); return n / m
+    assert share(cyclists=0.) == 0 and .03 < share() < .13 and share(cyclists=.4) > .25
+    with pytest.raises(ValueError): streetloom.make(cameras=None, device="cpu", cyclists=2)

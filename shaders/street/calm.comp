@@ -1,0 +1,25 @@
+#version 460
+// Smooths the scattered light of a traced picture: each sample takes the mean of its neighbours on the same surface, wider in every round, but only as
+// far as they differ by no more than chance explains (after Schied et al. 2017, without the frames before). c: round; d: 1 on the way there, 0 on the way back.
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+struct Sum { vec4 rest, soft, place, half_way; };                                             // see photo.glsl
+layout(buffer_reference, scalar) buffer Sums { Sum v[]; };
+float lum(vec3 c) { return dot(c, vec3(.3, .6, .1)); }
+void main() {
+    Globals g = pc.g; Eye e = g.eyes.v[pc.a + gl_WorkGroupID.z]; ivec2 size = ivec2(e.size), l = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(l, size))) return;
+    uint first = gl_WorkGroupID.z * e.size.x * e.size.y, step = 1u << pc.c; Sums s = Sums(g.photo); bool back = pc.d == 0u; int slots = int(g.ss * g.ss);
+    for (int k = 0; k < slots; k++) {
+        uint me = (first + uint(l.y * size.x + l.x)) * 4u + uint(k); vec4 at = s.v[me].place; if (at.w == 0.0) continue; vec4 here = back ? s.v[me].half_way : s.v[me].soft;
+        vec3 n = unpackSnorm4x8(floatBitsToUint(at.w)).xyz; float far = length(at.xyz), mine = lum(here.rgb), noise = 0.0, seen = 0.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 q = l + ivec2(x, y); if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue; uint i = (first + uint(q.y * size.x + q.x)) * 4u; if (s.v[i].place.w == 0.0) continue; noise += back ? s.v[i].half_way.w : s.v[i].soft.w; seen += 1.0; }
+        float spread = 3.0 * sqrt(max(noise / max(seen, 1.0), here.w)) + 1e-4 + 0.01 * mine; vec4 sum = vec4(0); float all = 0.0;
+        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+            ivec2 q = l + ivec2(x, y) * int(step); if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue; float near = float[](.375, .25, .0625)[abs(x)] * float[](.375, .25, .0625)[abs(y)];
+            for (int j = 0; j < slots; j++) { uint i = (first + uint(q.y * size.x + q.x)) * 4u + uint(j); vec4 p = s.v[i].place; if (p.w == 0.0) continue; vec4 c = back ? s.v[i].half_way : s.v[i].soft; vec3 m = unpackSnorm4x8(floatBitsToUint(p.w)).xyz;
+                float w = near * pow(max(dot(n, m), 0.0), 48.0) * exp(-abs(dot(n, p.xyz - at.xyz)) / (0.004 * far + 0.01)) * exp(-abs(lum(c.rgb) - mine) / spread); if (i == me) w = near; sum += vec4(c.rgb * w, c.w * w * w); all += w; }
+        }
+        vec4 c = vec4(sum.rgb / all, sum.w / (all * all)); if (back) s.v[me].soft = c; else s.v[me].half_way = c;
+    }
+}

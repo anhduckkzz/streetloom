@@ -6,6 +6,7 @@
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform sampler smp;
 layout(set = 0, binding = 1) uniform texture2D tex[];
+#define SENSOR
 #include "rays.glsl"
 const uint MATERIAL = 1u, AIR = 2u, SWEEP = 4u; const float PI = 3.14159265;
 struct Spot { vec4 r0, r1, r2, origin, moving, q0, q1, q2; vec3 air; uint seed; };          // axes, origins; q: axes one step ago, w = way since then; air: extinction per metre, rain, wetness
@@ -14,18 +15,8 @@ layout(buffer_reference, scalar) readonly buffer Angles { float v[]; };
 struct Sensor { Spots spots; Angles beams; uint kind, rays, steps, first; float start, fov, tall, range, noise, drop, reach; uint traits; };
 layout(buffer_reference, scalar) readonly buffer Sensors { Sensor v[]; };
 layout(push_constant, scalar) uniform PC { Globals g; Lidar l; uint k, pad; } pc;
-struct Found { float t; uint inst, mat; vec3 local; };                                      // mat: as in Mats; local: the point on the object
-void trace(Globals g, Lidar l, uvec2 as, uint mask, vec3 o, vec3 d, inout Found f) {
-    rayQueryEXT q; rayQueryInitializeEXT(q, accelerationStructureEXT(as), gl_RayFlagsNoneEXT, mask, o, 0.05, d, f.t);
-    while (rayQueryProceedEXT(q)) if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT && solid(g, l, rayQueryGetIntersectionInstanceCustomIndexEXT(q, false), rayQueryGetIntersectionGeometryIndexEXT(q, false), rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false))) rayQueryConfirmIntersectionEXT(q);
-    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT) { f.t = rayQueryGetIntersectionTEXT(q, true); f.inst = rayQueryGetIntersectionInstanceCustomIndexEXT(q, true); uint geo = rayQueryGetIntersectionGeometryIndexEXT(q, true), k = base_of(g, l, f.inst, geo) + rayQueryGetIntersectionPrimitiveIndexEXT(q, true); f.mat = geo == 0 ? l.mats.v[k] : l.prims.v[k].x; f.local = rayQueryGetIntersectionObjectRayOriginEXT(q, true) + rayQueryGetIntersectionObjectRayDirectionEXT(q, true) * f.t; }
-}
 uint luck; float chance() { luck = hash(luck * 747796405u + 2891336453u); return (float(luck >> 8) + 0.5) / 16777216.0; }
 float normal() { float a = chance(), b = chance(); return sqrt(-2.0 * log(a)) * cos(2.0 * PI * b); }
-vec3 facing(Instance o, uint m) {                                                             // of the triangle, in the world
-    vec2 p = vec2(ivec2(m >> 12 & 1023u, m >> 22 & 1023u) - 511) / 511.0; vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y)); float t = max(-n.z, 0.0); n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0)));
-    vec3 s = o.r0.xyz * o.r0.xyz + o.r1.xyz * o.r1.xyz + o.r2.xyz * o.r2.xyz; n /= max(s, vec3(1e-12)); return normalize(vec3(dot(o.r0.xyz, n), dot(o.r1.xyz, n), dot(o.r2.xyz, n)));
-}
 // Share of near infrared light (905 nm) that each kind of surface throws back. Rough values: roads 0.1 to 0.2, plants bright, glass nearly invisible, signs far more than white.
 float shine(Material m, uint seed, float wet) {
     if ((m.flags & M_GLASS) != 0) return 0.03; float r;

@@ -30,7 +30,7 @@ class Importer:
             self.open.append((ext, ptr)); return self.torch.as_tensor(_Array(ptr.value, shape, kind), device=self.device)
     def wait(self): self.torch.cuda.synchronize(self.device)
     def close(self):
-        if self.open:
+        if self.open and self.torch.cuda:                                    # gone when Python itself shuts down, and the driver tidies up then
             self.wait()
             with self.torch.cuda.device(self.device):
                 for ext, ptr in self.open: self.cu.cuMemFree_v2(ptr); self.cu.cuDestroyExternalMemory(ext)

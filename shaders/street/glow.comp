@@ -13,7 +13,7 @@ vec3 unpack(uvec2 u) { return vec3(unpackHalf2x16(u.x), unpackHalf2x16(u.y).x); 
 void main() {
     Globals g = pc.g; Cells2 glow = Cells2(g.glow); uvec2 vd = uvec2(g.view_w, g.view_h), small = (vd + 7u) / 8u, size = STEP == 3u ? vd : small, blocks = (size + 7u) / 8u;
     uvec2 cell = gl_WorkGroupID.xy / blocks, l = gl_WorkGroupID.xy % blocks * 8u + gl_LocalInvocationID.xy; uint v = pc.a + cell.y * g.cols + cell.x; if (cell.x >= g.cols || v < pc.b || v >= pc.c || any(greaterThanEqual(l, size))) return;
-    View w = g.views.v[v]; Eye e = g.eyes.v[v]; if (w.ext2.z <= 0.0 || (e.flags & E_TONE) != 0 && e.curve != 0u) return;
+    View w = g.views.v[v]; Eye e = g.eyes.v[v]; if (w.ext2.z <= 0.0 || e.glare <= 0.0 || (e.flags & E_TONE) != 0 && e.curve > 2u) return;
     uint n = small.x * small.y, from = (v - pc.b) * 2u * n; Rgb o = Rgb(g.o_rgb);
     if (STEP == 0u) {
         vec3 sum = vec3(0); for (uint k = 0; k < 64u; k++) { uvec2 p = min(l * 8u + uvec2(k & 7u, k >> 3), vd - 1u); vec3 c = pixel(o, e.first + p.y * vd.x + p.x); sum += c * c * smoothstep(0.72, 0.97, max(c.r, max(c.g, c.b))); }
@@ -25,7 +25,7 @@ void main() {
     } else {
         vec2 q = (vec2(l) + 0.5) / 8.0 - 0.5; ivec2 b = ivec2(floor(q)); vec2 f = q - vec2(b); vec3 sum = vec3(0);
         for (int k = 0; k < 4; k++) { ivec2 c = ivec2(k & 1, k >> 1), p = clamp(b + c, ivec2(0), ivec2(small) - 1); sum += unpack(glow.v[from + uint(p.y) * small.x + uint(p.x)]) * mix(1.0 - f.x, f.x, float(c.x)) * mix(1.0 - f.y, f.y, float(c.y)); }
-        sum = sqrt(sum * 2.6 * w.ext2.z); if (max(sum.r, max(sum.g, sum.b)) < 0.004) return;
+        sum = sqrt(sum * 2.6 * w.ext2.z * e.glare); if (max(sum.r, max(sum.g, sum.b)) < 0.004) return;
         uint i = e.first + l.y * vd.x + l.x; vec3 c = pixel(o, i); c = sqrt(1.0 - (1.0 - c * c) * (1.0 - min(sum * sum, vec3(1)))) + (float(hash(l.x * 1973u + l.y * 9277u) & 255u) / 255.0 - 0.5) / 255.0; uvec3 r = uvec3(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
         o.v[i * 3u] = uint8_t(r.r); o.v[i * 3u + 1u] = uint8_t(r.g); o.v[i * 3u + 2u] = uint8_t(r.b);
     }
