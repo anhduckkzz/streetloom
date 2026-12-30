@@ -124,14 +124,18 @@
     </div>
     <div class="calls" role="group" aria-label="Situations"><button type="button" data-case="wrong_side" aria-pressed="true"><b>Somebody overtakes where they should not</b></button><button type="button" data-case="t_boned" aria-pressed="false"><b>A car runs the junction at night</b></button><button type="button" data-case="child_runs_out" aria-pressed="false"><b>A child runs out from behind a van</b></button><button type="button" data-case="cyclist_falls" aria-pressed="false"><b>The rider ahead comes off</b></button><button type="button" data-case="pile_up" aria-pressed="false"><b>Three cars stop too late in the rain</b></button></div>
   </div>
-  <div class="dice"><video data-play data-film="seeds2" muted loop playsinline preload="none" poster="assets/video/seeds2.webp" width="2560" height="1080" aria-label="Twelve dashcam films side by side, each with a car on the wrong side of the road, in different streets and weather"></video>
-  <div><h3>Same call, another day</h3><p>Street, weather, traffic and the car that comes at you change with one number, and the same number always brings the same day back. <a href="docs/scenarios.html">All eighteen situations</a></p></div></div>
 </section>
 
 <section class="build" id="build" aria-labelledby="build-title">
-  <div class="there" aria-hidden="true"><img src="assets/img/surround.webp" alt="" loading="lazy" class=now><img src="assets/img/label_map.webp" alt="" loading="lazy"><img src="assets/img/lidar-rings.webp" alt="" loading="lazy"><img src="assets/img/yolo_rain.webp" alt="" loading="lazy"><img src="assets/img/boxes_2d_3d.webp" alt="" loading="lazy"><img src="assets/img/mcp_bus.webp" alt="" loading="lazy"></div>
-  <div class="todo"><h2 id="build-title">Where to take it</h2>
-  <ul><li class=now><a href="docs/reinforcement-learning.html">Train a driver in 64 cities at once</a></li><li><a href="docs/maps.html">Drive through your own neighbourhood</a></li><li><a href="docs/rigs.html">Try a sensor layout before you buy it</a></li><li><a href="docs/models.html">Watch your detector struggle in the rain</a></li><li><a href="docs/datasets.html">Make the dataset you could not collect</a></li><li><a href="docs/mcp.html">Let an AI assistant take the wheel</a></li></ul></div>
+  <div class="asks"><h2 id="build-title">What would you do with a city that never says no?</h2>
+  <ul>
+    <li class="now"><button type="button" data-ask="all" aria-pressed="true">Give me sixty-four of them.</button><div><p><code>make(worlds=64)</code><a href="docs/reinforcement-learning.html">Train one driver in all of them at once</a></p></div></li>
+    <li><button type="button" data-ask="rain" aria-pressed="false">Make it rain, everywhere.</button><div><p><code>make(worlds=16, weather=&quot;rain&quot;)</code><a href="docs/models.html">See what the weather does to your detector</a></p></div></li>
+    <li><button type="button" data-ask="night" aria-pressed="false">Now switch off the sun.</button><div><p><code>make(worlds=16, weather=&quot;night&quot;)</code><a href="docs/datasets.html">Export the nights you never drove, labelled</a></p></div></li>
+    <li><button type="button" data-ask="country" aria-pressed="false">Take me out of town.</button><div><p><code>make(worlds=16, map=&quot;region&quot;)</code><a href="docs/maps.html">Or bring a map of your own streets</a></p></div></li>
+    <li><button type="button" data-ask="trouble" aria-pressed="false">Let something go wrong.</button><div><p><code>make(worlds=16, scenario=&quot;t_boned&quot;)</code><a href="docs/scenarios.html">All eighteen situations</a></p></div></li>
+  </ul></div>
+  <div class="wall"><canvas id="wall" role="img" aria-label="Sixty-four different drives running at the same time. Choosing a request brings the drives that answer it to the front."></canvas><video id="worlds" data-film="wall" muted loop playsinline preload="none" poster="assets/video/wall.webp" width="2560" height="1440" aria-hidden="true" tabindex="-1"></video></div>
 </section>
 
 <section class="ways-in" aria-labelledby="ways-title">
@@ -149,7 +153,7 @@ for _ in range(1000):
 </section>
 
 <section class="speed" aria-labelledby="speed-title">
-  <p class="figure"><b>66</b> ms</p>
+  <p class="figure"><b>68</b> ms</p>
   <div><h2 id="speed-title">Six cameras, one laptop</h2>
   <p>One step of a street with 60 vehicles and 60 people, seen in six pictures of 1280 by 720 with their labels. Almost nine tenths of the graphics memory stay free for your network. <a href="docs/platforms.html#measured-speeds">Other cards</a></p>
   <p>It is a rendered world and networks notice. <a href="docs/limits.html">What is simplified or missing</a> is written down.</p></div>
