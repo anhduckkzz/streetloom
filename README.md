@@ -7,7 +7,7 @@
 **A whole city on one graphics card.**<br>
 An open-source driving simulator for people who train and test self-driving software.
 
-[**Website**](https://anhduckkzz.github.io/streetloom/) &nbsp;|&nbsp; [**Documentation**](https://anhduckkzz.github.io/streetloom/docs/introduction.html) &nbsp;|&nbsp; [**Quickstart**](https://anhduckkzz.github.io/streetloom/docs/quickstart.html) &nbsp;|&nbsp; [**Download**](https://github.com/anhduckkzz/streetloom/releases/latest) &nbsp;|&nbsp; [**What is new in 3.0.0**](https://anhduckkzz.github.io/streetloom/docs/changelog.html)
+[**Website**](https://anhduckkzz.github.io/streetloom/) &nbsp;|&nbsp; [**Documentation**](https://anhduckkzz.github.io/streetloom/docs/introduction.html) &nbsp;|&nbsp; [**Quickstart**](https://anhduckkzz.github.io/streetloom/docs/quickstart.html) &nbsp;|&nbsp; [**Download**](https://github.com/anhduckkzz/streetloom/releases/latest)
 
 </div>
 
@@ -17,47 +17,22 @@ An open-source driving simulator for people who train and test self-driving soft
 
 Streetloom is a Python package with an engine in Rust and Vulkan. You call `make`, `reset` and `step`, and get camera pictures, LiDAR, radar, labels and vectors, already on the GPU. It is built for programs first: policies that learn, pipelines that collect data, AI assistants that ask what happens next. A window for people is there too.
 
-## New in 3.0.0: sensors and physics that behave like real ones
-
-![The live scan of a LiDAR with 64 beams: rings on the road around the car, a blind circle close to it, shadows behind the cars](docs/images/lidar-rings.webp)
-
-- **LiDAR as it really comes.** Pulses with a width, two echoes, ghosts on wet roads, the car's own roof, beams that each point a little aside. [Read more](https://anhduckkzz.github.io/streetloom/docs/lidar-radar.html).
-- **Radar with the faults trackers must live with**: ghosts off metal and walls, wheels and legs with a speed of their own.
-- **Sensors for finding out where you are.** [Inertial unit, satellite receiver, wheel speeds](https://anhduckkzz.github.io/streetloom/docs/vehicle-sensors.html), with drift, noise and no reception in tunnels. Cameras can have a rolling shutter.
-- **A car on four springs.** Wheels turn, lock and spin [on their own](https://anhduckkzz.github.io/streetloom/docs/driving.html#tyres), gravel and grass hold less, and cars that dig in roll over.
-
-## Since 2.1.0: labels, HD maps, standards
-
-![One moment as road paint by type, lane lines, drivable area, panoptic classes and HD map, and the same junction surveyed by laser](docs/images/labels.webp)
-
-- **Labels in the layout you already read.** Twenty-one new formats: Cityscapes, BDD100K, Mapillary Vistas, TuSimple, CULane, LLAMAS, MOTChallenge, OpenLane-V2, scene flow and more, [listed by task](https://anhduckkzz.github.io/streetloom/docs/labels.html).
-- **The HD map as data.** Lanes and how they connect, paint, crossings, lights, signs. [Save it](https://anhduckkzz.github.io/streetloom/docs/hd-maps.html) as Lanelet2, OpenDRIVE or GeoJSON, drive on your own, or survey it by LiDAR and draw it yourself.
-- **Drives for motion forecasting** as Waymo Motion and Argoverse 2, and [ASAM standards](https://anhduckkzz.github.io/streetloom/docs/standards.html): OpenSCENARIO in and out, OpenLABEL, OSI, OpenCRG.
-- **Only the hard cases.** Hidden people, [worn paint](https://anhduckkzz.github.io/streetloom/docs/hard-cases.html), night, far lights: `streetloom dataset make out --case worn_lines`.
-- **Grade labels that people made.** `streetloom check` [compares them with the truth](https://anhduckkzz.github.io/streetloom/docs/check-labels.html) and lists every mistake.
-
-## Since 2.0.0
-
-- **A new city to look at.** Ray-traced corners, soft shadows and reflections, streets with cracks, patches and dirt, ten species of trees with real leaves, people in clothes that hang and fold, new cars and house fronts.
-- **Three qualities.** `fast` is the default, `light` takes about 40 % less time, `photo` follows light over several surfaces for stills and test sets. The labels are the same in all three.
-- **Whole cameras by name.** `look="dashcam"`, `"phone"`, `"machine"` and five more set lens, sensor, colours and compression.
-- **Cyclists in ordinary traffic**, and `own_car=True` for cameras that look at the car from outside.
-
-If you come from 0.2.0, run `streetloom download city` again. It fetches only the 214 MB that are new.
-
 ## What comes out
 
 ![One moment as colour, distance, classes, boxes, motion and surface directions](docs/images/layers.webp)
 
 | | |
 |---|---|
-| **Pictures** | colour, depth, classes, instances, normals, optical flow, events, 2D and 3D boxes, for any number of cameras, fisheyes included |
-| **Range sensors** | LiDAR and radar with real beam layouts, echoes, ghosts, rain and motion distortion |
-| **Motion** | inertial unit, satellite receiver and wheel speeds, with real errors |
+| **Pictures** | colour, depth, classes, instances, normals, optical flow, events, 2D and 3D boxes, for any number of cameras, fisheyes and rolling shutters included; `look="dashcam"` and seven others set a whole camera by name |
+| **Range sensors** | [LiDAR and radar](https://anhduckkzz.github.io/streetloom/docs/lidar-radar.html) with real beam layouts, several echoes, ghosts, rain and motion distortion |
+| **Motion** | [inertial unit, satellite receiver and wheel speeds](https://anhduckkzz.github.io/streetloom/docs/vehicle-sensors.html), with the drift, noise and gaps of real ones |
 | **Space** | voxel grids with classes and instances, lane maps, a view from above |
 | **Known cars** | the sensor sets of nuPlan, Argoverse 2, Waymo, nuScenes, KITTI-360, PandaSet and others: `make(rig="nuscenes")` |
-| **Datasets** | COCO, YOLO, KITTI, nuScenes, MMDetection3D, Cityscapes, BDD100K, CULane and many more, video, and questions with answers for vision-language models |
-| **Maps** | lanes, topology, paint, lights and signs as data, as Lanelet2, OpenDRIVE and GeoJSON, and as a point cloud |
+| **Labels** | [some thirty formats](https://anhduckkzz.github.io/streetloom/docs/labels.html), such as COCO, YOLO, KITTI, nuScenes, Cityscapes, BDD100K and CULane; video, and questions with answers for vision-language models |
+| **Maps** | [lanes, topology, paint, lights and signs as data](https://anhduckkzz.github.io/streetloom/docs/hd-maps.html), as Lanelet2, OpenDRIVE and GeoJSON, and as a point cloud |
+| **Standards** | [OpenSCENARIO in and out, OpenLABEL, OSI, OpenCRG](https://anhduckkzz.github.io/streetloom/docs/standards.html) |
+
+The picture comes in three qualities with the same labels: `fast` is the default, `light` takes about 40 % less time, `photo` follows light over several surfaces. The car you drive stands on four springs, and its wheels turn, lock and spin [on their own](https://anhduckkzz.github.io/streetloom/docs/driving.html#tyres).
 
 ## Install
 
@@ -124,7 +99,7 @@ Every option starts from the same moment, with the same traffic and all sensors,
 
 ## Speed and memory
 
-Measured with version 3.0.0: one step with 60 vehicles, 60 pedestrians and four outputs for each camera, on the RTX 4060 of a laptop. The memory is that of the process, CUDA included.
+One step with 60 vehicles, 60 pedestrians and four outputs for each camera, measured on the RTX 4060 of a laptop. The memory is that of the process, CUDA included.
 
 | | Time | Video memory |
 |---|---|---|
@@ -154,6 +129,10 @@ On Windows, take `streetloom.exe` and the five city files from the [release page
 | `examples`, `notebooks` | a driver, training, failure search, perception networks; Colab and Kaggle |
 | `maps`, `tools` | the maps that come along, and how maps and city data are made |
 | `tests` | `pytest tests` and `cargo test --release` |
+
+## Versions
+
+What changed in each version stands in the [changelog](https://anhduckkzz.github.io/streetloom/docs/changelog.html).
 
 ## Licence
 
