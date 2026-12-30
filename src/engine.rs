@@ -34,7 +34,7 @@ fn solids(p: &Pack, city: &Scene, net: &Net) -> Vec<Obb> {
 pub fn cast(p: &Pack) -> R<Cast> {
     let car = |n: &str, share: f64| -> R<Kind> { let m = p.mesh(&format!("car_{n}"))?; let e = p.meshes[m as usize].ext; Ok(Kind { mesh: m, l: e[0] as f64, w: e[1] as f64 - crate::sim::MIRRORS, h: e[2] as f64, heavy: share > 0.0, share, wheels: p.wheels(m), bike: None }) };
     let mut cars = vec![]; for n in ["sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "van", "minibus"] { cars.push(car(n, 0.0)?) } cars.push(car("truck", 0.03)?); cars.push(car("bus", 0.03)?);
-    for n in ["crossover", "esuv", "bigsuv", "offroad", "compact", "hothatch", "fastback", "saloon", "classic", "boxy", "mpv", "panel", "kei", "minitruck"] { cars.push(car(n, 0.0)?) } cars.push(car("school", 0.015)?); cars.push(car("box", 0.025)?); let heavy = cars.len();   // new ones go at the end: the numbers are used from outside
+    for n in ["crossover", "esuv", "bigsuv", "offroad", "compact", "hothatch", "fastback", "saloon", "classic", "boxy", "mpv", "panel", "kei", "minitruck"] { cars.push(car(n, 0.0)?) } cars.push(car("school", 0.015)?); cars.push(car("box", 0.025)?); for n in ["commuter", "supermini", "softroader"] { cars.push(car(n, 0.0)?) } let heavy = cars.len();   // new ones go at the end: the numbers are used from outside
     let mut people = vec![]; for i in 0.. { let v: Vec<u32> = (0..=POSES).map_while(|k| p.mesh(&format!("ped_{i}_{k}")).ok()).collect(); if v.len() <= POSES { break } let half: Option<Vec<_>> = (0..POSES).map(|k| p.mesh(&format!("half_{i}_{k}")).ok()).collect();
         people.push(if let Some(half) = half {
             v[..POSES].iter().zip(half).flat_map(|(&frame, next)| [frame, next]).chain([v[POSES]]).collect()

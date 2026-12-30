@@ -142,12 +142,38 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 # Vehicle shapes
 
-The files in `tools/models` (and through them `src/cars.bin`) hold shapes derived from these models, all published under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Only the shapes are used, without the original textures; emblems and lettering were taken out.
+Most files in `tools/models` (and through them `src/cars.bin`) hold shapes derived from these models, all published under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Only the shapes are used, without the original textures; emblems and lettering were taken out.
 
 - SUV: "Generic SUV ZYX0" by 1DInc, https://blendswap.com/blend/29795
 - From https://mint.gg/free-3d-models: "orange-sedan-car", "white-compact-coupe", "lime-green-hatchback-car", "shooting-brake-wagon", "blue-city-car", "yellow-taxi-cab", "electric-pickup-truck", "orange-minivan", "silver-crossover-suv", "blue-electric-suv", "white-suv", "red-suv", "beige-hatchback-car", "red-hot-hatchback", "electric-coupe", "green-sedan-car", "1980s-boxy-sedan", "1990s-boxy-suv", "yellow-minivan", "compact-cargo-van", "compact-boxy-minivan", "mini-cargo-truck", "short-school-bus" and "refrigerated-delivery-van"; `tools/car_models.py` says which became which
 
 The other van, the city bus and the big truck are drawn by `tools/cars.py`.
+
+`commuter`, `supermini` and `softroader` are our own designs, drawn by `tools/car_loft.py`. How that program builds a body follows `art/coachwork.py` of Strada, https://github.com/Leonxlnx/Strada. None of the cars, names or lettering of Strada are used. Its licence:
+
+```
+MIT License
+
+Copyright (c) 2026 Leonxlnx and Strada contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 # Sensor calibrations
 

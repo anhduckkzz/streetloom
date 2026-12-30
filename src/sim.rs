@@ -260,7 +260,7 @@ impl Town {
         let (sn, c) = o.yaw.sin_cos(); let (wx, wy) = (o.hx - 0.75, o.hy - 0.1); for (a, b) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] { if !self.net.floor(o.x + c * a * wx - sn * b * wy, o.y + sn * a * wx + c * b * wy, o.z).is_some_and(|g| g.1) { w.flags |= OFF_ROAD } }
         if w.ego.plan.len() == 1 && w.ego.s > self.path(w.ego.plan[0]).len - 6.0 { w.flags |= TRIP_END }
         let p = self.path(p0); if next0 != NONE && p.junction.is_none() { let front = if w.ego.plan[0] == p0 { w.ego.s } else { p.len + w.ego.s } + 0.5 * k0.l; if front0 <= p.stop + 1.0 && front > p.stop + 1.0 && self.net.light(next0, w.time) == Some(2) { w.flags |= RED_LIGHT } }
-        self.specks(w, dt, tyres);
+        self.specks(w, dt);
     }
     /// Progress of an ego that is not on its lane along the planned route.
     fn follow_route(&self, w: &mut World) {

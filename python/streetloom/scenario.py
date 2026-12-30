@@ -16,7 +16,7 @@ import numpy as np
 
 KINDS = ("sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "van", "minibus", "truck", "bus",
          "crossover", "esuv", "bigsuv", "offroad", "compact", "hothatch", "fastback", "saloon", "classic",
-         "boxy", "mpv", "panel", "kei", "minitruck", "school", "box",
+         "boxy", "mpv", "panel", "kei", "minitruck", "school", "box", "commuter", "supermini", "softroader",
          "cyclist", "cyclist_woman", "cyclist_child")   # the last three are people on bicycles
 ADULTS = 8   # `type` of a person: from this number on they are children
 FIELDS = ("kind", "id", "x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "length", "width", "height", "type", "lamps", "state", "lane", "s", "lateral", "extra")

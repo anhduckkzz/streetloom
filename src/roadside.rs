@@ -139,10 +139,10 @@ fn street(t: &mut Tile, kit: &Kit, r: &Road, net: &Net) {
     if r.sections[0].sides.iter().flatten().any(|l| l.dirt) { return }
     // Wear and covers.
     let width = |s: f64| { let k = r.section(s); let mut w = [0.0f64; 2]; for (i, sd) in r.sections[k].sides.iter().enumerate() { for l in sd.iter().take_while(|l| paved(&l.kind)) { w[i] = r.border(k, l.id, s) } } w }; let half = width(r.len * 0.5); let area = r.len * (half[0] - half[1]) * if normal { 1.0 } else { 0.25 };
-    for (set, n, lo, hi) in [(&kit.patches, 5.0, 1.6, 4.0), (&kit.cracks, 9.0, 3.0, 7.0), (&kit.tyre, 3.0, 5.0, 9.0), (&kit.oil, 5.0, 0.8, 1.8), (&kit.holes, 3.0, 0.75, 0.85)] { let n = area * n / 4300.0; for _ in 0..n as usize + (t.r.f() < n.fract()) as usize {
-        let s = t.r.range(0.0, r.len - 1e-3); let w = width(s); let (l, turns, k) = (t.r.range(lo, hi), t.r.below(4), t.pick(set)); let long = std::ptr::eq(set, &kit.tyre); let wide = if long { l * 0.5 } else { l }; if w[0] - w[1] < wide + 1.0 || s < l * 0.5 || s > r.len - l * 0.5 { continue } let c = t.r.range(w[1] + 0.5 * wide + 0.3, w[0] - 0.5 * wide - 0.3);
+    for (set, n, lo, hi) in [(&kit.patches, 5.0, 1.6, 4.0), (&kit.cracks, 9.0, 3.0, 7.0), (&kit.oil, 5.0, 0.8, 1.8), (&kit.holes, 3.0, 0.75, 0.85)] { let n = area * n / 4300.0; for _ in 0..n as usize + (t.r.f() < n.fract()) as usize {
+        let s = t.r.range(0.0, r.len - 1e-3); let w = width(s); let (l, turns, k) = (t.r.range(lo, hi), t.r.below(4), t.pick(set)); if w[0] - w[1] < l + 1.0 || s < l * 0.5 || s > r.len - l * 0.5 { continue } let c = t.r.range(w[1] + 0.5 * l + 0.3, w[0] - 0.5 * l - 0.3);
         let d = 0.4; let (a, z) = ((s - d).max(0.0), (s + d).min(r.len)); let q = |s: f64, c: f64| { let p = r.point(s, c, 0.0); [p[0] + net.origin[0], p[1] + net.origin[1], p[2]] }; let unit = |a: P, b: P| { let v: P = std::array::from_fn(|k| b[k] - a[k]); let l = v.iter().map(|v| v * v).sum::<f64>().sqrt(); v.map(|v| v / l) }; let (f, side) = (unit(q(a, c), q(z, c)), unit(q(s, c - d), q(s, c + d)));
-        let (mut u, mut v) = (side.map(|v| -v), f); if !long { for _ in 0..turns { (u, v) = (v, u.map(|v| -v)) } } t.decal_at(q(s, c), u.map(|k| k * wide * 0.5), v.map(|k| k * l * 0.5), 0.12, k) } }
+        let (mut u, mut v) = (side.map(|v| -v), f); for _ in 0..turns { (u, v) = (v, u.map(|v| -v)) } t.decal_at(q(s, c), u.map(|k| k * l * 0.5), v.map(|k| k * l * 0.5), 0.12, k) } }
 }
 /// Like `place`, on a slope.
 fn tilted(p: P, yaw: f64, slope: f64, bank: f64, mesh: u32, id: u32) -> Instance { let mut i = place(p, 1.0, yaw, mesh, id); let f = frame(yaw, slope, bank); for r in 0..3 { for c in 0..3 { i.rows[r][c] = f[c][r] as f32 } } i }

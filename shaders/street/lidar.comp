@@ -50,10 +50,10 @@ uvec2 tag_of(Met m) { Instance q = g.instances.v[m.inst]; uint c = g.materials.v
 float shine_of(Met m, Material a, float c) { return shine(a, m.inst >= g.statics ? g.instances.v[m.inst].seed & 1023u : g.instances.v[m.inst].seed, p.air.z) * (a.cls == 8u ? 0.6 + 0.4 * c : 0.15 + 0.85 * c); }
 float fresnel(float c, float f0) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
 
-// Spray and smoke on the way: how much of the light they stop, and one place in them, picked by chance, that sends some back. City coordinates.
+// Water in the air on the way: how much of the light they stop, and one place in them, picked by chance, that sends some back. City coordinates.
 float murky(uint world, vec3 d, out float at) {
     at = 0.0; if (g.flying == uvec2(0)) return 0.0; uint base = world * SPECKS, n = Specks(g.flying).v[base].kind; float all = 0.0;
-    for (uint i = 1u; i <= n; i++) { Speck q = Specks(g.flying).v[base + i]; if (q.kind > SMOKE) continue; vec3 c = q.pos + vec3(vec2(q.tile & 0xffffu, q.tile >> 16) * TILE, 0) - o; if (l.size > 0.0) c.xy -= round(c.xy / l.size) * l.size; float r = 2.6 * q.size * length(q.way), z = dot(c, d); if (z < -r || dot(c, c) - z * z > r * r) continue; float a, t = through(q, c, d, s.range, a); if (t <= 0.0) continue; all += t; if (chance() * all < t) at = a + 0.6 * q.size * normal(); }
+    for (uint i = 1u; i <= n; i++) { Speck q = Specks(g.flying).v[base + i]; if (q.kind > SPLASH) continue; vec3 c = q.pos + vec3(vec2(q.tile & 0xffffu, q.tile >> 16) * TILE, 0) - o; if (l.size > 0.0) c.xy -= round(c.xy / l.size) * l.size; float r = 2.6 * q.size * length(q.way), z = dot(c, d); if (z < -r || dot(c, c) - z * z > r * r) continue; float a, t = through(q, c, d, s.range, a); if (t <= 0.0) continue; all += t; if (chance() * all < t) at = a + 0.6 * q.size * normal(); }
     at = max(at, 0.05); return all;
 }
 

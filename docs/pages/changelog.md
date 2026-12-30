@@ -3,6 +3,14 @@ description: What changed between versions.
 
 ## Unreleased
 
+- Crashes leave dents, scraped paint and broken lamps. Pictures, masks, depth, LiDAR and later collisions share the dented shape. See [Collisions](traffic#collisions).
+- Wheels trail mist on wet roads and throw water aside in puddles, higher and wider the faster they go. A LiDAR with `air` gets echoes from both.
+- Hard crashes leave pieces on the road.
+- Old tyre marks are gone from the roads.
+- Close up, lamps have reflectors and projectors behind their glass, tyres have ribs and lettering, and reflections on bent paint are calm.
+- Three new cars, `commuter`, `supermini` and `softroader`: a family saloon, a small hatchback and a soft roader. They drive in traffic and stand at the kerb, so the same seed gives other traffic than in 3.0.0.
+- A driver who cannot stop in time runs into the car ahead. Before, the two could end up inside each other.
+- Pictures of rain, crashes and cars close up differ from 3.0.0.
 - A map from OpenStreetMap, or any map file that says where it lies, keeps its true latitude and longitude when `env.map.save` writes it. Before, it was put at 49, 8.4 unless you gave an `origin`.
 - The credit that OpenStreetMap asks for goes into every saved Lanelet2, OpenDRIVE, GeoJSON and JSON file.
 - `env.map.place` and `env.map.credit` give both to your program.

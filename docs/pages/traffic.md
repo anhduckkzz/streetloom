@@ -46,7 +46,9 @@ env.close()
 
 ## Collisions
 
-Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too. Bodies do not dent.
+Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too.
+
+Bodies give way where they are hit, deeper in a harder crash. Pictures, masks, depth, LiDAR and the next collision all use the dented shape; 3D boxes keep the size of the undamaged car. Paint is scraped, lamps and panes break, and pieces of glass and plastic come to rest on the road. `reset` makes every car whole again.
 
 ## What is simplified
 

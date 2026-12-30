@@ -235,7 +235,7 @@ CARS = dict(
 CARS["taxi"] = dict(CARS["sedan"], paint="fixed", style=2)
 COLOUR = dict(taxi=(.74, .43, .02), van=(.72, .72, .70), bus=(.55, .05, .04), truck=(.20, .30, .42), school=(.80, .42, .02), box=(.74, .75, .76)); CLASS = dict(truck=15, bus=16, school=16, box=15); ORDER = ["sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "van", "minibus", "bus", "truck",
          "crossover", "esuv", "bigsuv", "offroad", "compact", "hothatch", "fastback", "saloon", "classic",
-         "boxy", "mpv", "panel", "kei", "minitruck", "school", "box"]   # those of the second and third line only exist as models
+         "boxy", "mpv", "panel", "kei", "minitruck", "school", "box", "commuter", "supermini", "softroader"]   # those of the second and third line only exist as models
 SIZE = dict(  # low corner and extent of the box around each, mirrors included; the engine takes the size of its cars from there
     sedan=((-2.349, -1.095, 0.001), (4.696, 2.19, 1.4638)),
     coupe=((-2.249, -1.105, 0.001), (4.496, 2.21, 1.3535)),
@@ -253,7 +253,7 @@ SIZE = dict(  # low corner and extent of the box around each, mirrors included; 
 SEATS = dict(  # what seats() says, for the kinds that only exist as models
     crossover=(-0.1, 1.36, 2., .81), esuv=(-0.1, 1.36, 2., .84), bigsuv=(-0.05, 1.48, 3., .86), offroad=(-0.2, 1.51, 2., .86), compact=(-0.23, 1.20, 2., .77),
     hothatch=(-0.38, 1.14, 2., .79), fastback=(-0.07, 1.17, 2., .82), saloon=(-0.07, 1.22, 2., .81), classic=(-0.22, 1.22, 2., .78), boxy=(-0.12, 1.44, 3., .70),
-    mpv=(0.02, 1.30, 3., .85), panel=(-0.28, 1.44, 1., .86), kei=(0.12, 1.53, 2., .73), minitruck=(0.92, 1.60, 1., .78), school=(1.0, 2.05, 6., 1.08), box=(1.25, 1.58, 1., .88))
+    mpv=(0.02, 1.30, 3., .85), panel=(-0.28, 1.44, 1., .86), kei=(0.12, 1.53, 2., .73), minitruck=(0.92, 1.60, 1., .78), school=(1.0, 2.05, 6., 1.08), box=(1.25, 1.58, 1., .88), commuter=(-0.05, 1.20, 2., .80), supermini=(-0.15, 1.24, 2., .77), softroader=(-0.1, 1.38, 2., .83))
 MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
 WHEELS, STYLE, HEAVY = ("sedan", "wagon", "pickup", "crossover", "esuv", "bigsuv", "saloon"), dict(sedan=1, hatch=2, coupe=1, minibus=2, fastback=1, hothatch=1, compact=2, mpv=2, offroad=1), ("bus", "truck", "school", "box")   # those that take the wheels of the modelled SUV; spokes of the others
 BOUNDS = {}
