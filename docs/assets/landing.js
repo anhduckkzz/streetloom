@@ -1,8 +1,8 @@
 (function(){
 var $=function(s,r){return (r||document).querySelector(s)},all=function(s,r){return [].slice.call((r||document).querySelectorAll(s))};
 var still=matchMedia("(prefers-reduced-motion: reduce)").matches,small=innerWidth<900,TILT=.268;   // the slant of the bars in the logo
-/* each film comes twice: sharp AV1 for wide screens, H.264 for the others */
-var net=navigator.connection||{},av1=document.createElement("video").canPlayType('video/mp4; codecs="av01.0.12M.08"')==="probably",wide=av1&&innerWidth*(devicePixelRatio||1)>1500&&!net.saveData&&!/[23]g/.test(net.effectiveType);
+/* each film comes twice: sharp AV1 for wide screens, H.264 for the others. A first visit is often called 3g before anything was measured, so only 2g counts as slow */
+var net=navigator.connection||{},av1=document.createElement("video").canPlayType('video/mp4; codecs="av01.0.12M.08"')==="probably",wide=av1&&innerWidth*(devicePixelRatio||1)>1500&&!net.saveData&&!/2g/.test(net.effectiveType);
 function reel(n){return "assets/video/"+n+(wide?"_wide":"")+".mp4"}
 addEventListener("error",function(e){var v=e.target;if(v.tagName==="VIDEO"&&/_wide/.test(v.src)){wide=false;v.src=v.src.replace("_wide","");v.load();if(!v.paused||v.classList.contains("now"))play(v)}},true);
 function play(v){if(!v.getAttribute("src")&&v.dataset.film)v.src=reel(v.dataset.film);var p=v.play();if(p)p.catch(function(){})}
