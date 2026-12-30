@@ -82,7 +82,7 @@
 <figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>map<span class="w"> </span>city<span class="w"> </span>city.osm
 streetloom<span class="w"> </span>map<span class="w"> </span>company.osm<span class="w"> </span>company.xodr<span class="w">       </span><span class="c1"># from Lanelet2 to OpenDRIVE</span></code></pre></figure>
 
-<p>Every <code>.osm</code> file is looked at: Lanelet2 maps are driven as they are, plain OpenStreetMap is <a href="maps.html#openstreetmap">converted</a>. Maps made here have no place on earth. <code>origin=(lat, lon)</code> gives them one.</p>
+<p>Every <code>.osm</code> file is looked at: Lanelet2 maps are driven as they are, plain OpenStreetMap is <a href="maps.html#openstreetmap">converted</a>. A map that came from OpenStreetMap keeps its place on earth and its credit in every file you save. Maps made here have no place on earth. <code>origin=(lat, lon)</code> gives them one.</p>
 <h2 id="survey-the-road-by-laser">Survey the road by laser</h2>
 <p>HD maps are drawn from point clouds that survey cars collect. <code>pointmap</code> collects one, with the class of each point, and the finished map is the truth to compare with:</p>
 <figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>

@@ -8,9 +8,9 @@ addEventListener("error",function(e){var v=e.target;if(v.tagName==="VIDEO"&&/_wi
 function play(v){if(!v.getAttribute("src")&&v.dataset.film)v.src=reel(v.dataset.film);var p=v.play();if(p)p.catch(function(){})}
 /* the bar at the top turns to paper once the film is behind it */
 var bar=$(".top"),paper=[".sheet",".atlas",".seat",".formats",".whatif",".build",".speed"].map(function(s){return $(s)});
-var night=[".cloud",".scenes",".ways-in",".install"].map(function(s){return $(s)});
+var night=[".rig",".scenes",".ways-in",".install"].map(function(s){return $(s)});
 function under(e){var r=e.getBoundingClientRect();return r.top<66&&r.bottom>66}
-function top(){bar.classList.toggle("paper",paper.some(under));bar.classList.toggle("night",night.some(under)||$(".cloud").getBoundingClientRect().top<130&&$(".cloud").getBoundingClientRect().top>0);}
+function top(){bar.classList.toggle("paper",paper.some(under));bar.classList.toggle("night",night.some(under)||$(".rig").getBoundingClientRect().top<130&&$(".rig").getBoundingClientRect().top>0);}
 
 /* one drive in four kinds of weather: the other three are loaded early and run along while the pointer is near, so a press shows at once */
 var film=$(".film"),skies=$(".skies"),turn=0,close=false;
@@ -55,20 +55,18 @@ new IntersectionObserver(function(l){var on=l[0].isIntersecting;if(on&&!near){ne
 picks.forEach(function(b,i){b.onclick=function(){scrollTo({top:box.offsetTop+(box.offsetHeight-innerHeight)*(i+.3)/(N+1),behavior:still?"auto":"smooth"})}});
 addEventListener("scroll",top,{passive:true});addEventListener("resize",function(){draw();top()});top();draw();
 
-/* a drive in three dimensions: the scene is docs/scene/street.js. A light part of it is fetched early, so that it is there when the reader comes */
-var stage=$("#street"),tints=all(".tint button"),world=null,wish=-1,asked=false;
-function script(u,f){var s=document.createElement("script");s.src="assets/"+u;s.fetchPriority="high";s.onload=f;document.head.appendChild(s)}
-function mark(m){tints.forEach(function(b,i){b.setAttribute("aria-pressed",i===m)})}
-function fetchStreet(){if(asked)return;asked=true;var small=innerWidth<900,left=2;
-  function ready(){if(--left)return;
-    try{world=StreetScene.start(stage,{still:still,small:small,changed:mark})}catch(e){return}   // without WebGL 2 the picture behind stays
-    if(wish>0)world.choose(wish,true);
-    new IntersectionObserver(function(l){world.run(l[0].isIntersecting)},{threshold:.1}).observe(stage);
-    new IntersectionObserver(function(l,o){if(!l[0].isIntersecting)return;o.disconnect();script("street_scan.js",function(){world.rings()});script("street_b.js",function(){world.more();if(!small)script("street_c.js",function(){world.more()})})},{rootMargin:"150%"}).observe(stage)}
-  script("street_a.js",ready);script("street.js",ready)}
-addEventListener("load",function(){setTimeout(fetchStreet,1200)});
-new IntersectionObserver(function(l,o){if(l[0].isIntersecting){o.disconnect();fetchStreet()}},{rootMargin:"150%"}).observe(stage);
-tints.forEach(function(b,i){b.onclick=function(){if(world)world.choose(i,true);else{wish=i;mark(i)}}});
+/* one drive through the cameras of four research cars: what each of them hands to a program, read from env.reset() of that car */
+var eyes=$(".eyes"),cars=$(".cars"),ANSWERS={nuscenes:[["rgb","6 x 1600 x 900"],["lidar","34,688","points"],["radar","5 x 125","points"]],waymo:[["rgb","3 x 1920 x 1280"],["","2 x 1920 x 886"],["lidar","409,600","points from 5 devices"]],argoverse2:[["rgb","1 x 1550 x 2048"],["","8 x 2048 x 1550"],["lidar","115,200","points from 2 devices"]],kitti360:[["rgb","2 x 1408 x 376"],["","2 x 1400 x 1400","fisheye"],["lidar","131,253","points from 2 devices"]]},onRig=false,alongside=false;
+function seat(k){return $('[data-car="'+k+'"] video',eyes)}
+function answer(k){$("#answer").innerHTML='<b>&gt;&gt;&gt; env = streetloom.make(rig="'+k+'")\n&gt;&gt;&gt; obs = env.reset()</b>'+ANSWERS[k].map(function(r){return "\n"+(r[0]+"        ").slice(0,8)+"<i>"+r[1]+"</i>"+(r[2]?"  "+r[2]:"")}).join("")}
+function along(v){var now=$(".now video",eyes);if(v===now)return;var go=function(){level(v,now.currentTime)};if(v.readyState>0)go();else v.addEventListener("loadedmetadata",go,{once:true});play(v)}
+function mount(k){var old=$(".now",eyes),f=$('[data-car="'+k+'"]',eyes);if(old===f)return;along(f.firstChild);old.classList.remove("now");f.classList.add("now");if(!alongside)old.firstChild.pause();all("button",cars).forEach(function(b){b.setAttribute("aria-pressed",b.dataset.rig===k)});answer(k)}
+all("button",cars).forEach(function(b){b.onpointerdown=b.onclick=function(){mount(b.dataset.rig)}});
+["pointerenter","focusin"].forEach(function(n){cars.addEventListener(n,function(){alongside=true;all("video",eyes).forEach(along)})});
+function rest(){alongside=false;all("figure:not(.now) video",eyes).forEach(function(v){v.pause()})}
+cars.addEventListener("pointerleave",rest);cars.addEventListener("focusout",rest);
+new IntersectionObserver(function(l){onRig=l[0].isIntersecting;if(onRig)play($(".now video",eyes));else all("video",eyes).forEach(function(v){v.pause()})},{threshold:.15}).observe(eyes);answer("nuscenes");
+$(".now video",eyes).addEventListener("playing",function(){if(!net.saveData)all("video",eyes).forEach(function(v){if(!v.getAttribute("src")){v.preload="auto";v.src=reel(v.dataset.film)}})},{once:true});   // the others wait ready, so that a press shows at once
 
 /* five maps of one junction: flat sheets in space that part with the scroll. The city and the lanes are one film, so their cars are the same cars */
 var hall=$(".atlas"),map=$("#atlas"),parts=all(".part"),rungs=all(".rungs button"),reel5=document.createElement("video"),M=5,step=-1,lit=false;
@@ -93,23 +91,44 @@ function atlas(){var gl=location.protocol==="file:"?null:map.getContext("webgl2"
   both=still5("assets/video/atlas.webp");S=[[still5("assets/img/atlas_source.webp"),0,1],[both,.5,1],[still5("assets/img/atlas_paint.webp"),0,1],[still5("assets/img/atlas_survey.webp"),0,1],[both,0,.5]]}
   function fill(t,x){gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,x);gl.generateMipmap(gl.TEXTURE_2D)}
   map.parentNode.addEventListener("pointermove",function(e){wx=e.clientX/innerWidth-.5;wy=e.clientY/innerHeight-.5});
+  /* what lies under the pointer on the lanes and on the signs: rows of env.map, read from the same junction.xodr that the page gives away */
+  var J=window.JUNCTION,found=$("#found"),board=map.parentNode,flat=null,pick=0,held=0,turns=0,SETS=J?{2:J.lanes.filter(function(l){return l.turn!=="none"}).concat(J.lanes.filter(function(l){return l.turn==="none"})).map(function(l){return {k:"lane",r:l}}),3:J.lights.map(function(l){return {k:"light",r:l}}).concat(J.crossings.map(function(c){return {k:"crossing",r:c}}))}:{};
+  function lane(n){return J.lanes.filter(function(l){return l.id===n})[0]}
+  function band(p,w){var L=[],R=[];p.forEach(function(a,i){var b=p[Math.max(0,i-1)],c=p[Math.min(p.length-1,i+1)],x=(c[0]-b[0])*1.6,y=c[1]-b[1],n=Math.hypot(x,y)||1;L.push([a[0]-y/n*w/2,a[1]+x/n*w/2*1.6]);R.unshift([a[0]+y/n*w/2,a[1]-x/n*w/2*1.6])});return L.concat(R)}
+  function disc(a,r){for(var o=[],i=0;i<28;i++)o.push([a[0]+r*Math.cos(i*Math.PI/14),a[1]+r*1.6*Math.sin(i*Math.PI/14)]);return o}
+  function show(p){var m=flat;return "M"+p.map(function(a){var x=(2*a[0]-1)*1.6,y=1-2*a[1],w=m[2][0]*x+m[2][1]*y+m[2][2];return ((m[0][0]*x+m[0][1]*y+m[0][2])/w*.5+.5)*board.clientWidth+","+(.5-(m[1][0]*x+m[1][1]*y+m[1][2])/w*.5)*board.clientHeight}).join("L")+"Z"}
+  function spot(e){var b=board.getBoundingClientRect(),X=2*(e.clientX-b.left)/b.width-1,Y=1-2*(e.clientY-b.top)/b.height,m=flat,a=m[0][0]-X*m[2][0],c=m[0][1]-X*m[2][1],e1=X*m[2][2]-m[0][2],d=m[1][0]-Y*m[2][0],f=m[1][1]-Y*m[2][1],e2=Y*m[2][2]-m[1][2],q=a*f-c*d;return [((e1*f-c*e2)/q/1.6+1)/2,(1-(a*e2-e1*d)/q)/2]}
+  function away(p,a){var o=9;for(var i=0;i<p.length;i++){var b=p[i],c=p[Math.min(i+1,p.length-1)],x=(c[0]-b[0]),y=(c[1]-b[1])/1.6,u=a[0]-b[0],v=(a[1]-b[1])/1.6,t=Math.max(0,Math.min(1,(u*x+v*y)/(x*x+y*y||1)));o=Math.min(o,Math.hypot(u-t*x,v-t*y))}return o}
+  function word(n,v,s){return "\n"+(n+"              ").slice(0,13)+"<i>"+v+"</i>"+(s?"  "+s:"")}
+  function choose(n){var S=SETS[step];if(!S)return;pick=(n+S.length)%S.length;var it=S[pick],r=it.r,pre=$(".part.now [data-row]"),list=function(a){return "["+a.join(", ")+"]"};if(!pre)return;
+    pre.innerHTML=it.k==="lane"?"<b>&gt;&gt;&gt; env.map.lanes["+r.id+"]</b>"+word("turn",'"'+r.turn+'"')+word("rule",'"'+r.rule+'"')+word("speed_limit",r.speed_limit,"m/s")+word("width",r.width,"m")+word("next",list(r.next)):
+      it.k==="light"?"<b>&gt;&gt;&gt; env.map.governs["+r.id+"]</b>\n<i>"+list(r.governs)+"</i>\n"+r.governs.map(function(k){return lane(k)?"lane "+k+" goes "+lane(k).turn:""}).join("\n"):
+      "<b>&gt;&gt;&gt; env.map.crossings["+r.id+"]</b>"+word("lanes",list(r.lanes))+"\n"+r.lanes.map(function(k){return "crosses lane "+k}).join("\n");pre.innerHTML+='\n<b>&gt;&gt;&gt; env.map.save("'+pre.dataset.row+'")</b>'}
+  function mark(s){var on=SETS[step]&&flat&&Math.abs(s-step)<.04;board.classList.toggle("asks-you",!!on);if(!on){if(found.firstChild)found.textContent="";return}
+    var it=SETS[step][pick]||SETS[step][0],r=it.r,w=J.w*.8,to=it.k==="lane"?r.next:it.k==="light"?r.governs:r.lanes,h="";to.forEach(function(k){if(lane(k))h+='<path class="to" d="'+show(band(lane(k).p,w))+'"/>'});
+    h+='<path class="on" d="'+show(it.k==="lane"?band(r.p,w):it.k==="light"?disc(r.p[0],.013):r.p)+'"/>';h='<clipPath id="sheet"><path d="'+show([[0,0],[1,0],[1,1],[0,1]])+'"/></clipPath><g clip-path="url(#sheet)">'+h+"</g>";if(h!==found.last||!found.firstChild){found.last=h;found.innerHTML=h}}
+  function aim(e){var S=SETS[step];if(!S||!flat||e.target.closest(".part a,.part pre,.rungs"))return;var a=spot(e),best=.025,n=-1;S.forEach(function(it,i){var d=it.k==="crossing"?Math.max(0,away([[(it.r.p[0][0]+it.r.p[3][0])/2,(it.r.p[0][1]+it.r.p[3][1])/2],[(it.r.p[1][0]+it.r.p[2][0])/2,(it.r.p[1][1]+it.r.p[2][1])/2]],a)-.008):away(it.r.p,a);if(d<best){best=d;n=i}});if(n>=0){held=performance.now();if(n!==pick)choose(n)}}
+  board.addEventListener("pointermove",aim);board.addEventListener("pointerdown",aim);
+  map.addEventListener("keydown",function(e){var d=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(d&&SETS[step]){e.preventDefault();held=performance.now()+2e4;choose(pick+d)}});
+  if(!still)setInterval(function(){if(lit&&SETS[step]&&performance.now()-held>5000&&performance.now()-turns>1500)choose(pick+1)},2600);   // goes from one to the next until somebody points
   /* where sheet i lies when step k is shown: height, tilt, turn, size, how much of it can be seen */
-  function pose(i,k){if(!k)return [(i-2)*.47+.1,1.13,-.5,.8-.02*(2-i),1];var d=i-(k-1);return d===0?[.04,.72,-.26,1.2,1]:d>0?[.5+.75*d,.95,-.4,1.05,0]:[.04+.42*d,.76,-.28,1.13,d<-1?0:.2]}
+  function pose(i,k){if(!k)return [(i-2)*.47+.1,1.13,-.5,.8-.02*(2-i),1];var d=i-(k-1);return d===0?[.04,.72,-.26,1.2,1]:d>0?[.5+.75*d,.95,-.4,1.05,0]:[.04+.42*d,.76,-.28,1.13,d<-1||innerWidth<innerHeight?0:.2]}
   function paint5(){var d=gl?Math.min(devicePixelRatio||1,2):1,w=Math.round(map.parentNode.clientWidth*d),h=Math.round(map.parentNode.clientHeight*d);if(!w)return;if(gl&&(map.width!==w||map.height!==h)){map.width=w;map.height=h}
     var s=stop(M+1,hall),k=Math.floor(s),f=s-k,as=w/h,tall=as<1;f=f*f*(3-2*f);if(gl){gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}
     if(gl&&reel5.readyState>1&&reel5.currentTime!==last){last=reel5.currentTime;try{fill(both,reel5)}catch(e){}}
     mx+=(wx-mx)*.07;my+=(wy-my)*.07;var g=1/Math.tan(.3),D=tall?7.2/Math.max(.46,as)*.74:Math.max(7.1,12.4/as),ox=tall?0:.4,oy=tall?.34:.03;
     for(var i=0;i<M;i++){var A=pose(i,k),B=pose(i,Math.min(M,k+1)),v=A.map(function(x,n){return x+(B[n]-x)*f});if(leaves){leaves[i].style.visibility=v[4]<.004?"hidden":"visible";leaves[i].style.opacity=v[4]}if(v[4]<.004)continue;
-      var t=v[1]+my*.12,z=v[2]+mx*.22,ct=Math.cos(t),st=Math.sin(t),cz=Math.cos(z),sz=Math.sin(z),q=v[3],X=[q*cz,q*sz*ct,-q*sz*st*1],Y=[-q*sz,q*cz*ct,-q*cz*st],Z=[0,0,0],T=[0,v[0],-D];
+      var t=v[1]+my*.12,z=v[2]+mx*.22,ct=Math.cos(t),st=Math.sin(t),cz=Math.cos(z),sz=Math.sin(z),q=v[3]*(tall?1-.2*Math.min(1,s):1),X=[q*cz,q*sz*ct,-q*sz*st*1],Y=[-q*sz,q*cz*ct,-q*cz*st],Z=[0,0,0],T=[0,v[0],-D];
+      if(i===Math.round(s)-1){var fx=[g/as*X[0]-ox*X[2],g*X[1]-oy*X[2],-X[2]],fy=[g/as*Y[0]-ox*Y[2],g*Y[1]-oy*Y[2],-Y[2]],ft=[-ox*T[2],g*T[1]-oy*T[2],-T[2]];flat=[0,1,2].map(function(n){return [fx[n],fy[n],ft[n]]})}
       var pr=function(a,l){return [g/as*a[0]-ox*a[2],g*a[1]-oy*a[2],-a[2]-(l?.2:0),-a[2]]};
       if(leaves){var x=pr(X),y=pr(Y),o=pr(T,1),c=[0,1,3].map(function(n){return [x[n]*3.2/1280,-y[n]*2/800,o[n]-1.6*x[n]+y[n]]}),m=[];
         for(var n=0;n<3;n++)m.push([w/2*(c[0][n]+c[2][n]),h/2*(c[2][n]-c[1][n]),0,c[2][n]]);
         leaves[i].style.transform="matrix3d("+[].concat(m[0],m[1],[0,0,1,0],m[2]).map(function(q){return q.toFixed(9)})+")";continue}
       gl.uniformMatrix4fv(U.m,false,new Float32Array([].concat(pr(X),pr(Y),pr(Z),pr(T,1))));gl.uniform2f(U.r,S[i][1],S[i][2]);gl.bindTexture(gl.TEXTURE_2D,S[i][0]);gl.uniform1f(U.a,v[4]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
-    var n=Math.round(s);if(n!==step){step=n;parts.forEach(function(p,i){p.classList.toggle("now",i===n)});rungs.forEach(function(b,i){b.setAttribute("aria-current",i===n)});if(small)rungs[n].parentNode.scrollTo({left:rungs[n].offsetLeft-60})}}
+    var n=Math.round(s);if(n!==step){step=n;parts.forEach(function(p,i){p.classList.toggle("now",i===n)});rungs.forEach(function(b,i){b.setAttribute("aria-current",i===n)});if(small)rungs[n].parentNode.scrollTo({left:rungs[n].offsetLeft-60});turns=performance.now();held=0;choose(0);var v=$("#onfile");n===M?play(v):v.pause()}mark(s)}
   function run(){if(!lit)return;paint5();requestAnimationFrame(run)}
-  new IntersectionObserver(function(l){var on=l[0].isIntersecting;if(on&&!lit){lit=true;play(reel5);run()}else if(!on){lit=false;reel5.pause()}}).observe(hall);
+  new IntersectionObserver(function(l){var on=l[0].isIntersecting;if(on&&!lit){lit=true;play(reel5);run()}else if(!on){lit=false;reel5.pause();$("#onfile").pause()}}).observe(hall);
   rungs.forEach(function(b,i){b.onclick=function(){scrollTo({top:hall.offsetTop+(hall.offsetHeight-innerHeight)*(i+.25)/(M+1),behavior:still?"auto":"smooth"})}});addEventListener("resize",paint5);paint5()}
 new IntersectionObserver(function(l,o){if(l[0].isIntersecting){o.disconnect();atlas()}},{rootMargin:"80%"}).observe(hall);
 

@@ -28,7 +28,13 @@
     <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="changelog.md">Copy page</button></div>
     <h1>Changelog</h1>
     <p class="about">What changed between versions.</p>
-    <article><h2 id="3-0-0">3.0.0</h2>
+    <article><h2 id="unreleased">Unreleased</h2>
+<ul>
+<li>A map from OpenStreetMap, or any map file that says where it lies, keeps its true latitude and longitude when <code>env.map.save</code> writes it. Before, it was put at 49, 8.4 unless you gave an <code>origin</code>.</li>
+<li>The credit that OpenStreetMap asks for goes into every saved Lanelet2, OpenDRIVE, GeoJSON and JSON file.</li>
+<li><code>env.map.place</code> and <code>env.map.credit</code> give both to your program.</li>
+</ul>
+<h2 id="3-0-0">3.0.0</h2>
 <p>Sensors and physics. Programs written for 2.1.0 run, but realistic sensors and the car you drive give other numbers; see the end of this list. The city data stays the same.</p>
 <p><strong>LiDAR</strong></p>
 <ul>
@@ -176,7 +182,7 @@
     <nav class="near" aria-label="Next pages"><a class="prev" href="limits.html"><small>Previous</small>Limits</a><a class="next" href="license.html"><small>Next</small>Licence and credits</a></nav>
     <footer>Streetloom 3.0.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#3-0-0">3.0.0</a></li><li class="d2"><a href="#2-1-0">2.1.0</a></li><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#unreleased">Unreleased</a></li><li class="d2"><a href="#3-0-0">3.0.0</a></li><li class="d2"><a href="#2-1-0">2.1.0</a></li><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
