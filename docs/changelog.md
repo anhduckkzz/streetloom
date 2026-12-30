@@ -2,6 +2,91 @@
 
 > What changed between versions.
 
+## 3.0.0
+
+Sensors and physics. Programs written for 2.1.0 run, but realistic sensors and the car you drive give other numbers; see the end of this list. The city data stays the same.
+
+**LiDAR**
+
+- Pulses have a width, echoes run together or come back as two, wet roads and glass make ghosts, and the sensor sees the car it stands on.
+- Each beam points a little to the side, as in the real devices, for five known layouts. `streetloom.layout` tells ring, column, echo and time of each point.
+- New settings `aside`, `near`, `divergence`, `returns`, `own_car`, `multipath`, `stray`, `resolution` and `jitter`. See [LiDAR and radar](lidar-radar#realism).
+
+**Radar**
+
+- Ghosts by way of metal and walls, wheels and legs with a speed of their own, false points, limited resolution.
+
+**Motion and position**
+
+- `inertial`, `gnss` and `wheels`: sensors with the drift, noise and gaps of real ones. See [Motion and position](vehicle-sensors).
+
+**Cameras**
+
+- `readout` for a rolling shutter. The looks `phone`, `action` and `dashcam` have one.
+
+**Physics**
+
+- The car you drive has four springs, and wheels that turn, lock and spin on their own. `driver_aids=False` switches off the brakes' and the stability control.
+- Gravel and grass hold less and shake the car. Fast tyres swim in heavy rain.
+- Cars and lorries roll over.
+
+**Situations**
+
+- `t_boned`: the other car comes along its own lane of the crossing road and runs the red light while yours has green. The two meet in the middle of the junction.
+- Children and pedestrians start from a real kerb between junctions, where nothing parked blocks the way. The van that hides the child stands in the parking lane.
+- Whoever fell and gets up walks on to where they were going. Before, they could stay in one place.
+
+**Live window**
+
+- Key 8 shows the LiDAR as it scans, ring by ring. The gathered map moved to key 9.
+
+**What gives other numbers**
+
+- LiDARs and radars by name, with `real=True` or in a rig. `lidar=True` is exact as before.
+- `os1_128` covers 21.2 degrees up and down.
+- Cars driven by actions with `tyres=True`, by a few percent in ordinary driving.
+- The situations `t_boned`, `person_steps_out`, `child_runs_out`, `children_play` and `person_falls`.
+
+## 2.1.0
+
+Labels, HD maps and standards. Programs written for 2.0.0 run unchanged, and the city data stays the same.
+
+**Labels**
+
+- Twenty-one new formats for objects, areas, road paint, lanes, signs, lights, tracking, lane topology, optical flow and scene flow. See [Labels](labels).
+- `streetloom.roads`: paint by type, lane lines, lanes and drivable area for the current picture.
+- `streetloom.hard` makes data sets of nothing but hard cases. `worn_paint` wears off road paint. See [Hard cases](hard-cases).
+- `streetloom.quality` and `streetloom check` measure labels that others made. See [Check labels](check-labels).
+
+**Maps and standards**
+
+- `env.map`: the HD map as data. It saves as Lanelet2, OpenDRIVE and GeoJSON, and Lanelet2 maps can be driven. See [HD maps](hd-maps).
+- `streetloom.pointmap` surveys a map by LiDAR, as `.las`, `.pcd` or `.ply` and as pictures from above.
+- Drives without pictures as Waymo Motion, Argoverse 2, OpenSCENARIO, OSI and OpenLABEL. See [Recorded drives](motion).
+- OpenSCENARIO files can be played, OpenCRG surfaces read and written. See [Standards](standards).
+
+**Live window**
+
+- Instances, panoptic classes, motion and surfaces as pictures, 3D boxes, a lane map, and the LiDAR as a point cloud to turn round.
+- The picture is drawn with the pixels of the window, up to 4K. It used to be drawn at 1600 x 900 and enlarged, which looked blurred in full screen.
+- Less motion blur, and a little sharpening as in the processor of a camera.
+
+**Pictures**
+
+- `env.fly_to` puts a camera anywhere in the city, and `env.look` takes a picture without moving time. See [Cameras](cameras#from-outside).
+- Hedges have leaves. They used to be blocks.
+- Seen from high above, the haze is even and no longer thicker on the side of the sun.
+- Surfaces seen at a flat angle, such as the road ahead, keep more detail: textures are filtered with 16 samples along the road instead of 8.
+
+**Command line and assistants**
+
+- New commands `map`, `motion` and `check`, and `--case` and `--worn-paint` for `dataset make`. New MCP tools `check_labels`, `export_map` and `wear_road_paint`.
+
+**Fixed**
+
+- White lines at the edge of a road lay half under the kerb. They now lie on the asphalt.
+- The back of a traffic sign showed its text mirrored. It is bare metal now.
+
 ## 2.0.0
 
 The city looks different: light, streets, trees, people and cars were all redone. Programs written for 0.2.0 run unchanged, but the same seed gives another drive. Run `streetloom download city` once more; it fetches only the 214 MB that are new.

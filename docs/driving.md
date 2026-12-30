@@ -19,7 +19,14 @@ Actions may be a list, a numpy array or a tensor of shape `(worlds, 2)`. One row
 
 ## Tyres
 
-By default the car has an engine with gears, weight that shifts, stability control, and tyres that slide when asked for too much. `tyres=False` replaces this by a simple model that always follows its wheels: easier to learn, less real.
+When you drive, the car is worked out 500 times a second:
+
+- **Each wheel turns on its own**, between engine, brake and road. What it slips lengthwise and sideways gives its force, with one limit for both.
+- **The body rides on four springs** with dampers and anti-roll bars. Weight moves forward under braking and outward in bends, and a wheel without weight has no grip.
+- **Each wheel has the grip of the ground under it.** Gravel holds about 70 % of what asphalt does, grass about 55 %, and both shake the car. In heavy rain, fast tyres start to swim.
+- **Brakes that do not lock, traction control and stability control** act on slip, as in a real car. `driver_aids=False` switches them off: wheels lock, spin, and the car can turn round.
+
+`tyres=False` replaces all this by a simple model that always follows its wheels: easier to learn, less real. The built-in driver uses the simple one too.
 
 The grip under the car is `grip` in `obs["ego"]`: 1 on dry asphalt, about 0.7 when wet. A patch of ice:
 
@@ -33,6 +40,22 @@ with streetloom.make(scenario=ice, cameras=None, device="cpu") as env:
     env.reset(seed=0)
     for _ in range(60): obs, *_ = env.step([[0.5, 0.0]])
 ```
+
+What the wheels do can be read at any time:
+
+```python
+with streetloom.make(driver_aids=False, cameras=None, device="cpu") as env:
+    env.reset(seed=0); env.world(0).ego.set_speed(20)
+    for _ in range(10): env.step([[-1.0, 0.0]])          # full brake
+    wheels = streetloom.sensors.readings(env)
+    print(wheels["speed"], wheels["load"])               # m/s and newtons: front left, front right, rear left, rear right
+```
+
+For the same with the errors of real parts, see [Motion and position](vehicle-sensors).
+
+## After a crash
+
+Cars that are hit slide and spin until friction stops them. On asphalt a car stays on its wheels, however fast it slides. Where the wheels dig in, at a kerb or in soil, it rolls over, and a lorry does so on asphalt too. It comes to rest on its wheels, its side or its roof, and its boxes and labels turn with it.
 
 ## Route
 

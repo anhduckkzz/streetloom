@@ -11,7 +11,7 @@
 <link rel="alternate" type="text/markdown" href="changelog.md">
 <script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body class="docs">
@@ -23,12 +23,93 @@
   <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
 </header>
 <div class="frame">
-  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and models</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html" aria-current=page>Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="vehicle-sensors.html">Motion and position</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and labels</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="labels.html">Labels</a></li><li><a href="hard-cases.html">Hard cases</a></li><li><a href="check-labels.html">Check labels</a></li><li><a href="hd-maps.html">HD maps</a></li><li><a href="motion.html">Recorded drives</a></li><li><a href="standards.html">Standards</a></li></ul><h2>Networks</h2><ul><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html" aria-current=page>Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
   <main id="content">
     <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="changelog.md">Copy page</button></div>
     <h1>Changelog</h1>
     <p class="about">What changed between versions.</p>
-    <article><h2 id="2-0-0">2.0.0</h2>
+    <article><h2 id="3-0-0">3.0.0</h2>
+<p>Sensors and physics. Programs written for 2.1.0 run, but realistic sensors and the car you drive give other numbers; see the end of this list. The city data stays the same.</p>
+<p><strong>LiDAR</strong></p>
+<ul>
+<li>Pulses have a width, echoes run together or come back as two, wet roads and glass make ghosts, and the sensor sees the car it stands on.</li>
+<li>Each beam points a little to the side, as in the real devices, for five known layouts. <code>streetloom.layout</code> tells ring, column, echo and time of each point.</li>
+<li>New settings <code>aside</code>, <code>near</code>, <code>divergence</code>, <code>returns</code>, <code>own_car</code>, <code>multipath</code>, <code>stray</code>, <code>resolution</code> and <code>jitter</code>. See <a href="lidar-radar.html#realism">LiDAR and radar</a>.</li>
+</ul>
+<p><strong>Radar</strong></p>
+<ul>
+<li>Ghosts by way of metal and walls, wheels and legs with a speed of their own, false points, limited resolution.</li>
+</ul>
+<p><strong>Motion and position</strong></p>
+<ul>
+<li><code>inertial</code>, <code>gnss</code> and <code>wheels</code>: sensors with the drift, noise and gaps of real ones. See <a href="vehicle-sensors.html">Motion and position</a>.</li>
+</ul>
+<p><strong>Cameras</strong></p>
+<ul>
+<li><code>readout</code> for a rolling shutter. The looks <code>phone</code>, <code>action</code> and <code>dashcam</code> have one.</li>
+</ul>
+<p><strong>Physics</strong></p>
+<ul>
+<li>The car you drive has four springs, and wheels that turn, lock and spin on their own. <code>driver_aids=False</code> switches off the brakes' and the stability control.</li>
+<li>Gravel and grass hold less and shake the car. Fast tyres swim in heavy rain.</li>
+<li>Cars and lorries roll over.</li>
+</ul>
+<p><strong>Situations</strong></p>
+<ul>
+<li><code>t_boned</code>: the other car comes along its own lane of the crossing road and runs the red light while yours has green. The two meet in the middle of the junction.</li>
+<li>Children and pedestrians start from a real kerb between junctions, where nothing parked blocks the way. The van that hides the child stands in the parking lane.</li>
+<li>Whoever fell and gets up walks on to where they were going. Before, they could stay in one place.</li>
+</ul>
+<p><strong>Live window</strong></p>
+<ul>
+<li>Key 8 shows the LiDAR as it scans, ring by ring. The gathered map moved to key 9.</li>
+</ul>
+<p><strong>What gives other numbers</strong></p>
+<ul>
+<li>LiDARs and radars by name, with <code>real=True</code> or in a rig. <code>lidar=True</code> is exact as before.</li>
+<li><code>os1_128</code> covers 21.2 degrees up and down.</li>
+<li>Cars driven by actions with <code>tyres=True</code>, by a few percent in ordinary driving.</li>
+<li>The situations <code>t_boned</code>, <code>person_steps_out</code>, <code>child_runs_out</code>, <code>children_play</code> and <code>person_falls</code>.</li>
+</ul>
+<h2 id="2-1-0">2.1.0</h2>
+<p>Labels, HD maps and standards. Programs written for 2.0.0 run unchanged, and the city data stays the same.</p>
+<p><strong>Labels</strong></p>
+<ul>
+<li>Twenty-one new formats for objects, areas, road paint, lanes, signs, lights, tracking, lane topology, optical flow and scene flow. See <a href="labels.html">Labels</a>.</li>
+<li><code>streetloom.roads</code>: paint by type, lane lines, lanes and drivable area for the current picture.</li>
+<li><code>streetloom.hard</code> makes data sets of nothing but hard cases. <code>worn_paint</code> wears off road paint. See <a href="hard-cases.html">Hard cases</a>.</li>
+<li><code>streetloom.quality</code> and <code>streetloom check</code> measure labels that others made. See <a href="check-labels.html">Check labels</a>.</li>
+</ul>
+<p><strong>Maps and standards</strong></p>
+<ul>
+<li><code>env.map</code>: the HD map as data. It saves as Lanelet2, OpenDRIVE and GeoJSON, and Lanelet2 maps can be driven. See <a href="hd-maps.html">HD maps</a>.</li>
+<li><code>streetloom.pointmap</code> surveys a map by LiDAR, as <code>.las</code>, <code>.pcd</code> or <code>.ply</code> and as pictures from above.</li>
+<li>Drives without pictures as Waymo Motion, Argoverse 2, OpenSCENARIO, OSI and OpenLABEL. See <a href="motion.html">Recorded drives</a>.</li>
+<li>OpenSCENARIO files can be played, OpenCRG surfaces read and written. See <a href="standards.html">Standards</a>.</li>
+</ul>
+<p><strong>Live window</strong></p>
+<ul>
+<li>Instances, panoptic classes, motion and surfaces as pictures, 3D boxes, a lane map, and the LiDAR as a point cloud to turn round.</li>
+<li>The picture is drawn with the pixels of the window, up to 4K. It used to be drawn at 1600 x 900 and enlarged, which looked blurred in full screen.</li>
+<li>Less motion blur, and a little sharpening as in the processor of a camera.</li>
+</ul>
+<p><strong>Pictures</strong></p>
+<ul>
+<li><code>env.fly_to</code> puts a camera anywhere in the city, and <code>env.look</code> takes a picture without moving time. See <a href="cameras.html#from-outside">Cameras</a>.</li>
+<li>Hedges have leaves. They used to be blocks.</li>
+<li>Seen from high above, the haze is even and no longer thicker on the side of the sun.</li>
+<li>Surfaces seen at a flat angle, such as the road ahead, keep more detail: textures are filtered with 16 samples along the road instead of 8.</li>
+</ul>
+<p><strong>Command line and assistants</strong></p>
+<ul>
+<li>New commands <code>map</code>, <code>motion</code> and <code>check</code>, and <code>--case</code> and <code>--worn-paint</code> for <code>dataset make</code>. New MCP tools <code>check_labels</code>, <code>export_map</code> and <code>wear_road_paint</code>.</li>
+</ul>
+<p><strong>Fixed</strong></p>
+<ul>
+<li>White lines at the edge of a road lay half under the kerb. They now lie on the asphalt.</li>
+<li>The back of a traffic sign showed its text mirrored. It is bare metal now.</li>
+</ul>
+<h2 id="2-0-0">2.0.0</h2>
 <p>The city looks different: light, streets, trees, people and cars were all redone. Programs written for 0.2.0 run unchanged, but the same seed gives another drive. Run <code>streetloom download city</code> once more; it fetches only the 214 MB that are new.</p>
 <p><strong>Pictures</strong></p>
 <ul>
@@ -93,9 +174,9 @@
 <h2 id="0-1-0">0.1.0</h2>
 <p>First release: city, traffic, cameras, LiDAR and many worlds on Windows.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="limits.html"><small>Previous</small>Limits</a><a class="next" href="license.html"><small>Next</small>Licence and credits</a></nav>
-    <footer>Streetloom 2.0.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
+    <footer>Streetloom 3.0.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#3-0-0">3.0.0</a></li><li class="d2"><a href="#2-1-0">2.1.0</a></li><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>

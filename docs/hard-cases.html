@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hard cases | Streetloom docs</title>
+<meta name="description" content="Data sets with nothing but the frames that networks get wrong. Hidden people, worn paint, night, far lights and more.">
+<meta property="og:title" content="Hard cases">
+<meta property="og:description" content="Data sets with nothing but the frames that networks get wrong. Hidden people, worn paint, night, far lights and more.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="hard-cases.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="vehicle-sensors.html">Motion and position</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and labels</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="labels.html">Labels</a></li><li><a href="hard-cases.html" aria-current=page>Hard cases</a></li><li><a href="check-labels.html">Check labels</a></li><li><a href="hd-maps.html">HD maps</a></li><li><a href="motion.html">Recorded drives</a></li><li><a href="standards.html">Standards</a></li></ul><h2>Networks</h2><ul><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and labels</p><button class="copy-page" type="button" data-md="hard-cases.md">Copy page</button></div>
+    <h1>Hard cases</h1>
+    <p class="about">Data sets with nothing but the frames that networks get wrong. Hidden people, worn paint, night, far lights and more.</p>
+    <article><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>dataset<span class="w"> </span>make<span class="w"> </span>worn<span class="w"> </span>--case<span class="w"> </span>worn_lines<span class="w"> </span>--frames<span class="w"> </span><span class="m">500</span><span class="w"> </span>--formats<span class="w"> </span>culane</code></pre></figure>
+
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>
+
+<span class="n">out</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">(),</span> <span class="s2">&quot;hidden&quot;</span><span class="p">)</span>
+<span class="n">n</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">hard</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="s2">&quot;hidden_person&quot;</span><span class="p">,</span> <span class="n">frames</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">formats</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;coco&quot;</span><span class="p">,),</span> <span class="n">width</span><span class="o">=</span><span class="mi">640</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">360</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="s2">&quot;frames&quot;</span><span class="p">)</span></code></pre></figure>
+
+<p>It drives in traffic that brings the case about, and keeps only frames that show it. Every frame of every data set also says which cases it shows, under <code>cases</code> in <code>frames.jsonl</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>What each frame shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hidden_person</code>, <code>hidden_vehicle</code></td>
+<td>a person within 50 m, or a vehicle within 60 m, of which less than 40 % can be seen</td>
+</tr>
+<tr>
+<td><code>cut_vehicle</code></td>
+<td>a vehicle within 15 m, cut by the edge of the picture</td>
+</tr>
+<tr>
+<td><code>far_person</code>, <code>far_light</code></td>
+<td>a person beyond 50 m, a traffic light beyond 60 m</td>
+</tr>
+<tr>
+<td><code>crowd</code></td>
+<td>eight people or more</td>
+</tr>
+<tr>
+<td><code>child</code></td>
+<td>a child within 40 m</td>
+</tr>
+<tr>
+<td><code>lying</code></td>
+<td>somebody who has fallen, within 50 m</td>
+</tr>
+<tr>
+<td><code>worn_lines</code></td>
+<td>half or more of the road paint gone</td>
+</tr>
+<tr>
+<td><code>night</code></td>
+<td>somebody within 40 m in the dark</td>
+</tr>
+<tr>
+<td><code>wet</code></td>
+<td>rain, or a road still wet from it</td>
+</tr>
+<tr>
+<td><code>fog</code></td>
+<td>mist, with a vehicle between 20 and 80 m</td>
+</tr>
+<tr>
+<td><code>low_sun</code></td>
+<td>the sun near the horizon</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="worn-road-paint">Worn road paint</h2>
+<figure class="shot"><img alt="The same street with new paint, and with 35, 70 and 100 per cent of it gone." src="../assets/img/worn.webp" loading="lazy" /><figcaption>The same street with new paint, and with 35, 70 and 100 per cent of it gone.</figcaption></figure>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">worn_paint</span><span class="o">=</span><span class="p">(</span><span class="mf">.2</span><span class="p">,</span> <span class="mf">.8</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>    <span class="c1"># another amount at each start</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">);</span> <span class="nb">print</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">worn</span><span class="p">())</span>
+<span class="n">env</span><span class="o">.</span><span class="n">set_paint</span><span class="p">(</span><span class="mf">.5</span><span class="p">)</span>                                                            <span class="c1"># or at any time</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>Labels do not change: a line of which little is left is labelled as if it were new, which is what lane detectors are asked to do.</p>
+<h2 id="a-case-of-your-own">A case of your own</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">streetloom.hard</span><span class="w"> </span><span class="kn">import</span> <span class="n">CASES</span><span class="p">,</span> <span class="n">Case</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">bus_ahead</span><span class="p">(</span><span class="n">row</span><span class="p">):</span> <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">o</span><span class="p">[</span><span class="s2">&quot;cls&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;bus&quot;</span> <span class="ow">and</span> <span class="n">o</span><span class="p">[</span><span class="s2">&quot;distance&quot;</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">20</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">row</span><span class="p">[</span><span class="s2">&quot;cameras&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">c</span><span class="p">[</span><span class="s2">&quot;objects&quot;</span><span class="p">])</span>
+<span class="n">CASES</span><span class="p">[</span><span class="s2">&quot;bus_ahead&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">Case</span><span class="p">(</span><span class="s2">&quot;A bus within 20 m&quot;</span><span class="p">,</span> <span class="n">bus_ahead</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">vehicles</span><span class="o">=</span><span class="mi">120</span><span class="p">))</span></code></pre></figure>
+
+<p><code>row</code> is what goes into <a href="datasets.html#find-frames"><code>frames.jsonl</code></a>. <code>Dataset(..., keep=bus_ahead)</code> uses the same kind of function without a case.</p>
+<p>To find what is hard for <em>your</em> driver, instead of what is hard in general, use the <a href="find-failures.html">failure search</a>.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="labels.html"><small>Previous</small>Labels</a><a class="next" href="check-labels.html"><small>Next</small>Check labels</a></nav>
+    <footer>Streetloom 3.0.0. MIT licence. <a href="hard-cases.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#worn-road-paint">Worn road paint</a></li><li class="d2"><a href="#a-case-of-your-own">A case of your own</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

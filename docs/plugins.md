@@ -36,6 +36,7 @@ Kind What it is scenario called as f(world, rng) whenever a world starts reward 
 |---|---|---|
 | `bev` | sensor | the scene from above, 256 x 256 pixels and 40 m each way |
 | `imu` | sensor | forward and left acceleration and yaw rate, without noise |
+| `inertial`, `gnss`, `wheels` | sensor | the same with the errors of real devices, see [Motion and position](vehicle-sensors) |
 | `default` | reward | metres of progress, less for leaving the lane, running a red light and crashing |
 | `progress` | reward | metres of progress and the price of a crash, nothing else |
 | `comfort` | reward | as default, and less for hard braking and fast bends |

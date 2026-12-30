@@ -43,9 +43,9 @@ From one published calibration of each dataset. Cars of the same fleet differ by
 ## Differences from the originals
 
 - Every sensor measures at every step. `streetloom.rigs.RATES` has the real rates, for those who want to leave some out.
-- A picture is taken at one instant, not row by row.
+- A picture is taken at one instant. Give a camera [`readout`](cameras#effects-of-the-lens) for one that is read row by row.
 - Of the lens distortion the radial part is kept.
 - A radar gives as many points as the real one can report at most.
-- The simulator's own car is not visible in any sensor.
+- LiDARs on the roof see the simulator's own car, which has another shape than the original. Cameras do not see it.
 
 A rig of your own gets a name with [`plugins.register`](plugins#a-rig-or-a-map).

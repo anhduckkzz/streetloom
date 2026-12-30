@@ -23,7 +23,8 @@
 ## Sensors
 
 - [Cameras](https://anhduckkzz.github.io/streetloom/docs/cameras.md): Place, lens, sensor, exposure and size, for each camera on its own, or a whole camera by name.
-- [LiDAR and radar](https://anhduckkzz.github.io/streetloom/docs/lidar-radar.md): Exact rays for clean labels, or the noise, rain and motion of a real sensor, with the beam layouts of known models.
+- [LiDAR and radar](https://anhduckkzz.github.io/streetloom/docs/lidar-radar.md): Exact rays for clean labels, or a real sensor with its rings, echoes, ghosts and losses, in the beam layouts of known models.
+- [Motion and position](https://anhduckkzz.github.io/streetloom/docs/vehicle-sensors.md): Inertial unit, satellite receiver and wheel speeds, with the errors of real ones, for localisation and sensor fusion.
 - [Sensor rigs](https://anhduckkzz.github.io/streetloom/docs/rigs.md): The cameras, LiDARs and radars of nine known cars, by name, with their places, angles, lenses and sizes.
 - [Voxels and occupancy](https://anhduckkzz.github.io/streetloom/docs/voxels.md): What fills the space round the car, as a grid of cubes with classes and instances.
 - [Neural rendering](https://anhduckkzz.github.io/streetloom/docs/neural-rendering.md): A small network repaints the pictures so that they look more like those of a real camera. Labels still fit.
@@ -45,9 +46,18 @@
 - [Recording and replay](https://anhduckkzz.github.io/streetloom/docs/recording.md): Keep a drive in a small file and look at it again with other sensors.
 - [Performance and memory](https://anhduckkzz.github.io/streetloom/docs/performance.md): What costs time and memory, and how to get more of both.
 
-## Data and models
+## Data and labels
 
 - [Datasets](https://anhduckkzz.github.io/streetloom/docs/datasets.md): Labelled data in the formats that training code already reads, and a way to find the frames that matter.
+- [Labels](https://anhduckkzz.github.io/streetloom/docs/labels.md): Boxes, masks, road paint, lanes, signs, lights and motion, in the layouts of the data sets that people know.
+- [Hard cases](https://anhduckkzz.github.io/streetloom/docs/hard-cases.md): Data sets with nothing but the frames that networks get wrong. Hidden people, worn paint, night, far lights and more.
+- [Check labels](https://anhduckkzz.github.io/streetloom/docs/check-labels.md): Measure the work of annotators, of a labelling company or of a network against the truth, and see every mistake.
+- [HD maps](https://anhduckkzz.github.io/streetloom/docs/hd-maps.md): Lanes, how they connect, paint, crossings, lights and signs as data. Save them as Lanelet2, OpenDRIVE or GeoJSON, or survey them by laser.
+- [Recorded drives](https://anhduckkzz.github.io/streetloom/docs/motion.md): Who was where at every step, for motion forecasting and planning. As Waymo Motion, Argoverse 2, OpenSCENARIO, OSI or OpenLABEL.
+- [Standards](https://anhduckkzz.github.io/streetloom/docs/standards.md): OpenDRIVE, OpenSCENARIO, OpenLABEL, OpenCRG, OSI and Lanelet2, and how far each is supported.
+
+## Networks
+
 - [Perception models](https://anhduckkzz.github.io/streetloom/docs/models.md): Train, test and compare detectors, segmentation and depth networks on data from the simulator.
 - [PyTorch](https://anhduckkzz.github.io/streetloom/docs/pytorch.md): Datasets for a DataLoader, read from files or made by the simulator while you train.
 - [MMDetection3D](https://anhduckkzz.github.io/streetloom/docs/mmdetection3d.md): 3D detection from LiDAR and cameras, with info files that MMDetection3D reads without a conversion step.

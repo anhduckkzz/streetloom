@@ -21,7 +21,7 @@ The same simulator, with the same names for maps, weather and scenarios, can be 
 
 ::: cards
 - [Python](python) `make`, `reset`, `step`. Tensors stay on the GPU. The full interface.
-- [MCP](mcp) Fourteen tools for AI assistants: start a world, drive, look, place a child behind a van, write a dataset.
+- [MCP](mcp) Seventeen tools for AI assistants: start a world, drive, look, place a child behind a van, write a dataset.
 - [Command line](cli) Pictures, videos and datasets without writing code.
 - [Configuration files](configuration) A whole run in one TOML file that you can keep and compare.
 - [Remote](remote) The GPU in one machine, your program in another.
@@ -33,11 +33,13 @@ The same simulator, with the same names for maps, weather and scenarios, can be 
 | | |
 |---|---|
 | Pictures | colour, depth, classes, instances, normals, optical flow, events, 2D and 3D boxes |
-| Range sensors | LiDAR and radar with real beam layouts, noise, rain and motion distortion |
+| Range sensors | LiDAR and radar with real beam layouts, echoes, ghosts, rain and motion distortion |
 | Space | voxel grids with classes and instances, lane maps, a view from above |
 | Known cars | the sensors of nuPlan, Argoverse 2, Waymo, nuScenes, KITTI-360, PandaSet and others, by name |
 | World | OpenDRIVE and OpenStreetMap roads, traffic, people, ten kinds of weather, 18 dangerous situations |
-| Datasets | COCO, YOLO, KITTI, nuScenes, MMDetection3D, video, and questions with answers for vision-language models |
+| Datasets | COCO, YOLO, KITTI, nuScenes, Cityscapes, BDD100K, CULane and [many more](labels), video, and questions with answers for vision-language models |
+| Maps | the [HD map](hd-maps) as data, as Lanelet2, OpenDRIVE or GeoJSON, and as a surveyed point cloud |
+| Standards | [OpenDRIVE, OpenSCENARIO, OpenLABEL, OpenCRG, OSI](standards) |
 | Networks | datasets for PyTorch, and networks in ONNX, TensorRT, OpenVINO and TorchScript |
 | Tests | a moment continued in several ways, and a search for the situations in which your driver crashes |
 

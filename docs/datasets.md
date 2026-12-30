@@ -40,6 +40,8 @@ env.close()
 | `vqa` | questions with answers about pictures and scenes, in the layout of LLaVA |
 | `maps` | depth, classes and instances as PNG |
 
+Twenty-one more follow well-known data sets: Cityscapes, BDD100K, Mapillary Vistas, Pascal VOC, MOTChallenge, TuSimple, CULane and others. [Labels](labels) lists them by task.
+
 Several can be written at once, from the same pictures.
 
 Two objects from a `vqa` file:

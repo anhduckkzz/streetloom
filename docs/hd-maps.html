@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HD maps | Streetloom docs</title>
+<meta name="description" content="Lanes, how they connect, paint, crossings, lights and signs as data. Save them as Lanelet2, OpenDRIVE or GeoJSON, or survey them by laser.">
+<meta property="og:title" content="HD maps">
+<meta property="og:description" content="Lanes, how they connect, paint, crossings, lights and signs as data. Save them as Lanelet2, OpenDRIVE or GeoJSON, or survey them by laser.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="hd-maps.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="vehicle-sensors.html">Motion and position</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and labels</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="labels.html">Labels</a></li><li><a href="hard-cases.html">Hard cases</a></li><li><a href="check-labels.html">Check labels</a></li><li><a href="hd-maps.html" aria-current=page>HD maps</a></li><li><a href="motion.html">Recorded drives</a></li><li><a href="standards.html">Standards</a></li></ul><h2>Networks</h2><ul><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and labels</p><button class="copy-page" type="button" data-md="hd-maps.md">Copy page</button></div>
+    <h1>HD maps</h1>
+    <p class="about">Lanes, how they connect, paint, crossings, lights and signs as data. Save them as Lanelet2, OpenDRIVE or GeoJSON, or survey them by laser.</p>
+    <article><figure class="shot"><img alt="Left: what the LiDAR of a survey car collects. Right: the map of the same junction, with lanes in green, ways through the junction in yellow, crossings in violet and stop lines, lights and signs in red." src="../assets/img/survey.webp" loading="lazy" /><figcaption>Left: what the LiDAR of a survey car collects. Right: the map of the same junction, with lanes in green, ways through the junction in yellow, crossings in violet and stop lines, lights and signs in red.</figcaption></figure>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;hills&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">vehicles</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">pedestrians</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">map</span><span class="p">)</span>
+
+<span class="n">near</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">map</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">world</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">ego</span><span class="p">,</span> <span class="mi">60</span><span class="p">)</span>       <span class="c1"># in the frame of the car: forward, left, up</span>
+<span class="k">for</span> <span class="n">lane</span> <span class="ow">in</span> <span class="n">near</span><span class="p">[</span><span class="s2">&quot;lanes&quot;</span><span class="p">][:</span><span class="mi">3</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">lane</span><span class="p">[</span><span class="s2">&quot;id&quot;</span><span class="p">],</span> <span class="n">lane</span><span class="p">[</span><span class="s2">&quot;turn&quot;</span><span class="p">],</span> <span class="n">lane</span><span class="p">[</span><span class="s2">&quot;rule&quot;</span><span class="p">],</span> <span class="s2">&quot;leads to&quot;</span><span class="p">,</span> <span class="n">lane</span><span class="p">[</span><span class="s2">&quot;next&quot;</span><span class="p">])</span></code></pre></figure>
+
+<h2 id="what-it-holds">What it holds</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Rows</th>
+<th>Fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lanes</code></td>
+<td>centre line, width, speed limit, turn, rule (free, yield, stop, light), lanes before, after and beside, whether one may change over</td>
+</tr>
+<tr>
+<td><code>marks</code></td>
+<td>each line, crosswalk, stop line and arrow: type, colour, width, dashes, lanes on both sides</td>
+</tr>
+<tr>
+<td><code>crossings</code></td>
+<td>where people walk over, and the lanes they cross</td>
+</tr>
+<tr>
+<td><code>lights</code>, <code>signs</code></td>
+<td>place, direction, what the sign says, which lanes a light is for</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>around(car, radius)</code> or <code>around(car, box=(-30, 30, -15, 15))</code> cuts out what a network for vectorised maps should see. <code>near(x, y, radius)</code> gives the same in metres of the map. <code>streetloom.hdmap.topology(view)</code> gives lane-to-lane and lane-to-light matrices, and the format <a href="labels.html"><code>openlane</code></a> writes both for training.</p>
+<h2 id="save-and-load">Save and load</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>
+
+<span class="n">folder</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">()</span>
+<span class="n">env</span><span class="o">.</span><span class="n">map</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">&quot;town.osm&quot;</span><span class="p">))</span>        <span class="c1"># Lanelet2</span>
+<span class="n">env</span><span class="o">.</span><span class="n">map</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">&quot;town.xodr&quot;</span><span class="p">))</span>       <span class="c1"># OpenDRIVE 1.7</span>
+<span class="n">env</span><span class="o">.</span><span class="n">map</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">&quot;town.geojson&quot;</span><span class="p">))</span>    <span class="c1"># GeoJSON, WGS 84</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">&quot;town.osm&quot;</span><span class="p">),</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>     <span class="c1"># and drive on it</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>map<span class="w"> </span>city<span class="w"> </span>city.osm
+streetloom<span class="w"> </span>map<span class="w"> </span>company.osm<span class="w"> </span>company.xodr<span class="w">       </span><span class="c1"># from Lanelet2 to OpenDRIVE</span></code></pre></figure>
+
+<p>Every <code>.osm</code> file is looked at: Lanelet2 maps are driven as they are, plain OpenStreetMap is <a href="maps.html#openstreetmap">converted</a>. Maps made here have no place on earth. <code>origin=(lat, lon)</code> gives them one.</p>
+<h2 id="survey-the-road-by-laser">Survey the road by laser</h2>
+<p>HD maps are drawn from point clouds that survey cars collect. <code>pointmap</code> collects one, with the class of each point, and the finished map is the truth to compare with:</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">streetloom</span><span class="w"> </span><span class="kn">import</span> <span class="n">pointmap</span>
+
+<span class="n">folder</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">()</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;hills&quot;</span><span class="p">,</span> <span class="n">lidar</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">real</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">cloud</span> <span class="o">=</span> <span class="n">pointmap</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">cloud</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">&quot;town.las&quot;</span><span class="p">))</span>                 <span class="c1"># or .pcd, .ply</span>
+<span class="n">cloud</span><span class="o">.</span><span class="n">top</span><span class="p">(</span><span class="n">cell</span><span class="o">=</span><span class="mf">.05</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">&quot;tile&quot;</span><span class="p">))</span>       <span class="c1"># from above: returned light, height and class, each with a world file for GIS</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>With <code>real=True</code> paint returns more light than asphalt, as with a real LiDAR. Give the environment cameras with <code>outputs=("rgb", "depth")</code> and the points get colours. The place of the car is exact; add your own drift to test matching.</p>
+<p><code>streetloom.quality.maps(truth, yours)</code> measures a map that was drawn from it. See <a href="check-labels.html">Check labels</a>.</p>
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li>The point cloud, <code>near</code> and saved files share one system, the metres of the map file. The rows of <code>env.map</code> itself are in metres of the city: subtract <code>env.map.origin</code> to get from one to the other.</li>
+<li>A saved lanelet has one line type for each border. Where the paint changes along a lane, the longest counts.</li>
+<li>Curves are sampled every half metre, straights every two.</li>
+</ul></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="check-labels.html"><small>Previous</small>Check labels</a><a class="next" href="motion.html"><small>Next</small>Recorded drives</a></nav>
+    <footer>Streetloom 3.0.0. MIT licence. <a href="hd-maps.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#what-it-holds">What it holds</a></li><li class="d2"><a href="#save-and-load">Save and load</a></li><li class="d2"><a href="#survey-the-road-by-laser">Survey the road by laser</a></li><li class="d2"><a href="#good-to-know">Good to know</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

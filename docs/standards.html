@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standards | Streetloom docs</title>
+<meta name="description" content="OpenDRIVE, OpenSCENARIO, OpenLABEL, OpenCRG, OSI and Lanelet2, and how far each is supported.">
+<meta property="og:title" content="Standards">
+<meta property="og:description" content="OpenDRIVE, OpenSCENARIO, OpenLABEL, OpenCRG, OSI and Lanelet2, and how far each is supported.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="standards.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="vehicle-sensors.html">Motion and position</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and labels</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="labels.html">Labels</a></li><li><a href="hard-cases.html">Hard cases</a></li><li><a href="check-labels.html">Check labels</a></li><li><a href="hd-maps.html">HD maps</a></li><li><a href="motion.html">Recorded drives</a></li><li><a href="standards.html" aria-current=page>Standards</a></li></ul><h2>Networks</h2><ul><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Data and labels</p><button class="copy-page" type="button" data-md="standards.md">Copy page</button></div>
+    <h1>Standards</h1>
+    <p class="about">OpenDRIVE, OpenSCENARIO, OpenLABEL, OpenCRG, OSI and Lanelet2, and how far each is supported.</p>
+    <article><div class="table"><table>
+<thead>
+<tr>
+<th>Standard</th>
+<th>Content</th>
+<th>Writes</th>
+<th>Reads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ASAM OpenDRIVE (<code>.xodr</code>)</td>
+<td>roads, lanes, paint, signs, lights</td>
+<td>1.7</td>
+<td>1.4 and newer</td>
+</tr>
+<tr>
+<td>ASAM OpenSCENARIO XML (<code>.xosc</code>)</td>
+<td>what traffic does</td>
+<td>1.1</td>
+<td>1.0 to 1.3</td>
+</tr>
+<tr>
+<td>ASAM OpenLABEL (<code>.json</code>)</td>
+<td>labels of pictures, point clouds and scenes</td>
+<td>1.0</td>
+<td>boxes</td>
+</tr>
+<tr>
+<td>ASAM OSI (<code>.osi</code>)</td>
+<td>ground truth for other simulators</td>
+<td>GroundTruth</td>
+<td>no</td>
+</tr>
+<tr>
+<td>ASAM OpenCRG (<code>.crg</code>)</td>
+<td>surface of a road</td>
+<td>text and binary</td>
+<td>text and binary</td>
+</tr>
+<tr>
+<td>Lanelet2 (<code>.osm</code>)</td>
+<td>HD map with right of way</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div>
+<p>Written OpenDRIVE, OpenSCENARIO and OpenLABEL files were checked against the official schemas, OpenDRIVE with its rules of XSD 1.1. OSI traces were read with the Python package of OSI 3.7.</p>
+<h2 id="play-an-openscenario-file">Play an OpenSCENARIO file</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">streetloom</span><span class="w"> </span><span class="kn">import</span> <span class="n">motion</span><span class="p">,</span> <span class="n">openscenario</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;hills&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">vehicles</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">pedestrians</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">file</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">(),</span> <span class="s2">&quot;drive.xosc&quot;</span><span class="p">)</span>
+<span class="n">motion</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">2</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+<span class="n">s</span> <span class="o">=</span> <span class="n">openscenario</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>                       <span class="c1"># your car is its first vehicle, or ego=&quot;name&quot;</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="n">s</span><span class="o">.</span><span class="n">map</span><span class="p">,</span> <span class="n">scenario</span><span class="o">=</span><span class="n">s</span><span class="p">,</span> <span class="n">vehicles</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">entities</span><span class="p">),</span> <span class="n">pedestrians</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">):</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">skipped</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">&quot;everything in the file is supported&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>Your car starts where the file says and is then yours to drive. With <code>drive_ego=True</code> it follows the file as well.</p>
+<p><strong>Understood:</strong> places in the world, on roads and lanes and relative to others; speeds with their shapes, lane changes and offsets, trajectories, routes, appearing and vanishing; conditions on time, distance, headway, time to collision, speed and place, and on other parts of the storyboard; catalogs and parameters.</p>
+<p><strong>Not understood:</strong> trajectories other than polylines, expressions in <code>${...}</code>, controllers of other makers, and the DSL (OpenSCENARIO 2). What a file asks for and does not get is listed in <code>s.skipped</code>.</p>
+<h2 id="road-surface-as-opencrg">Road surface as OpenCRG</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">streetloom</span><span class="w"> </span><span class="kn">import</span> <span class="n">opencrg</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;hills&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">grid</span> <span class="o">=</span> <span class="n">opencrg</span><span class="o">.</span><span class="n">surface</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">map</span><span class="p">,</span> <span class="p">[</span><span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">map</span><span class="o">.</span><span class="n">lanes</span><span class="p">))],</span> <span class="n">roughness</span><span class="o">=</span><span class="s2">&quot;B&quot;</span><span class="p">)</span>
+<span class="n">grid</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">(),</span> <span class="s2">&quot;lane.crg&quot;</span><span class="p">))</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>The shape comes from the map. The roads here are smooth, so <code>roughness</code> adds one after ISO 8608, from <code>"A"</code>, very good, to <code>"D"</code>, poor. The simulator does not drive on these files; they are for tools that do.</p>
+<h2 id="openlabel">OpenLABEL</h2>
+<p>The format <a href="labels.html"><code>openlabel</code></a> labels pictures and LiDAR, <code>drive.save("drive.json")</code> whole drives. <code>streetloom.openlabel.read(file).boxes(frame)</code> gives the boxes of either, or of a file from elsewhere.</p>
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li>An ego that the file leads keeps its speed to within about 0.5 m/s, since it is a car with an engine and tyres.</li>
+<li>The additional assertions of the OpenDRIVE schema (XSD 1.1) have not been checked.</li>
+<li>Lanelet2 maps with tags of your company open as long as lanelets, borders and the usual regulatory elements are there.</li>
+</ul></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="motion.html"><small>Previous</small>Recorded drives</a><a class="next" href="models.html"><small>Next</small>Perception models</a></nav>
+    <footer>Streetloom 3.0.0. MIT licence. <a href="standards.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#play-an-openscenario-file">Play an OpenSCENARIO file</a></li><li class="d2"><a href="#road-surface-as-opencrg">Road surface as OpenCRG</a></li><li class="d2"><a href="#openlabel">OpenLABEL</a></li><li class="d2"><a href="#good-to-know">Good to know</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

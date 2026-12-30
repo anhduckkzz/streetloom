@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion and position | Streetloom docs</title>
+<meta name="description" content="Inertial unit, satellite receiver and wheel speeds, with the errors of real ones, for localisation and sensor fusion.">
+<meta property="og:title" content="Motion and position">
+<meta property="og:description" content="Inertial unit, satellite receiver and wheel speeds, with the errors of real ones, for localisation and sensor fusion.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="vehicle-sensors.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="vehicle-sensors.html" aria-current=page>Motion and position</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and labels</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="labels.html">Labels</a></li><li><a href="hard-cases.html">Hard cases</a></li><li><a href="check-labels.html">Check labels</a></li><li><a href="hd-maps.html">HD maps</a></li><li><a href="motion.html">Recorded drives</a></li><li><a href="standards.html">Standards</a></li></ul><h2>Networks</h2><ul><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Sensors</p><button class="copy-page" type="button" data-md="vehicle-sensors.md">Copy page</button></div>
+    <h1>Motion and position</h1>
+    <p class="about">Inertial unit, satellite receiver and wheel speeds, with the errors of real ones, for localisation and sensor fusion.</p>
+    <article><p>Cameras and rays tell what is around the car. These three tell what the car itself does, and each of them is wrong in its own way.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">sensors</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;inertial&quot;</span><span class="p">,</span> <span class="s2">&quot;gnss&quot;</span><span class="p">,</span> <span class="s2">&quot;wheels&quot;</span><span class="p">])</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">40</span><span class="p">):</span> <span class="n">obs</span><span class="p">,</span> <span class="o">*</span><span class="n">_</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">obs</span><span class="p">[</span><span class="s2">&quot;inertial&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;gnss&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;wheels&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>One row for each world</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inertial</code></td>
+<td>force per kilogram ahead, left and up in m/s², at rest 9.81 upwards; turning about these axes in rad/s</td>
+</tr>
+<tr>
+<td><code>gnss</code></td>
+<td>x, y, z in the coordinates of <code>env.world(w).ego</code>; speed along x and y; the accuracy it believes in; the age of the reading in seconds</td>
+</tr>
+<tr>
+<td><code>wheels</code></td>
+<td>speed of each wheel in m/s: front left, front right, rear left, rear right; the steering angle in radians</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="what-is-wrong-with-them">What is wrong with them</h2>
+<ul>
+<li><strong>Inertial unit</strong>: noise, an offset that differs each time it is switched on, and a slow drift of that offset. Integrate it and you leave the road within a minute.</li>
+<li><strong>Satellite receiver</strong>: an error of about a metre that wanders slowly, so averaging does not help. Ten readings a second. In tunnels and under bridges there is none: the last one stays, and its age grows.</li>
+<li><strong>Wheels</strong>: counted by marks, with a radius that is never quite right. A wheel that locks or spins says so, and is then no measure of how fast the car is.</li>
+</ul>
+<p>The errors depend only on the seed, the episode and the step, so a repeated drive gives the same readings.</p>
+<h2 id="a-device-of-your-own">A device of your own</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">from</span><span class="w"> </span><span class="nn">streetloom.sensors</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gnss</span><span class="p">,</span> <span class="n">Inertial</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">sensors</span><span class="o">=</span><span class="p">{</span>
+    <span class="s2">&quot;rtk&quot;</span><span class="p">:</span> <span class="n">Gnss</span><span class="p">(</span><span class="n">error</span><span class="o">=</span><span class="mf">.015</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">noise</span><span class="o">=</span><span class="mf">.005</span><span class="p">,</span> <span class="n">rate</span><span class="o">=</span><span class="mi">20</span><span class="p">),</span>       <span class="c1"># corrected by a base station</span>
+    <span class="s2">&quot;cheap&quot;</span><span class="p">:</span> <span class="n">Gnss</span><span class="p">(</span><span class="n">error</span><span class="o">=</span><span class="mf">3.</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">90</span><span class="p">),</span>
+    <span class="s2">&quot;tactical&quot;</span><span class="p">:</span> <span class="n">Inertial</span><span class="p">(</span><span class="n">noise</span><span class="o">=</span><span class="p">(</span><span class="mf">3e-4</span><span class="p">,</span> <span class="mf">5e-6</span><span class="p">),</span> <span class="n">bias</span><span class="o">=</span><span class="p">(</span><span class="mf">.005</span><span class="p">,</span> <span class="mf">5e-5</span><span class="p">),</span> <span class="n">drift</span><span class="o">=</span><span class="p">(</span><span class="mf">1e-4</span><span class="p">,</span> <span class="mf">1e-6</span><span class="p">)),</span>
+<span class="p">})</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">);</span> <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p>The defaults are typical of automotive parts, not measured on one device. Houses beside the road do not disturb the satellites yet. <code>"imu"</code> remains the exact one, with three numbers and no errors.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="lidar-radar.html"><small>Previous</small>LiDAR and radar</a><a class="next" href="rigs.html"><small>Next</small>Sensor rigs</a></nav>
+    <footer>Streetloom 3.0.0. MIT licence. <a href="vehicle-sensors.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#what-is-wrong-with-them">What is wrong with them</a></li><li class="d2"><a href="#a-device-of-your-own">A device of your own</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>
