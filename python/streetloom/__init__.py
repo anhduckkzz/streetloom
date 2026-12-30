@@ -35,7 +35,7 @@ from . import control, rigs, voxel
 from .control import draw_lanes, edges, lane_plan
 from .rigs import RIGS, rig
 
-__version__ = "2.1.0"
+__version__ = "3.0.0"
 WEATHER = ("clear", "morning", "cloudy", "sunset", "mist", "night", "rain", "night_rain", "after_rain", "storm")
 EGO = ("x", "y", "yaw", "speed", "acceleration", "steer", "lateral", "heading_error", "speed_limit", "light", "stop_distance", "progress", "yaw_rate", "side_speed", "grip")  # light: 0 none, 1 green, 2 yellow, 3 red
 ROUTE, OBJECTS = 20, (32, 8)  # shapes in one world: points of the route, objects
@@ -46,16 +46,18 @@ FRONT = SURROUND[:1]
 IMAGES = ("rgb", "depth", "semantic", "instance", "normal", "flow", "events", "boxes")
 BOX = ("id", "class", "x0", "y0", "x1", "y1", "pixels", "full_x0", "full_y0", "full_x1", "full_y1", "x", "y", "z", "length", "width", "height", "yaw", "speed", "distance")  # x0 to y1: around the visible pixels; full: around the whole box; x to z: centre, in the car's frame
 
-_LIDAR = dict(beams=64, steps=1024, lower=-25., upper=10., angles=None, fov=360., start=None, range=100., noise=0., drop=0., reach=100., material=False, air=False, sweep=False, x=0., y=0., z=1.9, yaw=0., pitch=0., roll=0., label=None)
-_REAL = dict(noise=.02, drop=.03, material=True, air=True, sweep=True)
+_LIDAR = dict(beams=64, steps=1024, lower=-25., upper=10., angles=None, fov=360., start=None, range=100., noise=0., drop=0., reach=100., material=False, air=False, sweep=False, aside=None, near=0., divergence=0., returns=1, own_car=False, multipath=False, stray=0., resolution=0., jitter=0., x=0., y=0., z=1.9, yaw=0., pitch=0., roll=0., label=None)
+from . import _rangers as _rangers_
+from ._rangers import layout
+from ._rangers import REAL as _REAL, REAL_RADAR as _REAL_RADAR
 LIDARS = {  # the layout of the beams of some sensors, from their public data sheets; everything realistic is on
-    "vlp16": dict(beams=16, steps=1800, lower=-15., upper=15., range=100., reach=60., **_REAL),
-    "hdl32": dict(beams=32, steps=2170, lower=-30.67, upper=10.67, range=100., reach=60., **_REAL),
+    "vlp16": dict(beams=16, steps=1800, lower=-15., upper=15., range=100., reach=60., **{**_REAL, "near": .5}),
+    "hdl32": dict(beams=32, steps=2170, lower=-30.67, upper=10.67, range=100., reach=60., **{**_REAL, "divergence": (3., 1.2)}),
     "hdl64": dict(angles=[2. - i / 3 for i in range(32)] + [-8.83 - i / 2 for i in range(32)], steps=2048, range=120., reach=70., **_REAL),
-    "os1_128": dict(beams=128, steps=1024, lower=-22.5, upper=22.5, range=120., reach=90., **_REAL),
+    "os1_128": dict(beams=128, steps=1024, lower=-21.2, upper=21.2, aside=[4.2, 1.4, -1.4, -4.2] * 32, range=120., reach=90., **{**_REAL, "divergence": 3.1}),
     "at128": dict(beams=128, steps=1200, lower=-12.5, upper=12.9, fov=120., range=210., reach=200., x=1.5, z=1.6, **_REAL)}
-_RADAR = dict(points=75, fov=30., tall=30., range=100., cone=None, noise=0., drop=0., reach=100., material=False, air=False, x=2.2, y=0., z=.6, yaw=0., pitch=2., roll=0., label=None)
-RADARS = {"front": dict(points=300, fov=60., tall=12., range=120., noise=.1, drop=.05, material=True), "corner": dict(points=200, fov=120., tall=12., range=60., noise=.1, drop=.05, material=True)}
+_RADAR = dict(points=75, fov=30., tall=30., range=100., cone=None, noise=0., drop=0., reach=100., material=False, air=False, near=0., multipath=False, doppler=False, stray=0., resolution=0., x=2.2, y=0., z=.6, yaw=0., pitch=2., roll=0., label=None)
+RADARS = {"front": dict(points=300, fov=60., tall=12., range=120., **_REAL_RADAR), "corner": dict(points=200, fov=120., tall=12., range=60., **_REAL_RADAR)}
 
 _VOXELS = dict(x=(-40., 40.), y=(-40., 40.), z=(-1., 5.4), size=.4)
 
@@ -66,9 +68,9 @@ def _rangers(what, plain, named, kind):
     for k in what if isinstance(what, (list, tuple)) else [what]:
         k = {} if k is True else dict(name=k) if isinstance(k, str) else dict(k); n = k.pop("name", None)
         if n is not None and n not in named: raise ValueError(f"unknown {kind} {n!r}; choose from {tuple(named)}")
-        d = {**plain, **(named[n] if n else {}), **(_REAL if k.pop("real", False) and kind == "lidar" else {}), **k}; bad = [q for q in d if q not in plain]
+        d = {**plain, **(named[n] if n else {}), **({} if not k.pop("real", False) else _REAL if kind == "lidar" else _REAL_RADAR), **k}; bad = [q for q in d if q not in plain]
         if bad: raise ValueError(f"unknown {kind} setting {bad[0]!r}; choose from {tuple(plain)}")
-        if kind == "lidar": d["angles"] = [float(a) for a in (d["angles"] if d["angles"] is not None else np.linspace(d["upper"], d["lower"], int(d["beams"])))]; d["beams"] = len(d["angles"]); d["start"] = (0. if d["fov"] >= 360 else d["fov"] / 2) if d["start"] is None else d["start"]; d["rays"] = d["beams"] * int(d["steps"])
+        if kind == "lidar": d["angles"] = [float(a) for a in (d["angles"] if d["angles"] is not None else np.linspace(d["upper"], d["lower"], int(d["beams"])))]; d["beams"] = len(d["angles"]); _rangers_.settle(d); d["start"] = (0. if d["fov"] >= 360 else d["fov"] / 2) if d["start"] is None else d["start"]; d["rays"] = d["beams"] * int(d["steps"]) * d["returns"]
         else:
             d["rays"] = int(d["points"]); c = d["cone"] = [(float(a), float(r)) for a, r in d["cone"] or []]
             if any(r <= 0 for _, r in c) or any(b[0] <= a[0] for a, b in zip(c, c[1:])): raise ValueError("cone needs growing angles and ranges above 0")
@@ -85,7 +87,7 @@ class _Info(C.Structure): _fields_ = [("uuid", C.c_ubyte * 16), ("name", C.c_cha
 def _library():
     from .assets import library
     l = C.CDLL(library()); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 4; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None
-    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_watch=[C.c_void_p], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
+    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_wheels=[C.c_uint, C.c_void_p], ls_watch=[C.c_void_p], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
     l.ls_map.restype = C.c_longlong
     return l
 
@@ -104,7 +106,7 @@ class Env(Branching):
       lens: one of LENSES, with focal and center in pixels and coefficients k (radial k1 to k3, kannala_brandt k1 to k4, ftheta: angle = k0 + k1 r + k2 r^2 ... with r in pixels); fov then limits what it sees,
       exposure ("auto": from each picture itself), ev (stops), noise (True or shares of white from light and from the sensor), tone (one of TONES), contrast, saturation, vignette, white (gain of red, green, blue),
       event_threshold (change of log brightness, or a pair for up and down), event_spread (how much it varies between pixels), shutter (seconds it is open, for motion blur), flare (of the sun, 1 as in a common lens), drops (of rain on the glass while it rains, 1 for a lens nobody wipes),
-      soft (pixels a point spreads over), fringe (pixels red and blue lie apart in the corners), bayer (a sensor with one colour per pixel), sharpen, jpeg (quality 1 to 100, 0: none), glare (halo of lamps at night, 1 as in a common lens),
+      soft (pixels a point spreads over), fringe (pixels red and blue lie apart in the corners), bayer (a sensor with one colour per pixel), sharpen, jpeg (quality 1 to 100, 0: none), glare (halo of lamps at night, 1 as in a common lens), readout (seconds from the first row of the picture to the last: a rolling shutter bends what moves; labels stay those of the middle of that time),
       look (a whole camera by name, one of LOOKS: machine, hdr, ccd, log, phone, action, dashcam, cinema; other settings win over it).
     `look`: the same for all cameras that name none themselves.
     `lidar`: None, True (exact, 64 x 1024), a name from LIDARS, a dict or a list of those for several. Dict: `name` to start from, beams, steps, lower, upper or
@@ -120,15 +122,16 @@ class Env(Branching):
     `vram_budget`: limit in MiB for all GPU memory of the simulator; a clear error is raised when it is too small. `full_textures`: load every texture instead of only what the cameras see.
     `map`: a name ("city", "region", "hills"), an OpenDRIVE file (.xodr) or an OpenStreetMap file (.osm, see streetloom.osm, which also has options for it) to drive on instead of the repeating city; `tiles` is then ignored and `map_seed` picks buildings and furniture.
     `tyres`: the ego has an engine with gears, and slides when it asks too much of its tyres, on wet roads sooner; without it the car always follows its wheels.
+    `driver_aids`: brakes that do not lock, traction control and stability control of the ego; without them wheels lock and spin. Needs `tyres`.
     `indirect_light`: light thrown back by streets and walls, and sky hidden by buildings; without it shading is faster but flatter.
     `own_car`: cameras see the car that is driven, for views from outside. Without it only its shadow is there; it hardly has an inside, so leave it off for cameras within its body.
     `cyclists`: share of people on bicycles among cars and vans in streets, 0 to 1; there are none on fast roads.
     `quality`: "light" (fastest), "fast" (rays find corners and soft shadows) or "photo" (light followed over several surfaces, `passes` times for each pixel; seconds for each picture). Labels are the same.
     `scenario`: a name, a function called as scenario(world, rng) whenever a world starts, or a list of which every start draws one, see streetloom.scenario.
     `reward`: a name ("default", "progress", "comfort") or a function called as reward(ego, flags) after every step.
-    `sensors`: observations of your own: names ("bev", "imu", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins.
+    `sensors`: observations of your own: names ("bev", "imu", "inertial", "gnss", "wheels", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins.
     `outputs`: which images to make. Leaving some out saves video memory; without "rgb" and "events" it also saves most of the time. Of IMAGES; the first four unless given."""
-    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None, quality="fast", passes=128, look=None, cyclists=.07, own_car=False, worn_paint=0.):
+    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None, quality="fast", passes=128, look=None, cyclists=.07, own_car=False, worn_paint=0., driver_aids=True):
         from .assets import find_map; map = find_map(map)
         self._made = {k: v for k, v in locals().items() if k not in ("self", "reward", "scenario", "neural", "sensors", "find_map")}
         from . import plugins; self.scenario = plugins._scenario(scenario); reward = plugins._reward(reward); self._sensors = plugins._sensors(sensors); self._samples = {}; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
@@ -145,11 +148,11 @@ class Env(Branching):
         if quality not in QUALITIES: raise ValueError(f"quality must be one of {QUALITIES}")
         if not 1 <= int(passes) <= 4096: raise ValueError("passes must be from 1 to 4096")
         if not 0 <= cyclists <= 1: raise ValueError("cyclists must be from 0 to 1")
-        c = _Config(worlds, len(cams), width, height, 2 if antialias else 1, vehicles, pedestrians, tiles, shadow_resolution, len(rays), (1 if shadows else 0) | (2 if ambient_occlusion else 0) | (0 if indirect_light else 256) | (4 if cuda else 0) | (8 if validate else 0) | (16 if full_textures else 0) | (128 if tyres else 0) | {"auto": 0, "map": 32, "rays": 64}[sun_shadows] | (512 if quality == "light" else 0) | (1024 if own_car else 0) | (int(passes) << 16 if quality == "photo" else 0), int(vram_budget or 0), sum(1 << k for k, n in enumerate(IMAGES) if n not in outputs), map_seed, dt, view_distance, lod_pixels, 1.5, cyclists)
-        full = np.array([_cameras.row(k) for k in self.camera_list] or [[0.] * 43], np.float64)
+        c = _Config(worlds, len(cams), width, height, 2 if antialias else 1, vehicles, pedestrians, tiles, shadow_resolution, len(rays), (1 if shadows else 0) | (2 if ambient_occlusion else 0) | (0 if indirect_light else 256) | (4 if cuda else 0) | (8 if validate else 0) | (16 if full_textures else 0) | (128 if tyres else 0) | {"auto": 0, "map": 32, "rays": 64}[sun_shadows] | (512 if quality == "light" else 0) | (1024 if own_car else 0) | (0 if driver_aids else 2048) | (int(passes) << 16 if quality == "photo" else 0), int(vram_budget or 0), sum(1 << k for k, n in enumerate(IMAGES) if n not in outputs), map_seed, dt, view_distance, lod_pixels, 1.5, cyclists)
+        full = np.array([_cameras.row(k) for k in self.camera_list] or [[0.] * 44], np.float64)
         from .assets import pack as find_pack; pack = pack or find_pack()
         if not pack: self._h = None; raise FileNotFoundError("the city data is not there yet; download it once (1.55 GB) with: streetloom download city")
-        table = np.array([["points" in r, *(r[k] for k in ("x", "y", "z", "yaw", "pitch", "roll")), r.get("beams", 2 * len(r.get("cone", []))), r.get("steps", r["rays"]), r.get("start", 0.), r["fov"], r.get("tall", 0.), r["range"], r["noise"], r["drop"], r["reach"], r["material"] + 2 * r["air"] + 4 * r.get("sweep", False)] for r in rays] or [[0.]], np.float32); beams = np.array([a for r in self.lidars for a in r["angles"]] + [v for r in self.radars for i in (0, 1) for v in (p[i] for p in r["cone"])] or [0.], np.float32)
+        table = np.array([["points" in r, *(r[k] for k in ("x", "y", "z", "yaw", "pitch", "roll")), r.get("beams", 2 * len(r.get("cone", []))), r.get("steps", r["rays"]), r.get("start", 0.), r["fov"], r.get("tall", 0.), r["range"], r["noise"], r["drop"], r["reach"], *_rangers_.row(r)] for r in rays] or [[0.]], np.float32); beams = np.array(_rangers_.beams(rays) or [0.], np.float32)
         from .osm import opened
         with opened(map) as file: self._h = self._lib.ls_create(C.byref(c), os.fsencode(pack), os.fsencode(file) if file else None, full.ctypes.data, table.ctypes.data, beams.ctypes.data, grid.ctypes.data if grid is not None else None)
         if not self._h: raise RuntimeError(self._lib.ls_error().decode())
@@ -320,7 +323,7 @@ class Env(Branching):
 
 def __getattr__(name):
     if name in ("Dataset", "dataset"): import importlib; m = importlib.import_module(".dataset", __name__); return m if name == "dataset" else m.Dataset
-    if name in ("plugins", "assets", "config", "neural", "scenario", "osm", "hdmap", "roads", "labels", "standards", "motion", "openlabel", "openscenario", "opencrg", "quality", "hard", "pointmap", "replay", "remote", "cli", "branching", "search", "models", "torch_data"): import importlib; return importlib.import_module("." + name, __name__)
+    if name in ("plugins", "assets", "config", "neural", "scenario", "osm", "hdmap", "roads", "labels", "standards", "motion", "openlabel", "openscenario", "opencrg", "quality", "hard", "pointmap", "replay", "remote", "cli", "branching", "search", "models", "sensors", "torch_data"): import importlib; return importlib.import_module("." + name, __name__)
     if name == "connect": from .remote import connect; return connect
     if name == "Replay": from .replay import Replay; return Replay
     raise AttributeError(f"module 'streetloom' has no attribute {name!r}")

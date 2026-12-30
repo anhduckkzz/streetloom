@@ -31,6 +31,7 @@ import argparse, hashlib, json, math, os, shutil, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from . import WEATHER, cameras as _cam, hard, labels as _labels
+from ._rangers import layout as _layout
 from .scenario import ADULTS, FALLEN, KINDS as _CARS, WRECK
 
 FORMATS = ("coco", "yolo", "yolo_seg", "kitti", "nuscenes", "mmdet3d", "video", "vqa", "maps", *_labels.WRITERS); OUTPUTS = ("rgb", "depth", "semantic", "instance", "boxes")
@@ -56,7 +57,10 @@ def quaternion(R):
     x, y, z, w = np.linalg.eigh(K)[1][:, 3]; s = -1. if w < 0 else 1.; return [float(s * v) for v in (w, x, y, z)]
 def turned(yaw, slope=0., bank=0.):
     """Columns: forward, left and up of something that stands like this."""
-    (sy, cy), (sp, cp), (sr, cr) = ((math.sin(a), math.cos(a)) for a in (yaw, slope, bank)); l, u = np.array([-sy, cy, 0]), np.array([-cy * sp, -sy * sp, cp]); return np.stack([[cy * cp, sy * cp, sp], l * cr + u * sr, u * cr - l * sr], 1)
+    s, c = math.sin(yaw), math.cos(yaw); f = np.array([c, s, slope]) / math.sqrt(1 + slope * slope)   # metres of rise per metre; a bank above 1 is that of a car that has rolled over: 45 degrees and what is more in radians
+    if abs(bank) <= 1: l = np.array([-s, c, bank])
+    else: a = math.copysign(abs(bank) - 1 + math.pi / 4, bank); up, on = math.sin(a), math.cos(a); l = np.array([-s * on - f[2] * c * up, c * on - f[2] * s * up, up])
+    l = l - (l @ f) * f; l = l / math.sqrt(l @ l); return np.stack([f, l, np.cross(f, l)], 1)
 
 def rle(mask, x0=0, width=None):
     """The mask of an object as COCO stores it, compressed. `mask` may be only the columns from `x0` on of a picture `width` wide."""
@@ -279,7 +283,7 @@ class Dataset:
                 if _NUSC[next(q for q, v in CLASSES.items() if v == t["cls"])] and (t["id"] not in seen or t["visibility"] > seen[t["id"]]["visibility"]): seen[t["id"]] = t
         hits = {}
         for i, l in enumerate(self.env.lidars):
-            p, tag = obs["lidar"], obs["lidar_tag"]; p, tag = (_host((a[i] if isinstance(a, list) else a)[w]) for a in (p, tag)); ring = np.repeat(np.arange(len(l["angles"])), len(p) // len(l["angles"])); top = np.array([l["x"], l["y"], l["z"]]); ok = p[:, :3].any(1); ch = l.get("label") or ("LIDAR_TOP" if i == 0 else f"LIDAR_{i}"); file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.pcd.bin"
+            p, tag = obs["lidar"], obs["lidar_tag"]; p, tag = (_host((a[i] if isinstance(a, list) else a)[w]) for a in (p, tag)); ring = _layout(l)["ring"]; top = np.array([l["x"], l["y"], l["z"]]); ok = p[:, :3].any(1); ch = l.get("label") or ("LIDAR_TOP" if i == 0 else f"LIDAR_{i}"); file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.pcd.bin"
             np.concatenate([p[ok, :3], p[ok, 3:4] * 255, ring[ok, None]], 1).astype(np.float32).tofile(self._path("nuscenes", *file.split("/"))); data.append((ch, "lidar", file, 0, 0, top.tolist(), np.eye(3), []))
             for k, n in zip(*np.unique(tag[ok, 1], return_counts=True)): hits[int(k)] = hits.get(int(k), 0) + int(n)
         return dict(frame=row["frame"], stamp=stamp, R=R, at=at, data=data, objects=list(seen.values()), hits=hits, views=[c["objects"] for c in row["cameras"]])

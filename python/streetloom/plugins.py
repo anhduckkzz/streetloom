@@ -68,7 +68,7 @@ def _imu(env, obs):
 def _builtin(kind):
     if kind == "scenario": from . import scenario as s; return {**{f.__name__: f for f in s.ALL}, "all": s.pick(), "accidents": s.pick(*s.ACCIDENTS), "surprises": s.pick(*s.SURPRISES)}
     if kind == "reward": return {"default": None, "progress": _progress, "comfort": _comfort}
-    if kind == "sensor": return {"bev": _bev, "imu": _imu}
+    if kind == "sensor": from .sensors import Gnss, Inertial, Wheels; return {"bev": _bev, "imu": _imu, "inertial": Inertial(), "gnss": Gnss(), "wheels": Wheels()}
     if kind == "network": from .neural import WEIGHTS; return dict(WEIGHTS)
     if kind == "rig": from .rigs import RIGS; return {k: None for k in RIGS}
     if kind == "map": from .assets import maps; return maps()

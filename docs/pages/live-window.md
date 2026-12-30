@@ -22,7 +22,9 @@ The built-in driver drives until you take the wheel. Move the mouse to see the b
 | P | give the car back to the built-in driver |
 | V | the next image: colour, depth, classes, instances, panoptic, motion, surfaces |
 | B, M | 3D boxes, lane map |
-| 6, 7, 8 | sensor rigs, voxels, point cloud of the LiDAR. Drag to turn the last two |
+| 6, 7 | sensor rigs, voxels |
+| 8 | the LiDAR as it scans, with its rings around the car |
+| 9 | all scans gathered into a map. Drag to turn 7, 8 and 9 |
 | N, L | day or night, effects of the lens |
 | Drag, wheel | look around, distance |
 | H | the list of all keys |

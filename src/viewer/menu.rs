@@ -8,7 +8,7 @@ use streetloom::street::Weather;
 /// What is chosen now. `rig`: one more than its number, 0 for none.
 pub struct Now { pub speed: f64, pub back: bool, pub manual: bool, pub fps: f64, pub view: Option<usize>, pub rig: usize, pub image: usize, pub lens: bool, pub boxes: bool, pub lanes: bool, pub weather: usize, pub note: Option<String> }
 
-pub const VIEWS: [(&str, &str); 7] = [("Chase", "1"), ("Driver", "2"), ("Above", "3"), ("Free flight", "4"), ("Six cameras", "5"), ("Voxels", "7"), ("Point cloud", "8")];
+pub const VIEWS: [(&str, &str); 8] = [("Chase", "1"), ("Driver", "2"), ("Above", "3"), ("Free flight", "4"), ("Six cameras", "5"), ("Voxels", "7"), ("LiDAR", "8"), ("Point map", "9")];
 pub const IMAGES: [&str; 7] = ["Colour", "Depth", "Classes", "Instances", "Panoptic", "Motion", "Surfaces"];
 /// Only what no menu says.
 const KEYS: [(&str, &str); 9] = [("W A S D", "Drive, also with the arrows"), ("Hold S", "Reverse, once at rest"), ("E  Q  Shift", "Free flight: up, down, faster"), ("Drag", "Look around"), ("Wheel", "Distance"), ("N", "Day or night"), ("H", "Show or hide this list"), ("Esc", "Close a menu, or quit"), (".xodr file", "Drop it here to drive on that map")];

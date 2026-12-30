@@ -33,18 +33,18 @@ play($(".now",film));
 var seen=new IntersectionObserver(function(l){l.forEach(function(e){var v=e.target;if(e.isIntersecting)play(v);else v.pause()})},{threshold:.35});all("[data-play]").forEach(function(v){seen.observe(v)});
 new IntersectionObserver(function(l){var v=$(".now",film);l[0].isIntersecting?play(v):v.pause()}).observe($(".hero"));
 
-/* seven layers of one film, cut into slanted bands that open and close with the scroll */
-var box=$(".layers"),cv=$("#strata"),cx=cv.getContext("2d"),stack=$("#stack"),says=all(".say"),picks=all(".pick button"),near=false,shown=-1,N=7,pic=new Image();
-pic.onload=draw;pic.src="assets/video/strata.webp";
-/* the sharp one holds seven pictures of 2048 x 1152: only where the graphics card can decode it */
-function layered(big){stack.src="assets/video/strata"+(big?"_wide":"")+".mp4";if(near)play(stack)}
-if(wide&&navigator.mediaCapabilities)navigator.mediaCapabilities.decodingInfo({type:"file",video:{contentType:'video/mp4; codecs="av01.0.16M.08"',width:4096,height:4608,bitrate:3e7,framerate:24}}).then(function(r){layered(r.smooth&&r.powerEfficient)},function(){layered(false)});else layered(false);
+/* five layers of one film, cut into slanted bands that open and close with the scroll */
+var box=$(".layers"),cv=$("#strata"),cx=cv.getContext("2d"),stack=$("#stack"),says=all(".say"),picks=all(".pick button"),near=false,shown=-1,N=5,pic=new Image();
+pic.onload=draw;pic.src="assets/video/strata2.webp";
+/* the sharp one holds five pictures of 2048 x 1152: only where the graphics card can decode it */
+function layered(big){stack.src="assets/video/strata2"+(big?"_wide":"")+".mp4";if(near)play(stack)}
+if(wide&&navigator.mediaCapabilities)navigator.mediaCapabilities.decodingInfo({type:"file",video:{contentType:'video/mp4; codecs="av01.0.16M.08"',width:4096,height:3456,bitrate:3e7,framerate:24}}).then(function(r){layered(r.smooth&&r.powerEfficient)},function(){layered(false)});else layered(false);
 function edges(s){var e=[],i;s=Math.max(0,Math.min(N,s));var a=Math.floor(s),f=s-a;f=f<.5?4*f*f*f:1-Math.pow(-2*f+2,3)/2;
   function at(k){for(var r=[],i=0;i<=N;i++)r.push(k===0?i/N:i<k?0:1);return r}
   var p=at(a),q=at(Math.min(N,a+1));for(i=0;i<=N;i++)e.push(p[i]+(q[i]-p[i])*f);return e}
 function where(){var r=box.getBoundingClientRect(),t=-r.top/(r.height-innerHeight)*(N+1);t=Math.max(0,Math.min(N+.999,t));var k=Math.floor(t),f=t-k;return {k:k,s:Math.min(N,k+(f>.6?(f-.6)/.4:0))}}   // each layer rests a while before the next one comes
 function draw(){var w=cv.clientWidth,h=cv.clientHeight,d=Math.min(devicePixelRatio||1,2);if(!w)return;if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
-  var W=cv.width,H=cv.height,p=where(),e=edges(p.s),src=stack.readyState>1?stack:pic,sw=(src.videoWidth||src.naturalWidth)/2,sh=(src.videoHeight||src.naturalHeight)/4;if(!sw)return;
+  var W=cv.width,H=cv.height,p=where(),e=edges(p.s),src=stack.readyState>1?stack:pic,sw=(src.videoWidth||src.naturalWidth)/2,sh=(src.videoHeight||src.naturalHeight)/3;if(!sw)return;
   var z=Math.max(W/sw,H/sh),cw=W/z,ch=H/z,ox=(sw-cw)/2,oy=(sh-ch)/2,lean=TILT*H,span=W+lean,i;
   function x(u,y){return u*span-lean*y}
   for(i=0;i<N;i++){if(e[i+1]-e[i]<.0005)continue;var sx=(i%2)*sw,sy=(i/2|0)*sh;cx.save();cx.beginPath();cx.moveTo(x(e[i],0),0);cx.lineTo(x(e[i+1],0),0);cx.lineTo(x(e[i+1],1),H);cx.lineTo(x(e[i],1),H);cx.clip();cx.drawImage(src,sx+ox+.5,sy+oy+.5,cw-1,ch-1,0,0,W,H);cx.restore()}
@@ -64,7 +64,7 @@ function fetchStreet(){if(asked)return;asked=true;var small=innerWidth<900,left=
     try{world=StreetScene.start(stage,{still:still,small:small,changed:mark})}catch(e){return}   // without WebGL 2 the picture behind stays
     if(wish>0)world.choose(wish,true);
     new IntersectionObserver(function(l){world.run(l[0].isIntersecting)},{threshold:.1}).observe(stage);
-    new IntersectionObserver(function(l,o){if(!l[0].isIntersecting)return;o.disconnect();script("street_b.js",function(){world.more();if(!small)script("street_c.js",function(){world.more()})})},{rootMargin:"150%"}).observe(stage)}
+    new IntersectionObserver(function(l,o){if(!l[0].isIntersecting)return;o.disconnect();script("street_scan.js",function(){world.rings()});script("street_b.js",function(){world.more();if(!small)script("street_c.js",function(){world.more()})})},{rootMargin:"150%"}).observe(stage)}
   script("street_a.js",ready);script("street.js",ready)}
 addEventListener("load",function(){setTimeout(fetchStreet,1200)});
 new IntersectionObserver(function(l,o){if(l[0].isIntersecting){o.disconnect();fetchStreet()}},{rootMargin:"150%"}).observe(stage);
@@ -119,10 +119,10 @@ function slip(k){page=k;var s=slips[k],few=s[1].some(function(l){return !l[1]});
 function fit(){var i=$("img",van),v=$("svg",van),w=van.clientWidth,h=i.clientHeight,z=Math.max(w/840,h/630);v.style.cssText="width:"+840*z+"px;height:"+630*z+"px;left:"+(w-840*z)*.78+"px;top:"+(h-630*z)*.5+"px"}
 if(slips.length){names.forEach(function(b,k){b.onclick=function(){mine6=true;slip(k)}});slip(0);fit();addEventListener("resize",fit);$("img",van).addEventListener("load",fit);new IntersectionObserver(function(l){near6=l[0].isIntersecting;fit()},{threshold:.4}).observe($(".written"));if(!still)setInterval(function(){if(near6&&!mine6&&!document.hidden)slip((page+1)%slips.length)},3200)}
 
-/* the days nobody wants to record: the film, and under it what the car wrote down. While time stands still the recording waits */
+/* the days nobody wants to record: the film, and under it what the car wrote down. Where a film stands still (swing), the recording waits */
 var days=window.MOMENTS||{},scr=$(".view"),calls=all(".calls button"),tr=$("#trace"),onair=false,hold=false,FPS=24,ahead=null;
 function clip(){return $(".now",scr)}
-function when(v,m){var f=v.currentTime*FPS;return f<m.pre?f:f<m.pre+m.swing?m.pre:Math.min(m.rows.length-1,f-m.swing)}
+function when(v,m){var f=v.currentTime*FPS,s=m.swing||0;return f<m.pre?f:f<m.pre+s?m.pre:Math.min(m.rows.length-1,f-s)}
 function call(n){var a=clip(),b=$('[data-case="'+n+'"]',scr);if(a===b){b.currentTime=0;play(b);return}all("video",scr).forEach(function(v){v.classList.remove("was","in")});a.classList.remove("now");a.classList.add("was");b.classList.add("now","in");a.pause();if(b.currentTime)b.currentTime=0;if(onair)play(b);calls.forEach(function(c){c.setAttribute("aria-pressed",c.dataset.case===n)});if(small){var c=$('.calls [aria-pressed=true]');c.parentNode.scrollTo({left:c.offsetLeft-20,behavior:still?"auto":"smooth"})}warm()}
 function warm(){var k=calls.findIndex(function(c){return c.getAttribute("aria-pressed")==="true"}),v=$('[data-case="'+calls[(k+1)%calls.length].dataset.case+'"]',scr);if(!v.getAttribute("src")){v.preload="auto";v.src=reel(v.dataset.film)}}   // the next one is ready before it is asked for
 calls.forEach(function(c){c.onclick=function(){call(c.dataset.case)};c.addEventListener("pointerenter",function(){var v=$('[data-case="'+c.dataset.case+'"]',scr);if(!v.getAttribute("src")){v.preload="auto";v.src=reel(v.dataset.film)}})});
@@ -131,11 +131,10 @@ function chart(){var v=clip(),m=days[v.dataset.case];if(!m)return;var d=Math.min
   var n=m.rows.length-1,t=when(v,m),i=Math.floor(t),r=m.rows[i],top=[60,12],x=function(k){return 8+k/n*(W-16)},y=function(q,s){return H-12-Math.min(1,q/top[s])*(H-26)},s,k;
   c.fillStyle="#2c323a";c.fillRect(8,H-12,W-16,1);c.lineJoin="round";c.lineWidth=2.5;
   for(s=1;s>=0;s--)[0,1].forEach(function(past){c.beginPath();for(k=past?0:i;k<=(past?i:n);k++)c.lineTo(x(k),y(m.rows[k][s],s));if(past)c.lineTo(x(t),y(m.rows[i][s],s));c.strokeStyle=(s?"rgba(255,255,255,":"rgba(255,184,28,")+(past?1:.3)+")";c.stroke()});
-  c.fillStyle="rgba(255,255,255,.5)";c.fillRect(x(m.pre)-.5,8,1,H-20);c.fillStyle="#fff";c.fillRect(x(t)-1,4,2,H-16);var f=v.currentTime*FPS;
-  if(f>=m.pre&&f<m.pre+m.swing){var z=(f-m.pre)/m.swing;c.font="500 13px Archivo,sans-serif";c.textBaseline="top";var w=c.measureText("Time stands still").width,l=x(t)+14+w>W?x(t)-26-w:x(t)+26;c.beginPath();c.arc(x(t),12,8,0,7);c.fillStyle="#0f1216";c.fill();c.beginPath();c.arc(x(t),12,7,-1.571,-1.571+6.283*z);c.strokeStyle="#ffb81c";c.lineWidth=3;c.stroke();c.fillStyle="#fff";c.fillText("Time stands still",l-10,5)}
+  c.fillStyle="rgba(255,255,255,.5)";c.fillRect(x(m.pre)-.5,8,1,H-20);c.fillStyle="#fff";c.fillRect(x(t)-1,4,2,H-16);
   $("#kmh").textContent=Math.round(r[0]);$("#near").textContent=r[1]<10?r[1].toFixed(1):Math.round(r[1]);tr.setAttribute("aria-valuenow",Math.round(t/n*100));tr.setAttribute("aria-valuetext",Math.round(r[0])+" km/h, "+r[1]+" m to the nearest road user")}
 function tick(){if(!onair)return;chart();requestAnimationFrame(tick)}
-function seek(q){var v=clip(),m=days[v.dataset.case];if(!m||!v.duration)return;var k=Math.max(0,Math.min(1,q))*(m.rows.length-1),t=(k<=m.pre?k:k+m.swing)/FPS;ahead=Math.min(v.duration-.05,t);if(!v.seeking){v.currentTime=ahead;ahead=null}v.onseeked=function(){if(ahead!==null){v.currentTime=ahead;ahead=null}}}
+function seek(q){var v=clip(),m=days[v.dataset.case];if(!m||!v.duration)return;var k=Math.max(0,Math.min(1,q))*(m.rows.length-1),t=(k<=m.pre?k:k+(m.swing||0))/FPS;ahead=Math.min(v.duration-.05,t);if(!v.seeking){v.currentTime=ahead;ahead=null}v.onseeked=function(){if(ahead!==null){v.currentTime=ahead;ahead=null}}}
 function put(e){var r=tr.getBoundingClientRect();seek((e.clientX-r.left-8)/(r.width-16))}
 tr.onpointerdown=function(e){hold=true;clip().pause();tr.setPointerCapture(e.pointerId);put(e)};tr.onpointermove=function(e){if(hold)put(e)};tr.onpointerup=tr.onpointercancel=function(){if(!hold)return;hold=false;play(clip())};
 tr.onkeydown=function(e){var g={ArrowLeft:-.02,ArrowRight:.02}[e.key];if(g){e.preventDefault();seek(tr.getAttribute("aria-valuenow")/100+g)}};

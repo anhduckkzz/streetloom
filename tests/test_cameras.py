@@ -40,7 +40,7 @@ def test_flow_leads_to_the_picture_before():
         x, y = grid(c); f = b["flow"][i][0]; px, py = np.floor(x - f[..., 0]).astype(int), np.floor(y - f[..., 1]).astype(int); ids = b["instance"][i][0]; ok = (px >= 0) & (py >= 0) & (px < c["width"]) & (py < c["height"]) & (ids > 0) & (b["semantic"][i][0] != 9)
         hit = a["instance"][i][0][py[ok], px[ok]] == ids[ok]; assert ok.mean() > .3 and hit.mean() > .95, hit.mean(); assert np.abs(f[ok]).max() > 5
 def test_nothing_moves_nothing_flows():
-    env = run([dict(x=1.2)], steps=3, outputs=("flow", "events", "normal"), vehicles=0, pedestrians=0); env.world().ego.set_speed(0.); env.step([[-1, 0]]); env.step([[-1, 0]]); o = env.step([[-1, 0]])[0]
+    env = run([dict(x=1.2)], steps=3, outputs=("flow", "events", "normal"), vehicles=0, pedestrians=0); env.world().ego.set_speed(0.); [env.step([[-1, 0]], images=False) for _ in range(60)]; env.step([[-1, 0]]); o = env.step([[-1, 0]])[0]   # its springs come to rest first
     assert np.abs(o["flow"]).max() < .01 and (o["events"] != 0).mean() < 1e-3
 def test_normals_agree_with_depth():
     env = run([dict(x=1.2)], outputs=("normal", "depth", "instance", "semantic")); o = env.step()[0]; n = o["normal"][0, 0] / 127.; z = o["depth"][0, 0]; c = env.camera_list[0]; p = (rays(c, z) - [c["x"], c["y"], c["z"]]) @ streetloom.cameras.axes(c).T; d = np.cross(p[1:, :-1] - p[:-1, :-1], p[:-1, 1:] - p[:-1, :-1]); d /= np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-12)

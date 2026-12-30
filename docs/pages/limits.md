@@ -5,16 +5,16 @@ description: What is simplified or missing, so that you can judge what a result 
 
 - The default city is a grid of right-angled junctions on flat ground. `region` has the variety.
 - Land beside the roads rolls gently. There are no mountains.
-- Dirt roads look like dirt and drive like asphalt. Ferries sail but take no cars.
+- Ferries sail but take no cars.
 - Maps from OpenStreetMap have no ground heights and invented houses. Very short distances between junctions cause trouble: cars there brush each other now and then.
 - All worlds of one environment share a map.
 
 ## Traffic
 
 - People do not avoid each other.
-- Others follow their lanes until they are hit. Only your own car has a model of tyres and engine.
+- Others follow their lanes until they are hit. Only your own car has wheels, springs and an engine that are worked out, and only while you drive it. Others brake on ice as well as on asphalt.
 - In bends too tight for two long vehicles the later one waits. Rarely, they still brush.
-- Riders and people who fall go through prepared poses. Cars do not dent or roll over.
+- Cars roll over but do not dent, and nothing breaks off.
 
 ## Pictures
 
@@ -23,7 +23,7 @@ description: What is simplified or missing, so that you can judge what a result 
 - With `quality="light"` street lamps and headlamps cast no shadows. Otherwise the two strongest at each point do.
 - The looks of cameras are set by eye, not measured on one device. JPEG stands in for all compression; there are no artefacts of video codecs.
 - Fisheye pictures are resampled from ordinary projections.
-- Pictures are taken at one instant. There is no rolling shutter.
+- A rolling shutter bends the finished picture along the motion of each pixel. What was hidden at the middle of the exposure stays unknown. Labels are those of that middle.
 
 ## Labels and maps
 
@@ -37,8 +37,9 @@ description: What is simplified or missing, so that you can judge what a result 
 ## Sensors
 
 - Events are computed once per step.
-- Radar rays travel straight, without echoes over several surfaces.
-- `imu` has no noise, and there is no GNSS. A few lines in a [sensor plugin](plugins) add either.
+- A LiDAR pulse is six rays, and light is thrown on once at most. Two LiDARs do not disturb each other.
+- Radar is made of points, not of waves: no antenna pattern, no raw signal.
+- The errors of [satellite receivers](vehicle-sensors) do not depend on houses nearby.
 
 ## Platforms
 

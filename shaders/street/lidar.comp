@@ -1,5 +1,5 @@
 #version 460
-// LiDAR and radar: one ray per measurement against the static city and the moving actors.
+// LiDAR and radar: rays against the static city and the moving actors. An exact sensor has one ray per measurement; a real one (WAVE) a cone of light whose echoes add up.
 #extension GL_GOOGLE_include_directive : require
 #define NO_PC
 #include "common.glsl"
@@ -8,11 +8,11 @@ layout(set = 0, binding = 0) uniform sampler smp;
 layout(set = 0, binding = 1) uniform texture2D tex[];
 #define SENSOR
 #include "rays.glsl"
-const uint MATERIAL = 1u, AIR = 2u, SWEEP = 4u; const float PI = 3.14159265;
+const uint MATERIAL = 1u, AIR = 2u, SWEEP = 4u, OWN = 8u, BOUNCE = 16u, WAVE = 32u; const float PI = 3.14159265;
 struct Spot { vec4 r0, r1, r2, origin, moving, q0, q1, q2; vec3 air; uint seed; };          // axes, origins; q: axes one step ago, w = way since then; air: extinction per metre, rain, wetness
 layout(buffer_reference, scalar) readonly buffer Spots { Spot v[]; };
 layout(buffer_reference, scalar) readonly buffer Angles { float v[]; };
-struct Sensor { Spots spots; Angles beams; uint kind, rays, steps, first; float start, fov, tall, range, noise, drop, reach; uint traits; };
+struct Sensor { Spots spots; Angles beams; uint kind, rays, steps, first; float start, fov, tall, range, noise, drop, reach; uint traits; float near, wide, high, stray, grain, jitter; uint returns, pad; };
 layout(buffer_reference, scalar) readonly buffer Sensors { Sensor v[]; };
 layout(push_constant, scalar) uniform PC { Globals g; Lidar l; uint k, pad; } pc;
 uint luck; float chance() { luck = hash(luck * 747796405u + 2891336453u); return (float(luck >> 8) + 0.5) / 16777216.0; }
@@ -26,39 +26,115 @@ float shine(Material m, uint seed, float wet) {
 }
 // How strongly each kind of surface echoes a radar: metal most, the ground seen at a grazing angle hardly at all.
 float echo(Material m, float c) { if (m.cls >= 14u && m.cls <= 19u) return 1.0; switch (m.cls) { case 5u: case 6u: case 7u: case 8u: case 28u: return 0.8; case 12u: case 13u: return 0.45; case 3u: case 4u: return 0.25 + 0.5 * c; case 9u: return 0.15; case 1u: case 2u: case 10u: case 24u: return 0.5 * c * c; case 23u: return 0.1 * c * c; default: return 0.3; } }
+Globals g; Lidar l; Sensor s; Spot p; float now; vec3 o, om, back; bool sweep;             // back: how far the sensor still was from where it ends up
+// What one ray meets: how far, what it is, how it moves during the step, and which way the surface faces.
+struct Met { bool hit; float t; uint inst, mat; vec3 local, move, n; };
+vec3 out_of(vec3 u, bool end) { vec3 d = vec3(dot(p.r0.xyz, u), dot(p.r1.xyz, u), dot(p.r2.xyz, u)); return sweep && !end ? normalize(mix(vec3(dot(p.q0.xyz, u), dot(p.q1.xyz, u), dot(p.q2.xyz, u)), d, now)) : d; }
+// `a` in the city, `b` the same place among the moving actors.
+Met shoot(vec3 a, vec3 b, vec3 d, float most) {
+    Found f = Found(most, NONE, 0, vec3(0)); trace(g, l, l.still, OTHERS, a, d, f);
+    if (l.size > 0.0) {                                                   // near the seam of a repeating city, look from the other side as well
+        const float EDGE = 40.0; vec2 x = a.xy, y = x + d.xy * f.t; ivec2 to = ivec2(greaterThan(max(x, y), vec2(l.size - EDGE))) - ivec2(lessThan(min(x, y), vec2(EDGE)));
+        if (to.x != 0) trace(g, l, l.still, OTHERS, a - vec3(float(to.x) * l.size, 0, 0), d, f); if (to.y != 0) trace(g, l, l.still, OTHERS, a - vec3(0, float(to.y) * l.size, 0), d, f);
+        if (to.x != 0 && to.y != 0) trace(g, l, l.still, OTHERS, a - vec3(vec2(to) * l.size, 0), d, f);
+    }
+    uint slice = min(uint(now * l.slices), uint(l.slices) - 1u); trace(g, l, l.moving, sweep ? SLICE << slice : OTHERS, b, d, f);
+    Met m = Met(f.inst != NONE, f.t, f.inst, f.mat, f.local, vec3(0), vec3(0)); if (!m.hit) return m;
+    Instance q = g.instances.v[f.inst]; m.n = facing(q, f.mat);
+    if (f.inst >= g.statics && uint64_t(g.before) != 0ul) { Rows r = g.before.v[f.inst - g.statics]; vec4 h = vec4(f.local, 1); m.move = xform(q, f.local) - vec3(dot(r.r0, h), dot(r.r1, h), dot(r.r2, h)); }
+    if (sweep && f.inst >= g.statics) { float late = now - (float(slice) + 0.5) / l.slices, far = length(m.move) * abs(late) * 4.0, c = dot(d, m.n); m.t = clamp(f.t + late * dot(m.move, m.n) / (c < 0.0 ? min(c, -0.02) : max(c, 0.02)), f.t - far, f.t + far); }
+    return m;
+}
+uvec2 tag_of(Met m) { Instance q = g.instances.v[m.inst]; uint c = g.materials.v[m.mat & 0xfffu].cls; return uvec2(c, q.object_id + (on_arm(c, m.inst, g.statics, g.meshes.v[mesh_of(m.inst, g.statics, q)], m.local.y) ? g.posts >> 8 : 0u)); }
+float shine_of(Met m, Material a, float c) { return shine(a, m.inst >= g.statics ? g.instances.v[m.inst].seed & 1023u : g.instances.v[m.inst].seed, p.air.z) * (a.cls == 8u ? 0.6 + 0.4 * c : 0.15 + 0.85 * c); }
+float fresnel(float c, float f0) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
+
+// A real LiDAR. The light leaves as a narrow cone: five rays, and one from the weak halo round it, which only a mirror for headlights sends back. Their echoes arrive one after the other; those closer than
+// the pulse is long run together into one point between the two surfaces. A smooth surface, wet asphalt above all, throws part of the light on: what it meets then appears behind the mirror.
+const int PARTS = 7; const float PULSE = 0.35; const float RETRO = 25.0;
+struct Part { float t, e, shown; uvec2 tag; };
+void wave(vec3 u, uint beam, uint k, uint gap, uint turn) {
+    Part part[PARTS]; int n = 0; float murk = (s.traits & AIR) != 0 ? p.air.x : 0.0, rain = (s.traits & AIR) != 0 ? p.air.y : 0.0, wet = p.air.z; vec3 side = normalize(vec3(-u.y, u.x, 0) + vec3(0, 1e-6, 0)), up = cross(u, side); bool lit = (s.traits & MATERIAL) != 0;
+    float a = 2.0 * PI * chance(), far = 1.4 + 2.2 * chance(); const vec3 at[6] = vec3[](vec3(0, 0, 0.36), vec3(0.32, 0.32, 0.16), vec3(-0.32, 0.32, 0.16), vec3(0.32, -0.32, 0.16), vec3(-0.32, -0.32, 0.16), vec3(0, 0, 0.012));
+    int rays = s.wide + s.high > 0.0 ? 6 : 1; bool sign_ = false;
+    for (int i = 0; i < rays; i++) {
+        vec2 h = i == 5 ? 0.5 * far * vec2(cos(a), sin(a)) : at[i].xy; float w = rays == 1 ? 1.0 : at[i].z; vec3 v = normalize(u + side * (h.x * s.wide) + up * (h.y * s.high)), d = out_of(v, false); if (i == 5 && sign_) break;
+        Met m = shoot(o, om, d, s.range);
+        if ((s.traits & OWN) != 0) {                                          // the car it stands on, which moves along with it
+            Found f = Found(m.t, NONE, 0, vec3(0)); vec3 e = out_of(v, true); trace(g, l, l.moving, 2u, p.moving.xyz, e, f); if (f.inst != NONE) { m = Met(true, f.t, f.inst, f.mat, f.local, vec3(0), facing(g.instances.v[f.inst], f.mat)); d = e; }
+        }
+        if (!m.hit) continue; Material q = g.materials.v[m.mat & 0xfffu]; float c = abs(dot(m.n, d)), left = exp(-2.0 * murk * m.t), r = lit ? shine_of(m, q, c) : 0.5; bool retro = q.cls == 8u; if (i == 5 && !retro) break; if (i == 0) sign_ = retro;
+        bool glass = (q.flags & M_GLASS) != 0; float film = glass ? 1.0 : q.cls == 23u ? 1.0 : q.cls <= 2u || q.cls == 24u ? smoothstep(0.35, 0.95, wet) : 0.0, away = film > 0.0 && (s.traits & BOUNCE) != 0 ? film * fresnel(c, glass ? 0.05 : 0.02) : 0.0;
+        float e = r * (1.0 - away) * (1.0 - away) * left; part[n++] = Part(m.t, w * (retro ? RETRO * e : e), w * e, tag_of(m));
+        if (i == 0 && away > 0.12 && m.t < s.range) {                          // on by way of the mirror, and back the same way
+            vec3 v2 = reflect(d, dot(m.n, d) < 0.0 ? m.n : -m.n), go = d * m.t; Met b = shoot(o + go + v2 * 0.02, om + go + v2 * 0.02, v2, s.range - m.t);
+            if (b.hit) { Material z = g.materials.v[b.mat & 0xfffu]; float r2 = (lit ? shine_of(b, z, abs(dot(b.n, v2))) : 0.5) * away * away * exp(-2.0 * murk * (m.t + b.t)); part[n++] = Part(m.t + b.t, r2 * (z.cls == 8u ? RETRO : 1.0), r2, tag_of(b)); }
+        }
+    }
+    // The strongest echo, then the last of the others that is strong enough, or the strongest of them where the last is the strongest.
+    Part got[2]; got[0].e = got[1].e = 0.0; float x[2] = float[](0.0, 0.0);
+    for (int j = 0; j < 2; j++) {
+        float best = 0.0; int top = -1;
+        for (int i = 0; i < n; i++) {
+            if (j == 1 && x[0] > 0.0 && abs(part[i].t - got[0].t) < 2.0 * PULSE) continue; float sum = 0.0; for (int q = 0; q < n; q++) { if (j == 1 && x[0] > 0.0 && abs(part[q].t - got[0].t) < 2.0 * PULSE) continue; float f = (part[q].t - part[i].t) / PULSE; sum += part[q].e / max(part[q].t * part[q].t, 0.25) * exp(-f * f); }
+            if (sum > best) { best = sum; top = i; }
+        }
+        if (top < 0) break; float sum = 0.0, t = 0.0, e = 0.0, w = 0.0, most = 0.0; uvec2 tag = part[top].tag;
+        for (int q = 0; q < n; q++) { if (j == 1 && x[0] > 0.0 && abs(part[q].t - got[0].t) < 2.0 * PULSE) continue; float f = (part[q].t - part[top].t) / PULSE, b = part[q].e / max(part[q].t * part[q].t, 0.25) * exp(-f * f); sum += b; t += b * part[q].t; e += part[q].shown * exp(-f * f); if (b > most) { most = b; tag = part[q].tag; } }
+        float snr = lit ? 10.0 * s.reach * s.reach * sum * exp(0.35 * normal()) : 100.0;   // the light speckles
+        if (!(chance() < 1.0 - exp(-0.6931 * snr * snr)) || s.drop > 0.0 && chance() < s.drop) break;
+        got[j] = Part(t / sum, sum, clamp(e, 0.004, 1.0), tag); x[j] = snr;
+    }
+    // Drops and fog close to the sensor send some light back themselves.
+    if (rain + murk > 0.0) { float near = 0.6 - log(chance()) * mix(4.0, 9.0, chance()); if (chance() < 0.025 * rain + min(2.5 * murk, 0.08) && (x[0] == 0.0 || near < got[0].t)) { if (x[1] == 0.0) { got[1] = got[0]; x[1] = x[0]; } got[0] = Part(near, 1.0, 0.02 + 0.06 * chance(), uvec2(0)); x[0] = 4.0; } }
+    if (x[0] == 0.0 && x[1] > 0.0) { got[0] = got[1]; x[0] = x[1]; x[1] = 0.0; }
+    if (x[0] == 0.0 && s.stray > 0.0 && chance() < s.stray) { got[0] = Part(s.near + (0.6 * s.range - s.near) * chance(), 1.0, 0.004 + 0.02 * chance(), uvec2(0)); x[0] = 1.0; }   // daylight taken for an echo
+    luck = hash(beam * 7919u ^ pc.k * 104729u); float bias = 0.4 * s.noise * normal(); luck = turn;                // every channel is a little off in its own way
+    for (uint j = 0u; j < s.returns; j++) {
+        uint to = k + j * gap; if (x[j] == 0.0) { l.points.v[to] = vec4(0); l.tags.v[to] = uvec2(0); continue; }
+        float t = got[j].t + bias + s.noise * min(0.55 + 0.45 / sqrt(max(x[j], 0.04)), 2.5) * normal(); if (s.grain > 0.0) t = round(t / s.grain) * s.grain;
+        bool ok = t >= max(s.near, 0.05) && t <= s.range; l.points.v[to] = ok ? vec4(u * t, got[j].shown) : vec4(0); l.tags.v[to] = ok ? got[j].tag : uvec2(0);
+    }
+}
+
 void main() {
-    Globals g = pc.g; Lidar l = pc.l; Sensor s = Sensors(l.sensors).v[pc.k]; uint i = gl_GlobalInvocationID.x, w = gl_WorkGroupID.y; if (i >= s.rays) return;
-    Spot p = s.spots.v[w]; uint k = s.first + w * s.rays + i; luck = hash(i * 2654435761u ^ hash(p.seed ^ pc.k * 0x9e3779b9u)); bool radar = s.kind == 1u, sweep = (s.traits & SWEEP) != 0; float az, el, now = 1.0;
+    g = pc.g; l = pc.l; s = Sensors(l.sensors).v[pc.k]; uint i = gl_GlobalInvocationID.x, w = gl_WorkGroupID.y; if (i >= s.rays) return;
+    p = s.spots.v[w]; uint k = s.first + w * s.rays * s.returns + i; luck = hash(i * 2654435761u ^ hash(p.seed ^ pc.k * 0x9e3779b9u)); bool radar = s.kind == 1u, real = (s.traits & WAVE) != 0; sweep = (s.traits & SWEEP) != 0; float az, el; now = 1.0;
     if (radar) { float r = chance(), a = 2.0 * PI * chance(); az = 0.5 * s.fov * r * cos(a); el = 0.5 * s.tall * r * sin(a); }
-    else { float c = (float(i % s.steps) + 0.5) / float(s.steps); az = c * s.fov - s.start; el = s.beams.v[i / s.steps]; if (sweep) now = c; }   // clockwise
-    vec3 u = vec3(cos(el) * cos(az), -cos(el) * sin(az), sin(el)), d = vec3(dot(p.r0.xyz, u), dot(p.r1.xyz, u), dot(p.r2.xyz, u)), way = vec3(p.q0.w, p.q1.w, p.q2.w), o = p.origin.xyz, om = p.moving.xyz;
-    if (sweep) { d = normalize(mix(vec3(dot(p.q0.xyz, u), dot(p.q1.xyz, u), dot(p.q2.xyz, u)), d, now)); o -= way * (1.0 - now); om -= way * (1.0 - now); }
+    else { uint b = i / s.steps; float c = (float(i % s.steps) + 0.5) / float(s.steps); az = c * s.fov - s.start + s.beams.v[s.rays / s.steps + b]; el = s.beams.v[b]; if (s.jitter > 0.0) { az += s.jitter * normal(); el += 0.5 * s.jitter * normal(); } if (sweep) now = c; }   // clockwise
+    vec3 u = vec3(cos(el) * cos(az), -cos(el) * sin(az), sin(el)), d = out_of(u, false), way = vec3(p.q0.w, p.q1.w, p.q2.w); o = p.origin.xyz; om = p.moving.xyz;
+    if (sweep) { o -= way * (1.0 - now); om -= way * (1.0 - now); }
+    if (real && !radar) { wave(u, i / s.steps, k, s.rays, luck); return; }
     float most = s.range; if (radar && s.start > 0.0) {                    // sees less far to the sides
         uint n = uint(s.start), j = 1u; float a = abs(az); while (j < n && s.beams.v[j] < a) j++; most = min(most, a <= s.beams.v[0] || n < 2u ? s.beams.v[n] : j == n ? s.beams.v[2u * n - 1u] : mix(s.beams.v[n + j - 1u], s.beams.v[n + j], (a - s.beams.v[j - 1u]) / (s.beams.v[j] - s.beams.v[j - 1u])));
     }
-    Found f = Found(most, NONE, 0, vec3(0)); trace(g, l, l.still, OTHERS, o, d, f);
-    if (l.size > 0.0) {                                                   // near the seam of a repeating city, look from the other side as well
-        const float EDGE = 40.0; vec2 a = o.xy, b = a + d.xy * f.t; ivec2 to = ivec2(greaterThan(max(a, b), vec2(l.size - EDGE))) - ivec2(lessThan(min(a, b), vec2(EDGE)));
-        if (to.x != 0) trace(g, l, l.still, OTHERS, o - vec3(float(to.x) * l.size, 0, 0), d, f); if (to.y != 0) trace(g, l, l.still, OTHERS, o - vec3(0, float(to.y) * l.size, 0), d, f);
-        if (to.x != 0 && to.y != 0) trace(g, l, l.still, OTHERS, o - vec3(vec2(to) * l.size, 0), d, f);
-    }
-    uint slice = min(uint(now * l.slices), uint(l.slices) - 1u); trace(g, l, l.moving, sweep ? SLICE << slice : OTHERS, om, d, f);
-    float rain = (s.traits & AIR) != 0 ? p.air.y : 0.0, murk = (s.traits & AIR) != 0 ? p.air.x : 0.0; bool hit = f.inst != NONE; float t = f.t, strength = 0.0, speed = 0.0; uvec2 tag = uvec2(0);
+    Met m = shoot(o, om, d, most); float rain = (s.traits & AIR) != 0 ? p.air.y : 0.0, murk = (s.traits & AIR) != 0 ? p.air.x : 0.0; bool hit = m.hit; float t = m.t, strength = 0.0, speed = 0.0, faint = 1.0; uvec2 tag = uvec2(0);
     if (hit) {
-        Instance q = g.instances.v[f.inst]; Material m = g.materials.v[f.mat & 0xfffu]; vec3 n = facing(q, f.mat); float c = abs(dot(n, d)); tag = uvec2(m.cls, q.object_id + (on_arm(m.cls, f.inst, g.statics, g.meshes.v[mesh_of(f.inst, g.statics, q)], f.local.y) ? g.posts >> 8 : 0u));
-        vec3 move = vec3(0); if (f.inst >= g.statics && uint64_t(g.before) != 0ul) { Rows b = g.before.v[f.inst - g.statics]; vec4 h = vec4(f.local, 1); move = xform(q, f.local) - vec3(dot(b.r0, h), dot(b.r1, h), dot(b.r2, h)); }
-        if (sweep && f.inst >= g.statics) { float late = now - (float(slice) + 0.5) / l.slices, most = length(move) * abs(late) * 4.0; t = clamp(t + late * dot(move, n) / (dot(d, n) < 0.0 ? min(dot(d, n), -0.02) : max(dot(d, n), 0.02)), t - most, t + most); }
-        speed = dot(move - way, d) / l.dt;
-        if (radar) { strength = 1.0; if ((s.traits & MATERIAL) != 0) { float e = echo(m, c), x = e * pow(s.reach / max(t, 1.0), 2.0); strength = min(e, 1.0); hit = chance() < 1.0 - exp(-0.7 * x * x); } }
+        Material a = g.materials.v[m.mat & 0xfffu]; float c = abs(dot(m.n, d)); tag = tag_of(m); speed = dot(m.move - way, d) / l.dt;
+        if (radar) {
+            strength = 1.0; float e = echo(a, c); bool person = a.cls == 12u || a.cls == 13u || a.cls == 19u;
+            if ((s.traits & BOUNCE) != 0) {                                // metal and walls are mirrors for a radar: what it sees in them seems to stand behind them
+                bool mirror = a.cls >= 14u && a.cls <= 18u || a.cls >= 3u && a.cls <= 6u || a.cls == 28u; float share = a.cls >= 14u && a.cls <= 18u || a.cls == 28u ? 0.35 : 0.22;
+                if (mirror && chance() < share) {
+                    vec3 n = dot(m.n, d) < 0.0 ? m.n : -m.n, d2 = reflect(d, n), go = d * t; Met b = shoot(o + go + d2 * 0.03, om + go + d2 * 0.03, d2, most - t);
+                    if (b.hit) { Material z = g.materials.v[b.mat & 0xfffu]; float e2 = echo(z, abs(dot(b.n, d2))); if (e2 > 0.7) { speed = (dot(b.move, d2) + dot(m.move, n) * dot(d - d2, n) - dot(way, d)) / l.dt; t += b.t; tag = tag_of(b); e = e2 * 0.5; } }
+                }
+            }
+            if (real && m.inst >= g.statics && t == m.t) { float v = length(m.move) / l.dt; if (person) speed += min(v, 3.0) * 0.55 * normal() * step(0.2, v); else if (a.cls >= 14u && a.cls <= 18u && (a.flags & M_PAINT) == 0 && m.local.y < 0.65 && chance() < 0.4) speed += v * (2.0 * chance() - 1.0) * 0.9 * abs(c); }   // legs swing, wheels turn: their top is twice as fast as the car, their foot stands still
+            if ((s.traits & MATERIAL) != 0) { float x = e * pow(s.reach / max(t, 1.0), 2.0); strength = min(e, 1.0); hit = chance() < 1.0 - exp(-0.7 * x * x); faint = min(0.7 + 0.3 / sqrt(max(x, 0.02)), 2.5); }
+        }
         else if ((s.traits & MATERIAL) != 0) {
-            float r = shine(m, f.inst >= g.statics ? q.seed & 1023u : q.seed, p.air.z) * (m.cls == 8u ? 0.6 + 0.4 * c : 0.15 + 0.85 * c), left = exp(-2.0 * murk * t), x = r * 10.0 * left * pow(s.reach / max(t, 1.0), 2.0); strength = clamp(r * left, 0.004, 1.0); hit = chance() < 1.0 - exp(-0.6931 * x * x);   // x: signal over the weakest that is noticed half the time
+            float r = shine_of(m, a, c), left = exp(-2.0 * murk * t), x = r * 10.0 * left * pow(s.reach / max(t, 1.0), 2.0); strength = clamp(r * left, 0.004, 1.0); hit = chance() < 1.0 - exp(-0.6931 * x * x);   // x: signal over the weakest that is noticed half the time
         } else { strength = exp(-0.004 * t); if (murk > 0.0) { float left = exp(-2.0 * murk * t); strength *= left; hit = chance() < left * (2.0 - left); } }
         if (s.drop > 0.0 && chance() < s.drop) hit = false;
     }
     if (!radar && rain + murk > 0.0) {                                    // drops and fog close to the sensor send some light back themselves
         float near = 0.6 - log(chance()) * mix(4.0, 9.0, chance()); if (chance() < 0.025 * rain + min(2.5 * murk, 0.08) && near < t) { hit = true; t = near; tag = uvec2(0); strength = 0.02 + 0.06 * chance(); }
     }
+    if (radar && !hit && s.stray > 0.0 && chance() < s.stray) { hit = true; t = 2.0 + (0.8 * most - 2.0) * chance(); speed = 12.0 * normal(); tag = uvec2(0); }   // noise taken for an echo
+    if (hit && t < s.near) hit = false;
     if (!hit) { l.points.v[k] = vec4(0); l.tags.v[k] = uvec2(0); return; }
-    if (s.noise > 0.0) { t = max(t + s.noise * normal(), 0.05); if (radar) { az += 0.0052 * normal(); el += 0.0052 * normal(); speed += 0.1 * normal(); } }
+    if (s.noise > 0.0) { t = max(t + s.noise * (radar && real ? faint : 1.0) * normal(), 0.05); if (radar) { float wide = real ? faint / max(cos(az), 0.3) : 1.0; az += 0.0052 * wide * normal(); el += 0.0052 * wide * (real ? 2.5 : 1.0) * normal(); speed += 0.1 * normal(); } }
+    if (s.grain > 0.0) { t = round(t / s.grain) * s.grain; if (radar) speed = round(speed / 0.1) * 0.1; }
     l.points.v[k] = radar ? vec4(speed, -az, el, t) : vec4(u * t, strength); l.tags.v[k] = tag;
 }

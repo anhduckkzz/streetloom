@@ -1,8 +1,11 @@
-//! The labels in space: LiDAR points gathered along the way, a box round everything that moves, and the lane map. On the CPU, like the voxels.
+//! What a LiDAR sees, one turn at a time or gathered along the way, a box round everything that moves, and the lane map. On the CPU, like the voxels.
 use std::{collections::HashSet, sync::atomic::{AtomicU64, Ordering::Relaxed}};
-use streetloom::{engine::{Engine, Thing}, lidar::Ranger, net::wrap, sim::frame};
+use streetloom::{engine::{Engine, Thing}, lidar::{Ranger, AIR, BOUNCE, MATERIAL, OWN, WAVE}, net::wrap, sim::frame};
 
+/// Gathers a map: every beam of its own height, and nothing of the car itself.
 pub fn sensor() -> Ranger { Ranger { range: 90.0, reach: 90.0, ..Ranger::lidar(96, 1024, -24.0, 14.0) } }
+/// The 64 beams of the LiDAR that most recordings on the road were made with, with all that a real one adds: circles on the ground, the car in the middle, shadows, lost and stray points.
+pub fn live() -> Ranger { Ranger { beams: (0..32).map(|i| 2.0 - i as f32 / 3.0).chain((0..32).map(|i| -8.83 - i as f32 / 2.0)).collect(), steps: 2048, range: 120.0, reach: 70.0, noise: 0.02, drop: 0.03, traits: MATERIAL | AIR | OWN | BOUNCE | WAVE, near: 0.3, cone: [3.0, 1.5], stray: 1e-4, grain: 0.004, jitter: 0.01, ..Ranger::lidar(64, 2048, 0.0, 0.0) } }
 const NIGHT: u32 = 0x10141b;
 /// Points further than this from the car are forgotten; a cell keeps one of them.
 const KEEP: f64 = 160.0; const CELL: f64 = 0.11; const MOST: usize = 2_600_000;
@@ -20,19 +23,21 @@ pub fn own(id: u32) -> u32 { let h = id.wrapping_mul(0x9E37_79B1); let h = h ^ h
     [5.0, 3.0, 1.0].iter().fold(0, |c, n| { let k = (n + hue) % 6.0; c << 8 | (v * (1.0 - s * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0) as u32 }) }
 /// Things that can be counted have a shade of their own of the colour of their class, everything else the colour of its class.
 pub fn panoptic(class: u8, id: u32, colour: fn(u8) -> u32) -> u32 { let c = colour(class); if !(matches!(class, 7 | 8 | 12..=19)) { return c } let h = id.wrapping_mul(0x9E37_79B1) ^ id.wrapping_mul(0x85EB_CA6B) >> 13; [16, 8, 0].iter().fold(0, |o, s| { let v = (c >> s & 255) as i32 + (h >> s & 127) as i32 - 24; o << 8 | v.clamp(0, 255) as u32 }) }
+/// The colours of the light that came back: dark surfaces blue, light ones green to yellow, paint and signs red.
+fn glow(v: f32) -> u32 { const C: [[f32; 3]; 6] = [[52.0, 78.0, 200.0], [40.0, 140.0, 235.0], [45.0, 205.0, 190.0], [120.0, 220.0, 90.0], [245.0, 205.0, 60.0], [240.0, 80.0, 50.0]]; let t = v.clamp(0.0, 1.0).sqrt() * 5.0; let i = (t as usize).min(4); let k = t - i as f32; (0..3).fold(0, |o, a| o << 8 | (C[i][a] + (C[i + 1][a] - C[i][a]) * k) as u32) }
 /// The colours of a height, from blue on the ground to yellow above.
 fn tall(z: f32) -> u32 { let t = (z / 12.0).clamp(0.0, 1.0); let m = |a: f32, b: f32, c: f32| { let v = if t < 0.4 { a + (b - a) * t / 0.4 } else { b + (c - b) * (t - 0.4) / 0.6 }; v as u32 }; m(60.0, 40.0, 255.0) << 16 | m(90.0, 190.0, 225.0) << 8 | m(190.0, 180.0, 90.0) }
 
 impl Cloud {
-    /// Takes in the sweep that was just measured.
-    pub fn add(&mut self, e: &Engine) {
+    /// Takes in the sweep that was just measured. `keep`: what stands still stays for the map, else only this one sweep is shown.
+    pub fn add(&mut self, e: &Engine, keep: bool) {
         let Some(l) = e.renderer().and_then(|r| r.scan()) else { return }; if l.sensors.is_empty() { return } let g = &e.sim.worlds[0].ego; let size = e.sim.town.size; let p = [g.x, g.y, g.z];
         if let Some(q) = self.last { let d = [wrap(p[0] - q[0], size), wrap(p[1] - q[1], size), p[2] - q[2]]; if d[0].hypot(d[1]) > 6.0 { *self = Cloud::default() } else { for a in 0..3 { self.here[a] += d[a] } } }
         self.last = Some(p); self.turn = frame(g.yaw, g.tilt().0, g.tilt().1); self.now.clear(); let f = self.turn; let m = l.sensors[0].pos; // points count from the sensor, everything else from the car
         for (q, t) in l.points().chunks_exact(4).zip(l.tags().chunks_exact(2)) {
             if q[3] <= 0.0 { continue } let class = t[0] as u8; let w: [f64; 3] = std::array::from_fn(|a| self.here[a] + (0..3).map(|k| f[k][a] * (q[k] as f64 + m[k])).sum::<f64>()); let v = Point { at: w.map(|v| v as f32), light: q[3], class, id: t[1] };
             // What can drive or walk away is shown where it is now.
-            if matches!(class, 12..=19) { self.now.push(v); continue } if self.still.len() < MOST && self.cells.insert(w.map(|v| (v / CELL).floor() as i32)) { self.still.push(v) } }
+            if !keep || matches!(class, 12..=19) { self.now.push(v); continue } if self.still.len() < MOST && self.cells.insert(w.map(|v| (v / CELL).floor() as i32)) { self.still.push(v) } }
         self.since += 1; if self.since % 240 == 0 { let h = self.here; let near = |p: &Point| (p.at[0] as f64 - h[0]).hypot(p.at[1] as f64 - h[1]) < KEEP; let n = self.still.len(); self.still.retain(near); if self.still.len() < n { self.cells = self.still.iter().map(|p| p.at.map(|v| (v as f64 / CELL).floor() as i32)).collect() } }
     }
     /// An eye `away` metres from the car that looks at it; `yaw` and `pitch` in the car's frame.
@@ -44,10 +49,10 @@ impl Cloud {
         let base: [[f32; 4]; 3] = std::array::from_fn(|i| { let a = ax[i]; [a[0] as f32, a[1] as f32, a[2] as f32, -(a[0] * at[0] + a[1] * at[1] + a[2] * at[2]) as f32] }); let (lens, mx, my) = (eye.lens as f32, eye.mid[0] as f32, eye.mid[1] as f32);
         let paint = |v: &[Point]| for p in v {
             let q = base.map(|b| b[0] * p.at[0] + b[1] * p.at[1] + b[2] * p.at[2] + b[3]); if q[2] < 0.5 { continue } let (x, y) = (mx + q[0] / q[2] * lens, my - q[1] / q[2] * lens); if x < 0.0 || y < 0.0 || x >= wide as f32 || y >= high as f32 { continue }
-            let c = match image { 1 => tall(p.at[2] - floor), 2 => colour(p.class), 3 => own(p.id), 4 => panoptic(p.class, p.id, colour), _ => { let v = (p.light.min(1.0).sqrt() * 235.0 + 20.0) as u32; v << 16 | v << 8 | (v + 20).min(255) } };
+            let c = match image { 1 => tall(p.at[2] - floor), 2 => colour(p.class), 3 => own(p.id), 4 => panoptic(p.class, p.id, colour), _ => glow(p.light) };
             let c = [16, 8, 0].iter().fold(0u32, |o, s| o << 8 | ((c >> s & 255) * 4 / 5 + 50).min(255)); let key = (q[2] * 256.0) as u64; let v = key << 32 | c as u64; let (x, y) = (x as usize, y as usize); let r = if q[2] < 14.0 { 3 } else if q[2] < 60.0 { 2 } else { 1 };
             for y in y..(y + r).min(high) { for x in x..(x + r).min(wide) { deep[y * wide + x].fetch_min(v, Relaxed); } } };
-        let lanes = std::thread::available_parallelism().map_or(4, |n| n.get()); std::thread::scope(|job| { for part in self.still.chunks(self.still.len().div_ceil(lanes).max(1)) { job.spawn(|| paint(part)); } job.spawn(|| paint(&self.now)); });
+        let lanes = std::thread::available_parallelism().map_or(4, |n| n.get()); std::thread::scope(|job| { for part in self.still.chunks(self.still.len().div_ceil(lanes).max(1)) { job.spawn(|| paint(part)); } for part in self.now.chunks(self.now.len().div_ceil(lanes).max(1)) { job.spawn(|| paint(part)); } });
         // A darker edge where something further away begins behind a point: without it a cloud has no depth.
         let rows = high.div_ceil(lanes).max(1); let deep = &deep; std::thread::scope(|job| for (k, part) in px.chunks_mut(rows * wide).enumerate() { job.spawn(move || for (i, o) in part.iter_mut().enumerate() {
             let i = k * rows * wide + i; let v = deep[i].load(Relaxed); if v == u64::MAX { *o = NIGHT; continue } let z = (v >> 32) as f32; let mut s = 0.0; for j in [i.wrapping_sub(2), i + 2, i.wrapping_sub(2 * wide), i + 2 * wide] { if let Some(n) = deep.get(j) { let n = n.load(Relaxed); if n != u64::MAX { s += (z / ((n >> 32) as f32).max(1.0) - 1.0).clamp(0.0, 0.12) } } }
@@ -84,7 +89,7 @@ impl Over<'_> {
     /// Points, boxes and picture come from different places: they must agree. Needs a GPU and the city data.
     #[test] fn points_lie_in_their_boxes() {
         let Some(pack) = std::env::var_os("STREETLOOM_PACK") else { return }; let mut e = Engine::new(Config { pack: pack.into(), rangers: vec![sensor()], outputs: 143, ..Config::default() }).unwrap(); e.reset(0, 3, Some(0)); let mut c = Cloud::default();
-        for _ in 0..60 { e.step(None); e.observe(true).unwrap(); c.add(&e) } let things = e.things(0, 40.0).unwrap(); let f = c.turn; let (mut inside, mut all) = (0, 0);
+        for _ in 0..60 { e.step(None); e.observe(true).unwrap(); c.add(&e, true) } let things = e.things(0, 40.0).unwrap(); let f = c.turn; let (mut inside, mut all) = (0, 0);
         for p in &c.now { let Some(t) = things.iter().find(|t| t.id == p.id) else { continue }; let d: [f64; 3] = std::array::from_fn(|a| p.at[a] as f64 - c.here[a]); let q = f.map(|a| a[0] * d[0] + a[1] * d[1] + a[2] * d[2]); let g = [q[0] - t.mid[0] as f64, q[1] - t.mid[1] as f64, q[2] - t.mid[2] as f64]; let (s, k) = (t.yaw as f64).sin_cos();
             let g = [g[0] * k + g[1] * s, g[1] * k - g[0] * s, g[2]]; all += 1; if (0..3).all(|a| g[a].abs() < t.size[a] as f64 * 0.5 + 0.12) { inside += 1 } }
         assert!(all > 500 && inside * 100 > all * 97, "{inside} of {all}")

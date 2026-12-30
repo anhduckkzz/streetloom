@@ -21,7 +21,7 @@ KINDS = ("sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "v
 ADULTS = 8   # `type` of a person: from this number on they are children
 FIELDS = ("kind", "id", "x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "length", "width", "height", "type", "lamps", "state", "lane", "s", "lateral", "extra")
 BRAKE_LAMP, LEFT_LAMP, RIGHT_LAMP = 1, 2, 4; PLACED, OFF_LANE, WRECK, CHANGING, FALLEN = 1, 2, 4, 8, 16
-_PLACE, _AHEAD, _HIDE, _RELEASE, _WILL, _LANE, _SPEED, _POSE, _PERSON, _WALK, _ROUTE, _PATCH, _CLEAR, _TIME, _LOOK, _FALL = range(16)
+_PLACE, _AHEAD, _HIDE, _RELEASE, _WILL, _LANE, _SPEED, _POSE, _PERSON, _WALK, _ROUTE, _PATCH, _CLEAR, _TIME, _LOOK, _FALL, _GROUND = range(17)
 _WILLS = dict(max_speed=0, braking=1, gap=2, room=3, offset=4, ignore_lights=5, ignore_signs=6, ignore_cars=7, ignore_people=8, change_lanes=9, briskness=10)
 
 class Actor:
@@ -130,36 +130,51 @@ def cut_in(world, rng):
     for side in (1, -1):
         c = _try(world, lambda d: world.car(ahead=-d, lane=side, speed=world.ego.speed + 3, change_lanes=False, briskness=1.3), rng.uniform(6, 16, 4))
         if c: gap = rng.uniform(8, 16); world.when(lambda w: c.ahead > gap, lambda: _over(c, -side, rng)); return
+def _ground(world, ahead, left, half=(.3, .3)):
+    """What is there: whether it is road, and whether something that never moves stands in the way."""
+    k = world.env.order(world.index, _GROUND, 0, *world.point(ahead, left), world.ego.yaw, *half); return bool(k & 1), bool(k & 2)
+def _kerb(world, d, side):
+    """Metres from the ego's lane to where the road ends on the left (1) or right (-1), `d` metres ahead."""
+    return next((float(y) for y in np.arange(1.2, 24., .2) if not _ground(world, d, side * y)[0]), None)
+def _spot(world, rng, near, far):
+    """Metres ahead to a place between junctions, with a kerb on both sides and nothing parked in the way of who crosses there; and the metres to both kerbs, right and left."""
+    knots = [p["points"] for p in world.env.lanes(world.index, far + 25.) if p["kind"] in ("stop", "way", "crossing")]; x = np.concatenate([k[np.abs(k[:, 1]) < 12, 0] for k in knots]) if knots else np.zeros(0); last = None
+    for d in rng.uniform(near, far, 24):
+        ends = [_kerb(world, d, side) for side in (-1, 1)]
+        if None in ends or max(ends) > 20: continue
+        last = last or (float(d), *ends)
+        if len(x) and np.abs(x - d).min() < 9: continue
+        if all(abs((_kerb(world, d + e, -1) or 99) - ends[0]) < .5 for e in (-8, 8)) and not any(_ground(world, d, y, (.45, .3))[1] for y in np.arange(-ends[0] - .5, ends[1] + .5, .5)): return (float(d), *ends)
+    return last or (float(rng.uniform(near, far)), 5., 9.)
 def person_steps_out(world, rng):
     """Someone stands at the kerb and walks into the road when the ego is close."""
-    d, side, pace, late = rng.uniform(25, 60), rng.choice((-1, 1)), rng.uniform(1.2, 2.5), rng.uniform(1.5, 3.5); far = 6. if side < 0 else 10.
-    a, b = world.point(d, side * far), world.point(d, -side * 10.); p = world.person(a, b); world.when(lambda w: p.seconds_away < late, lambda: p.walk(pace))
+    d, right, left = _spot(world, rng, 25, 60); side, pace, late = int(rng.choice((-1, 1))), rng.uniform(1.2, 2.5), rng.uniform(1.5, 3.5); ends = {-1: right, 1: left}
+    p = world.person(world.point(d, side * (ends[side] + .4)), world.point(d, -side * (ends[-side] + 1.))); late += max(ends[side] - 5., 0.) / pace; world.when(lambda w: p.seconds_away < late, lambda: p.walk(pace))
 def broken_down(world, rng):
     """A car stands in the ego's lane."""
     _try(world, lambda d: world.car(ahead=d, speed=0., max_speed=0., kind=str(rng.choice(("sedan", "van", "truck")))), rng.uniform(40, 90, 6))
-def _child(world, rng, d, late, pace):
-    # From the pavement on the right; a parked van hides the child until it runs.
-    edge = _edge(world, d); van = _try(world, lambda x: _park(world, d - 3.4 - x, edge), rng.uniform(0, 1, 3)); a, b = world.point(d, -edge - .6), world.point(d, 9.); p = world.person(a, b, who="child")
+def _child(world, rng, late, pace):
+    # From the pavement on the right. A parked van hides the child until it runs, unless a car already stands there.
+    d, right, left = _spot(world, rng, 28, 55); y = -right + 1.15
+    for x in rng.uniform(4.2, 5., 3):
+        if not _ground(world, d - x, y, (3., 1.))[1]: c = world.car(ahead=d, kind="van"); c.put(*world.point(d - x, y), world.ego.yaw, 0.); break
+    p = world.person(world.point(d, -right - .6), world.point(d, left + 1.), who="child"); late += max(right - 5., 0.) / pace
     world.when(lambda w: p.seconds_away < late, lambda: p.walk(pace)); return p
-def _edge(world, d):
-    """Metres from the ego's lane to the kerb on its right, `d` metres ahead."""
-    y = [-p[1] for l in world.env.lanes(world.index, d + 15) if l["kind"] == "edge" for p in l["points"] if abs(p[0] - d) < 6 and -14 < p[1] < -1]; return float(min(y)) if y else 5.
-def _park(world, d, edge): c = world.car(ahead=d, kind="van"); x, y = world.point(d, -edge + 1.05); return c.put(x, y, world.ego.yaw, 0.)
 def child_runs_out(world, rng):
     """A child runs into the road from behind a parked van."""
-    _child(world, rng, rng.uniform(28, 55), rng.uniform(1.4, 2.6), rng.uniform(2.6, 4.))
+    _child(world, rng, rng.uniform(1.4, 2.6), rng.uniform(2.6, 4.))
 def children_play(world, rng):
     """Children on the pavement; one runs across, the next follows a moment later."""
-    d = rng.uniform(30, 55); edge = _edge(world, d); late = rng.uniform(1.6, 3.); two = []
+    d, edge, left = _spot(world, rng, 30, 55); late = rng.uniform(1.6, 3.) + max(edge - 5., 0.) / 3; two = []
     for i in range(int(rng.integers(3, 6))):
-        x = d + rng.uniform(-4, 4); p = world.person(world.point(x, -edge - rng.uniform(.6, 2.5)), world.point(x + rng.uniform(-2, 2), 9.), who="child"); two.append(p)
+        x = d + (rng.uniform(-.3, .3) if i < 2 else rng.uniform(-4, 4)); p = world.person(world.point(x, -edge - rng.uniform(.6, 2.5)), world.point(x + rng.uniform(-.4, .4), left + 1.), who="child"); two.append(p)
     world.when(lambda w: two[0].seconds_away < late, lambda: two[0].walk(float(rng.uniform(2.5, 4)))); world.when(lambda w: two[0].speed > 0 and two[0].left > -1, lambda: two[1].walk(float(rng.uniform(2.5, 4))))
 def person_falls(world, rng):
     """Someone crosses in good time, stumbles in the middle of the lane and lies there for a while."""
-    d = rng.uniform(35, 60); edge = _edge(world, d); p = world.person(world.point(d, -edge - .5), world.point(d, 10.), who=str(rng.choice(("adult", "child")))); wait = rng.uniform(4, 9); at = []
-    world.when(lambda w: p.seconds_away < rng_late, lambda: p.walk(1.7)); rng_late = rng.uniform(4, 6)
+    d, edge, left = _spot(world, rng, 35, 60); goal = world.point(d, left + 1.); p = world.person(world.point(d, -edge - .5), goal, who=str(rng.choice(("adult", "child")))); wait = rng.uniform(4, 9); at = []
+    world.when(lambda w: p.seconds_away < rng_late, lambda: p.walk(1.7)); rng_late = rng.uniform(4, 6) + max(edge - 5., 0.) / 1.7
     def down(): p.fall(int(rng.choice((-1, 1)))); at.append(world.seconds)
-    world.when(lambda w: p.left > -.4 and p.speed > 0, down); world.when(lambda w: at and w.seconds > at[0] + wait, lambda: p.walk(1.2))
+    world.when(lambda w: p.left > -.4 and p.speed > 0, down); world.when(lambda w: at and w.seconds > at[0] + wait, lambda: p.walk(1.2, goal))
 def _cyclist(world, rng, places, **k): return _try(world, lambda d: world.car(ahead=d, speed=4.5, kind=str(rng.choice(KINDS[-3:])), change_lanes=False, **k), places)
 def cyclist_falls(world, rng):
     """A cyclist on the right of the lane goes down just before the car gets there."""
@@ -210,31 +225,46 @@ def wrong_side(world, rng):
     c = _try(world, make, far); late = rng.uniform(1.6, 2.6)
     if c: world.when(lambda w: c.seconds_away < late, lambda: c.tune(offset=min(c.left, 5.), ignore_cars=1.))
 def t_boned(world, rng):
-    """At a junction a car comes from the side, does not stop, and hits the ego."""
-    side = int(rng.choice((-1, 1))); state = {}; v = rng.uniform(8, 13)
-    def near(w):
-        # The place where the ego crosses the middle of the junction ahead.
-        if "c" in state or w.ego.speed < 3: return False
-        l = w.env.lanes(w.index, 60.); stop = [float(p["points"][:, 0].mean()) for p in l if p["kind"] == "stop" and abs(p["points"][:, 1].mean()) < 2 and 6 < p["points"][:, 0].mean() < 30]
-        if not stop: return False
-        state["d"] = min(stop) + rng.uniform(8, 13); return True
+    """At a junction a car on the other road runs the red light and hits the ego."""
+    first = int(rng.choice((-1, 1))); kind = str(rng.choice(("sedan", "suv", "van", "pickup"))); aim = rng.uniform(-1.2, 1.2); state = {}
+    def stop_line(w):
+        # The ego has a green light: it is too close to stop, or it waited and has just set off.
+        v = w.ego.speed; state["low"] = v if v < 1. else state.get("low", 9.) if v < 3. else 9.
+        if "c" in state or w.seconds < state.get("rest", 0.) or w.env._ego[w.index, 9] > 1 or not (v > 5 or (v > 1.2 and state["low"] < 1.)): return False   # 9: its light, 2 yellow and 3 red
+        x = [float(p["points"][:, 0].mean()) for p in w.env.lanes(w.index, 50.) if p["kind"] == "stop" and abs(p["points"][:, 1].mean()) < 2 and (5 < p["points"][:, 0].mean() < max(7., v * v / 5.2 + 1.) if v > 5 else 0 < p["points"][:, 0].mean() < 6)]
+        if x: state["d"] = min(x)
+        return bool(x)
+    def soon(way):
+        # Seconds until the ego has gone so far, at its speed or speeding up from a stand.
+        v = world.ego.speed; return way / v if v > 7 else min((math.sqrt(v * v + 3.6 * way) - v) / 1.8, way / max(v, .1))
     def come():
-        w = world; d = state["d"]; T = d / max(w.ego.speed, 4.)
-        for s in (side, -side):
-            x, y = w.point(d, s * v * T)
-            row = _try(w, lambda q: w.car(ahead=q, kind=str(rng.choice(("sedan", "suv", "van", "pickup")))), (-40., -55., -70.))
-            if row: state["c"] = row; state["yaw"] = w.ego.yaw - s * math.pi / 2; state["at"] = (x, y); row.put(x, y, state["yaw"], v); return
-    def lead(w):
+        # On a real lane of the crossing road, far enough away to arrive together with the ego, and with nobody in between.
+        w = world; e = w.ego
+        for side in (first, -first):
+            yaw = e.yaw - side * math.pi / 2
+            for more in np.arange(3., 27., 1.5):
+                d = state["d"] + more; far = float(np.clip(soon(d) * 11., 20., 45.))
+                try: c = w.car(at=w.point(d, side * far), yaw=yaw, speed=11., kind=kind, change_lanes=False, ignore_lights=1., ignore_signs=1.)
+                except ValueError: continue
+                cross, away = c.ahead, abs(c.left)
+                clear = all(o.number == c.number or abs(o.ahead - cross) > 2.4 or not -4 < o.left * side < away + 9 for o in w.cars())
+                if not clear or cross < state["d"] + 3 or math.cos(c.yaw - yaw) < .97 or away < 15: c.release(); continue
+                try: c.drive_to(*w.point(cross, -side * 60.))
+                except ValueError: pass
+                state.update(c=c, at=w.point(cross), yaw=yaw, v=11.); c.tune(ignore_cars=1.); return
+        state["rest"] = w.seconds + 4.   # no room at this junction; the next one will do
+    def coming(w):
         c = state.get("c")
-        if c is None or int(c.state) & WRECK or state.get("done"): return False
-        e = w.ego; h = w.size / 2; cx, cy = math.cos(state["yaw"]), math.sin(state["yaw"]); dx, dy = ((a - b + h) % (2 * h) - h for a, b in ((e.x, c.x), (e.y, c.y))); along = dx * cx + dy * cy; across = -dx * cy + dy * cx
-        if along < -3: state["done"] = 1; c.put(c.x, c.y, state["yaw"], 0.); return False
+        if c is None or state.get("done"): return False
+        if int(c.state) & WRECK: return False
+        h = w.size / 2; e = w.ego; to = lambda q, yaw: sum(((a - b + h) % (2 * h) - h) * f for a, b, f in zip(state["at"], (q.x, q.y), (math.cos(yaw), math.sin(yaw))))
+        state["ego"], state["car"] = to(e, e.yaw), to(c, state["yaw"])
+        if state["car"] < -2.5 or state["ego"] < -4.: state["done"] = True; c.tune(ignore_cars=0.); return False
         return True
-    def steer():
-        # It steers a little, as somebody would who sees the other car too late to stop.
-        c = state["c"]; e = world.ego; h = world.size / 2; cx, cy = math.cos(state["yaw"]), math.sin(state["yaw"]); dx, dy = ((a - b + h) % (2 * h) - h for a, b in ((e.x, c.x), (e.y, c.y))); along = dx * cx + dy * cy; t = max(along / v, .05); ex, ey = dx + e.speed * math.cos(e.yaw) * t, dy + e.speed * math.sin(e.yaw) * t
-        want = math.atan2(ey, ex); turn = math.remainder(want - c.yaw, 2 * math.pi); c.put(c.x, c.y, c.yaw + max(-.02, min(.02, turn)), v)
-    world.when(near, come); world.when(lead, steer, again=True)
+    def hurry():
+        # Its driver looks elsewhere: the speed, not the way, makes the two meet.
+        t = soon(max(state["ego"] + aim, .3)); want = min(max(state["car"] / t, 7.), 16.); state["v"] += max(-.15, min(.15, want - state["v"])); c = state["c"]; c.tune(max_speed=state["v"], briskness=2.); c.set_speed(state["v"])
+    world.when(stop_line, come, again=True); world.when(coming, hurry, again=True)
 def traffic_jam(world, rng):
     """Cars bumper to bumper that stop and crawl on."""
     cars = []

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "streetloom"
-version = "2.1.0"
+version = "3.0.0"
 description = "Driving simulator that needs little video memory, for reinforcement learning, planning, perception and AI agents"
 readme = "README.md"
 requires-python = ">=3.8"

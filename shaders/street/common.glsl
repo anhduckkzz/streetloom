@@ -32,7 +32,7 @@ struct Eye {                                                                    
     vec4 right, up, fwd, old_right, old_up, old_fwd;                                          // the camera's axes now and one step ago; old .w: how far it has moved since
     vec4 k, span;                                                                             // focal lengths, centre in pixels; table steps per distance, largest angle, table steps per angle
     float ev, shot, read, vignette, contrast, saturation; uint curve; float blur; vec4 white, event; // event: thresholds up and down, their spread
-    uvec2 lens; float flare, drops, soft, fringe, sharpen, jpeg, glare, bayer, pad0, pad1;                                                          // blur: how much of a step the shutter is open; see optics.comp
+    uvec2 lens; float flare, drops, soft, fringe, sharpen, jpeg, glare, bayer, roll, pad1;                                                          // blur: how much of a step the shutter is open, roll: how much of one lies between the first and the last row; see optics.comp
 };
 struct Meter { uint bins[64]; float gain; };
 struct Group { uvec4 mask; uint count, offset, pad0, pad1; };

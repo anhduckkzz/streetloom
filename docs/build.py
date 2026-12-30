@@ -17,7 +17,7 @@ from pygments.lexers import get_lexer_by_name
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(HERE, "site"); sys.path.insert(0, os.path.join(ROOT, "python"))
 NAV = [("Get started", ["introduction", "installation", "quickstart", "concepts", "platforms", "troubleshooting"]),
        ("Connect", ["python", "mcp", "cli", "configuration", "remote", "plugins"]),
-       ("Sensors", ["cameras", "lidar-radar", "rigs", "voxels", "neural-rendering", "control-signals"]),
+       ("Sensors", ["cameras", "lidar-radar", "vehicle-sensors", "rigs", "voxels", "neural-rendering", "control-signals"]),
        ("World", ["maps", "traffic", "scenarios", "weather", "driving", "what-if"]),
        ("Drivers", ["reinforcement-learning", "find-failures", "recording", "performance"]),
        ("Data and labels", ["datasets", "labels", "hard-cases", "check-labels", "hd-maps", "motion", "standards"]),
@@ -60,7 +60,7 @@ def auto_settings():
     return f'<div class="table"><table><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 def auto_api():
     import streetloom
-    from streetloom import assets, branching, config, control, cameras, dataset, models, neural, osm, plugins, remote, replay, scenario, torch_data, voxel, rigs, hard, quality, hdmap, roads, pointmap, motion, openscenario, opencrg, openlabel
+    from streetloom import assets, branching, config, control, cameras, dataset, models, neural, osm, plugins, remote, replay, scenario, torch_data, voxel, rigs, hard, quality, sensors, hdmap, roads, pointmap, motion, openscenario, opencrg, openlabel
     import importlib; finder = importlib.import_module("streetloom.search")
     parts = [("streetloom", "The environment", [("make", streetloom.make)] + [(f"Env.{n}", getattr(streetloom.Env, n)) for n in ("reset", "step", "fly_to", "look", "set_weather", "set_paint", "worn", "world", "lanes", "save", "restore", "branch", "what_if", "record", "stop_recording", "stats", "close")] + [("connect", remote.connect)]),
              ("streetloom.scenario", "Worlds and actors", [(f"World.{n}", getattr(scenario.World, n)) for n in ("car", "person", "cars", "people", "point", "slippery", "clear", "when")] + [(f"Actor.{n}", getattr(scenario.Actor, n)) for n in ("hide", "release")] + [(f"Car.{n}", getattr(scenario.Car, n)) for n in ("tune", "brake", "go_on", "change_lane", "set_speed", "drive_to", "put", "fall")] + [(f"Person.{n}", getattr(scenario.Person, n)) for n in ("walk", "fall")] + [(f"Ego.{n}", getattr(scenario.Ego, n)) for n in ("place", "drive_to", "set_speed")] + [("pick", scenario.pick), ("Score", scenario.Score)]),
@@ -85,6 +85,7 @@ def auto_api():
              ("streetloom.neural", "Neural rendering", [("Painter", neural.Painter), ("Painter.__call__", neural.Painter.__call__), ("Painter.forget", neural.Painter.forget), ("download", neural.download)]),
              ("streetloom", "Cameras and guidance", [("project", cameras.project), ("corners", cameras.corners), ("event_list", cameras.event_list), ("edges", control.edges), ("draw_lanes", control.draw_lanes), ("lane_plan", control.lane_plan), ("rig", rigs.rig)]),
              ("streetloom.voxel", "Voxels", [("occ3d", voxel.occ3d), ("centers", voxel.centers), ("seen", voxel.seen)]),
+             ("streetloom.sensors", "Motion and position", [(n, getattr(sensors, n)) for n in ("Inertial", "Gnss", "Wheels", "readings")]),
              ("streetloom.osm", "OpenStreetMap", [("convert", osm.convert)]), ("streetloom", "Replay", [("Replay", replay.Replay)])]
     out = []
     for module, title, items in parts:

@@ -134,11 +134,12 @@ env.reset(seed=0); env.close()
 
 ## Effects of the lens
 
-These change colours only. Labels, depth and boxes stay as they are.
+These change colours only. Labels, depth and boxes stay as they are: with `readout`, those of the moment at which the middle row is read.
 
 | Setting | What it does |
 |---|---|
 | `shutter` | seconds the shutter is open: motion blur that follows each pixel, up to 32 pixels to either side |
+| `readout` | seconds from the first row of the picture to the last. In a rolling shutter what stands leans when the camera passes it, and what moves gets longer or shorter; phones take about .01, cheap cameras .02 to .03 |
 | `flare` | glare, star and reflections when the sun shines into the lens; 1 as in a common lens |
 | `drops` | raindrops on the glass while it rains; they sit, dry up or run down |
 | `soft` | how far a point spreads, in pixels: .5 is a good lens, 1 a cheap one |

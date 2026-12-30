@@ -25,7 +25,7 @@ def test_every_scenario_runs_and_repeats(s):
 def test_accidents_happen(s, least):
     """The ego only follows its lane and still gets hit; in the chain accident the others hit each other."""
     env = streetloom.make(worlds=8, scenario=s, tyres=True, auto_reset=False, cameras=None, device="cpu", vehicles=40, pedestrians=20); env.reset(seed=3); hit = np.zeros(8, bool)
-    for t in range(360):
+    for t in range(600 if s is sc.t_boned else 360):   # it needs a green light, and the ego may have to wait for one
         f = env.step()[4]["flags"]
         if s is not sc.pile_up: hit |= f & streetloom.HIT_VEHICLE > 0
         elif t % 20 == 19: hit |= [sum(int(c.state) & sc.WRECK > 0 for c in env.world(w).cars()) >= 2 for w in range(8)]

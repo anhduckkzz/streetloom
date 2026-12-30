@@ -16,7 +16,7 @@ env.close()
 
 `"all"` draws from every one, `"surprises"` and `"accidents"` from one group.
 
-![child_runs_out: a child crosses in front of the car.](s_child_runs_out.webp)
+![child_runs_out: a child runs out from behind a parked van.](child-runs-out.webp)
 
 ::: auto scenarios
 

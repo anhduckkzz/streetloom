@@ -5,16 +5,16 @@ LENSES = ("pinhole", "equidistant", "kannala_brandt", "ftheta", "radial", "stere
 CURVES = ("film", "clipped", "neutral", "log", "raw")
 TONES = {  # curve, contrast, saturation
     "film": ("film", 1., 1.), "standard": ("neutral", 1., 1.), "vivid": ("neutral", 1.15, 1.3), "flat": ("neutral", .8, .85), "clipped": ("clipped", 1., 1.), "log": ("log", 1., 1.), "raw": ("raw", 1., 1.)}
-PLAIN = dict(x=0., y=0., z=1.75, yaw=0., pitch=0., roll=0., fov=None, width=None, height=None, lens="pinhole", focal=None, center=None, k=(), exposure="fixed", ev=0., noise=False, tone="film", contrast=None, saturation=None, vignette=0., white=(1., 1., 1.), event_threshold=.3, event_spread=0., shutter=0., flare=0., drops=0., soft=0., fringe=0., bayer=False, sharpen=0., jpeg=0, glare=1., look=None, label=None)
+PLAIN = dict(x=0., y=0., z=1.75, yaw=0., pitch=0., roll=0., fov=None, width=None, height=None, lens="pinhole", focal=None, center=None, k=(), exposure="fixed", ev=0., noise=False, tone="film", contrast=None, saturation=None, vignette=0., white=(1., 1., 1.), event_threshold=.3, event_spread=0., shutter=0., flare=0., drops=0., soft=0., fringe=0., bayer=False, sharpen=0., jpeg=0, glare=1., readout=0., look=None, label=None)
 # Whole cameras by kind: what the lens, the sensor and the camera's own processor do. Set by eye after typical data sheets and pictures, not measured on one device. Anything given with `look` wins over it.
 LOOKS = {
     "machine": dict(exposure="auto", tone="flat", contrast=.95, saturation=.85, noise=(.009, .002), bayer=True, soft=.7, sharpen=.35, jpeg=90, glare=1.5, flare=.6),                           # industrial camera behind the windscreen
     "hdr": dict(exposure="auto", tone="flat", contrast=.85, saturation=.9, noise=(.006, .0012), soft=.8, fringe=1., sharpen=.5, jpeg=92, glare=.6, white=(.97, 1., 1.04)),                      # front camera of a driver assistant, several exposures in one
     "ccd": dict(exposure="auto", tone="clipped", contrast=1.05, noise=(.010, .0025), bayer=True, soft=.62, sharpen=.3, glare=.6),                                                              # older machine camera with little range
     "log": dict(exposure="auto", tone="flat", contrast=.78, saturation=.62, noise=(.007, .0015), soft=.6, sharpen=.2, glare=.6, white=(.95, 1.01, .99)),                                      # sixteen bits squeezed into eight
-    "phone": dict(exposure="auto", tone="film", contrast=1.04, saturation=.95, noise=(.008, .002), soft=.75, sharpen=.2, jpeg=70, white=(.95, 1., 1.06), shutter=.008),
-    "action": dict(exposure="auto", tone="film", contrast=1.12, saturation=1.2, noise=(.009, .002), soft=.5, fringe=1.5, sharpen=.6, vignette=.12, jpeg=80, shutter=.008, flare=.8, drops=.5),
-    "dashcam": dict(exposure="auto", tone="standard", contrast=.95, saturation=1.1, noise=(.010, .0025), bayer=True, soft=.85, fringe=2., sharpen=.9, vignette=.2, jpeg=55, shutter=.012, glare=1.6, flare=1., drops=.6),
+    "phone": dict(exposure="auto", tone="film", contrast=1.04, saturation=.95, noise=(.008, .002), soft=.75, sharpen=.2, jpeg=70, white=(.95, 1., 1.06), shutter=.008, readout=.012),
+    "action": dict(exposure="auto", tone="film", contrast=1.12, saturation=1.2, noise=(.009, .002), soft=.5, fringe=1.5, sharpen=.6, vignette=.12, jpeg=80, shutter=.008, readout=.010, flare=.8, drops=.5),
+    "dashcam": dict(exposure="auto", tone="standard", contrast=.95, saturation=1.1, noise=(.010, .0025), bayer=True, soft=.85, fringe=2., sharpen=.9, vignette=.2, jpeg=55, shutter=.012, readout=.018, glare=1.6, flare=1., drops=.6),
     "cinema": dict(exposure="auto", tone="film", noise=(.004, .001), soft=.45, vignette=.15, shutter=.02, flare=1., glare=1.2)}
 
 def _pair(v): return (float(v), float(v)) if np.ndim(v) == 0 else (float(v[0]), float(v[1]))
@@ -51,13 +51,13 @@ def settle(cam, width, height):
     if c["jpeg"] and not 1 <= c["jpeg"] <= 100: raise ValueError("jpeg is a quality from 1 to 100, or 0 for none")
     c["bayer"], c["jpeg"] = bool(c["bayer"]), float(c["jpeg"])
     if max(float(c["soft"]), float(c["fringe"])) > 8: raise ValueError("soft and fringe go up to 8 pixels")
-    for n in ("shutter", "flare", "drops", "soft", "fringe", "sharpen", "glare"):
+    for n in ("shutter", "flare", "drops", "soft", "fringe", "sharpen", "glare", "readout"):
         c[n] = float(c[n])
         if not 0 <= c[n] < 100: raise ValueError(f"{n} must be 0 or more")
     return c
 def row(c):
     """The numbers `ls_create` wants."""
-    return [c["x"], c["y"], c["z"], c["yaw"], c["pitch"], c["roll"], c["cut"], c["width"], c["height"], c["kind"], *(c["focal"] if c["kind"] else (0, 0)), *(c["center"] if c["kind"] else (0, 0)), *c["k"], c["exposure"] == "auto", c["ev"], *c["noise"], CURVES.index(c["curve"]), c["contrast"], c["saturation"], c["vignette"], *c["white"], *c["event_threshold"], c["event_spread"], c["shutter"], c["flare"], c["drops"], c["soft"], c["fringe"], c["sharpen"], c["jpeg"], c["glare"], c["bayer"]]
+    return [c["x"], c["y"], c["z"], c["yaw"], c["pitch"], c["roll"], c["cut"], c["width"], c["height"], c["kind"], *(c["focal"] if c["kind"] else (0, 0)), *(c["center"] if c["kind"] else (0, 0)), *c["k"], c["exposure"] == "auto", c["ev"], *c["noise"], CURVES.index(c["curve"]), c["contrast"], c["saturation"], c["vignette"], *c["white"], *c["event_threshold"], c["event_spread"], c["shutter"], c["flare"], c["drops"], c["soft"], c["fringe"], c["sharpen"], c["jpeg"], c["glare"], c["bayer"], c["readout"]]
 
 def _out(kind, k, a):
     """Distance from the centre, in focal lengths, of a ray at angle `a` to the axis."""

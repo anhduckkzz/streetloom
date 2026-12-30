@@ -4,7 +4,7 @@
 use crate::{net::{wrap, Net, Path, Pose, Rule, BEYOND, NONE}, scene::{self, Instance, Rng, TILE}};
 pub use crate::net::{overlap, Obb};
 use std::{collections::VecDeque, f64::consts::{PI, TAU}};
-pub mod body; pub mod falls; mod lanes; pub mod orders; pub mod tyres; pub use orders::{Patch, Stroll, ACTOR}; pub use lanes::{Ask, Swap, Will}; use lanes::{follow, shortest};
+pub mod body; pub mod falls; mod lanes; pub mod orders; pub mod tumble; pub mod tyres; pub use orders::{Patch, Stroll, ACTOR}; pub use lanes::{Ask, Swap, Will}; use lanes::{follow, shortest};
 
 /// What the mirrors add to the width of a car, metres.
 pub const MIRRORS: f64 = 0.35;
@@ -35,7 +35,7 @@ pub const HIT_CAR: u32 = 1; pub const HIT_PERSON: u32 = 2; pub const HIT_STATIC:
 pub const EGO: usize = 15; pub const ROUTE: usize = 20; pub const OBJECTS: usize = 32; pub const OBJECT: usize = 8;
 
 /// `go`: may enter the junction ahead. `halted`: has stood at the line. `prev`: the path it came from.
-#[derive(Clone, Debug)] struct Car { path: u32, next: u32, prev: u32, s: f64, v: f64, kind: u8, seed: u32, brisk: f64, acc: f64, go: bool, halted: bool, wait: f64, /** Seconds since it last moved. */ still: f64, /** Metres left of the lane's centre, by choice. */ side: f64, swap: Option<Swap>, ask: Option<Ask>, /** No change of lane before this time. */ rest: f64, will: Will, luck: [f64; 4], /** Placed from outside: stays, however far away. */ pinned: bool, /** Not on a lane: goes straight on from here. */ free: Option<Pose>, wreck: bool, /** Placed without a height: it keeps to the ground. */ grounded: bool, /** An empty place. */ hidden: bool, /** Paths still to come, the last one first. */ route: Vec<u32>, /** Lamps set from outside, + 8. */ show: u32, /** Speed east and north and turning speed, while it slides after a crash. */ drift: Option<[f64; 3]>, /** Bicycles: seconds since it began to fall over, below 0 to the right, and whether its rider has come off. */ tip: f64, alone: bool, /** Metres it goes to the left per metre ahead while it swerves. */ veer: f64, sway: body::Sway }
+#[derive(Clone, Debug)] struct Car { path: u32, next: u32, prev: u32, s: f64, v: f64, kind: u8, seed: u32, brisk: f64, acc: f64, go: bool, halted: bool, wait: f64, /** Seconds since it last moved. */ still: f64, /** Metres left of the lane's centre, by choice. */ side: f64, swap: Option<Swap>, ask: Option<Ask>, /** No change of lane before this time. */ rest: f64, will: Will, luck: [f64; 4], /** Placed from outside: stays, however far away. */ pinned: bool, /** Not on a lane: goes straight on from here. */ free: Option<Pose>, wreck: bool, /** Placed without a height: it keeps to the ground. */ grounded: bool, /** An empty place. */ hidden: bool, /** Paths still to come, the last one first. */ route: Vec<u32>, /** Lamps set from outside, + 8. */ show: u32, /** Speed east and north and turning speed, while it slides after a crash. */ drift: Option<[f64; 3]>, /** Bicycles: seconds since it began to fall over, below 0 to the right, and whether its rider has come off. */ tip: f64, /** Has rolled over. */ roll: tumble::Roll, alone: bool, /** Metres it goes to the left per metre ahead while it swerves. */ veer: f64, sway: body::Sway }
 impl Car {
     /// Stands here for good, not in a queue.
     fn stands(&self) -> bool { self.wreck || self.free.is_some() && self.v < 0.1 || self.will.cap <= 0.0 }
@@ -43,18 +43,18 @@ impl Car {
 }
 /// `on`: walks from the start of its walk to the end. `wait`: the crossing it wants to take next.
 #[derive(Clone)] struct Ped { walk: u32, on: bool, s: f64, v: f64, pace: f64, walked: f64, who: u8, wait: Option<(u32, bool)>, /** Off the pavements. */ free: Option<Stroll>, fall: Option<falls::Fall>, /** The colours of their clothes, if they came off a bicycle. */ look: Option<u32>, pinned: bool, hidden: bool }
-#[derive(Clone, Default)] pub struct Ego { /** Viewer-selected parking gear. Negative policy actions remain brakes. */ pub reverse: bool, pub x: f64, pub y: f64, pub z: f64, pub yaw: f64, /** Rise per metre ahead and to the left. */ pub slope: f64, pub bank: f64, pub v: f64, pub acc: f64, pub steer: f64, plan: VecDeque<u32>, s: f64, pub lateral: f64, pub progress: f64, slip: (f64, f64, f64), brisk: f64, prev: u32, go: bool, halted: bool, wait: f64, swap: Option<Swap>, ask: Option<Ask>, rest: f64, /** Speed to the left and turning speed, with `tyres`. */ pub vy: f64, pub spin: f64, /** Drives to a destination. */ routed: bool, /** As `Car::drift`. */ crash: Option<[f64; 3]>, /** Has hit something: the autopilot drives no further. */ dent: bool, pub sway: body::Sway, /** Engine and brakes, sliding tyres only. */ gear: tyres::Gear }
+#[derive(Clone, Default)] pub struct Ego { /** Viewer-selected parking gear. Negative policy actions remain brakes. */ pub reverse: bool, pub x: f64, pub y: f64, pub z: f64, pub yaw: f64, /** Rise per metre ahead and to the left. */ pub slope: f64, pub bank: f64, pub v: f64, pub acc: f64, pub steer: f64, plan: VecDeque<u32>, s: f64, pub lateral: f64, pub progress: f64, slip: (f64, f64, f64), brisk: f64, prev: u32, go: bool, halted: bool, wait: f64, swap: Option<Swap>, ask: Option<Ask>, rest: f64, /** Speed to the left and turning speed, with `tyres`. */ pub vy: f64, pub spin: f64, /** Drives to a destination. */ routed: bool, /** As `Car::drift`. */ crash: Option<[f64; 3]>, /** Has hit something: the autopilot drives no further. */ dent: bool, pub sway: body::Sway, /** Engine and brakes, sliding tyres only. */ gear: tyres::Gear, /** Rolls over. */ pub roll: tumble::Roll }
 /// `order`: cars by path and place. `hold`: who may touch a junction, as (way, place on it, car, granted but still outside). `on_road`: people on crossings, as (crossing, place, direction, pace).
-#[derive(Clone)] pub struct World { pub seed: u64, r: Rng, pub time: f64, pub steps: u32, pub ego: Ego, cars: Vec<Car>, peds: Vec<Ped>, /** So many people have a place in this world, whether or not they are there. */ room: usize, order: Vec<(u32, f64, u16)>, hold: Vec<(u32, f64, u16)>, on_road: Vec<(u32, f64, f64, f64)>, /** What moves outside the lanes, and how fast: the ego when someone else drives it, cars and people placed freely. */ loose: Vec<(Obb, f64)>, pub flags: u32, /** Changes of lane so far. */ pub changes: u32, /** Grip of the road: 1 dry asphalt. */ pub grip: f64, pub patches: Vec<Patch> }
+#[derive(Clone)] pub struct World { pub seed: u64, r: Rng, pub time: f64, pub steps: u32, pub ego: Ego, cars: Vec<Car>, peds: Vec<Ped>, /** So many people have a place in this world, whether or not they are there. */ room: usize, order: Vec<(u32, f64, u16)>, hold: Vec<(u32, f64, u16)>, on_road: Vec<(u32, f64, f64, f64)>, /** What moves outside the lanes, and how fast: the ego when someone else drives it, cars and people placed freely. */ loose: Vec<(Obb, f64)>, pub flags: u32, /** Changes of lane so far. */ pub changes: u32, /** Grip of the road: 1 dry asphalt. */ pub grip: f64, /** Water that stands on the road, 0 to 1: fast tyres swim on it. */ pub water: f64, /** Brakes that do not lock, wheels that do not spin, and stability control. */ pub aids: bool, pub patches: Vec<Patch> }
 /// Read-only facts shared by all worlds.
 pub struct Town { pub side: usize, pub size: f64, pub cast: Cast, pub net: Net, /** What stands in each tile, and which kind of car it is (255: none). */ tiles: Vec<Vec<(Obb, u8)>>, slots: usize, /** Ferries under way. */ boats: usize }
 pub struct Sim { pub town: Town, pub worlds: Vec<World>, pub dt: f64, /** The ego slides when it asks too much of its tyres. */ pub tyres: bool, n_cars: usize, n_peds: usize }
 
 const AMAX: [f64; 2] = [1.9, 1.1]; const BRAKE: f64 = 2.6;
-/// Forward, left and up of a body on a slope.
+/// Forward, left and up of a body on a slope. Slopes are metres of rise per metre; a bank above 1 is that of a car that has rolled over, see `tumble::bank_of`.
 pub fn frame(yaw: f64, slope: f64, bank: f64) -> [[f64; 3]; 3] {
     let (s, c) = yaw.sin_cos(); if slope == 0.0 && bank == 0.0 { return [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]] }
-    let n = (1.0 + slope * slope).sqrt(); let f = [c / n, s / n, slope / n]; let l = [-s, c, bank]; let d = l[0] * f[0] + l[1] * f[1] + l[2] * f[2]; let l = [l[0] - d * f[0], l[1] - d * f[1], l[2] - d * f[2]]; let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt(); let l = l.map(|a| a / n);
+    let n = (1.0 + slope * slope).sqrt(); let f = [c / n, s / n, slope / n]; let l = if bank.abs() <= 1.0 { [-s, c, bank] } else { let (up, on) = tumble::angle_of(bank).sin_cos(); [-s * on - f[2] * c * up, c * on - f[2] * s * up, up] }; let d = l[0] * f[0] + l[1] * f[1] + l[2] * f[2]; let l = [l[0] - d * f[0], l[1] - d * f[1], l[2] - d * f[2]]; let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt(); let l = l.map(|a| a / n);
     [f, l, [f[1] * l[2] - f[2] * l[1], f[2] * l[0] - f[0] * l[2], f[0] * l[1] - f[1] * l[0]]]
 }
 
@@ -87,7 +87,7 @@ impl Town {
             // Nobody may be about to arrive from the paths before, or stand just beyond the end.
             let room = tight + 0.5 * k.l; let here = self.path(path); if s < room && here.prev.iter().any(|q| { let l = self.path(*q).len; w.cars.iter().any(|c| c.path == *q && l - c.s + s < room) }) || w.cars.iter().any(|c| c.path == path && (c.s - s).abs() < 0.5 * (k.l + self.kind(c).l) + 4.0) || self.tight(w, path, s, kind) { continue } let next = self.choose(&mut w.r, path, k.heavy); let v = w.r.range(4.0, 9.0f64) * (here.limit / 15.0).max(1.0); if here.limit > 15.0 && w.cars.iter().any(|c| c.path == path && c.s < s && s - c.s < tight + 0.4 * c.v + (c.v - v).max(0.0).powi(2) / 4.0) { continue } let v = v.min((5.0 * (self.path(path).stop - s - 0.5 * k.l).max(0.0)).sqrt()).min(self.path(path).bend);
             let (v, will) = if k.bike.is_some() { (v.min(5.0), Will { offset: self.kerb(path), change: false, ..Default::default() }) } else { (v, Will::default()) };
-            return Some(Car { path, next, prev: NONE, s, v, kind: kind as u8, seed: w.r.next() as u32, brisk: w.r.range(0.72, 1.05), acc: 0.0, go: false, halted: false, wait: 0.0, still: 0.0, side: will.offset, swap: None, ask: None, rest: w.time + w.r.range(1.0, 6.0), will, luck: [1.0; 4], pinned: false, free: None, wreck: false, grounded: false, hidden: false, route: vec![], show: 0, drift: None, tip: 0.0, alone: false, veer: 0.0, sway: Default::default() })
+            return Some(Car { path, next, prev: NONE, s, v, kind: kind as u8, seed: w.r.next() as u32, brisk: w.r.range(0.72, 1.05), acc: 0.0, go: false, halted: false, wait: 0.0, still: 0.0, side: will.offset, swap: None, ask: None, rest: w.time + w.r.range(1.0, 6.0), will, luck: [1.0; 4], pinned: false, free: None, wreck: false, grounded: false, hidden: false, route: vec![], show: 0, drift: None, tip: 0.0, roll: Default::default(), alone: false, veer: 0.0, sway: Default::default() })
         }
         None
     }
@@ -116,7 +116,8 @@ impl Town {
     fn extend(&self, w: &mut World) { while w.ego.plan.len() < 8 { let k = self.choose(&mut w.r, *w.ego.plan.back().unwrap(), false); if k == NONE { break } w.ego.plan.push_back(k) } }
     /// Keeps the ego's numbers small and puts it on the ground. `lane`: it is on its path.
     fn settle(&self, w: &mut World, lane: bool) {
-        let g = &mut w.ego; (g.x, g.y) = (g.x.rem_euclid(self.size), g.y.rem_euclid(self.size)); g.yaw -= (g.yaw / TAU).round() * TAU;
+        let g = &mut w.ego; let raised = tumble::offset(&self.cast.cars[0], g.roll.a); if raised != [0.0; 2] { let (sn, c) = g.yaw.sin_cos(); (g.x, g.y, g.z) = (g.x + sn * raised[0], g.y - c * raised[0], g.z - raised[1]); let a = std::mem::take(&mut g.roll.a); self.settle(w, lane); let g = &mut w.ego; g.roll.a = a; (g.x, g.y, g.z) = ((g.x - sn * raised[0]).rem_euclid(self.size), (g.y + c * raised[0]).rem_euclid(self.size), g.z + raised[1]); return }
+        (g.x, g.y) = (g.x.rem_euclid(self.size), g.y.rem_euclid(self.size)); g.yaw -= (g.yaw / TAU).round() * TAU;
         let p = if lane { self.placed(g.plan[0], g.s, 0.0, &g.swap) } else { self.path(g.plan[0]).pose(g.s) }; let (sn, c) = g.yaw.sin_cos(); if lane && g.slip.0.hypot(g.slip.1) < 0.05 { (g.z, g.slope, g.bank, g.sway.twist) = (p.z, p.slope, p.bank, 0.0); return }
         // The plane of the lane, corrected by the ground under the four wheels.
         let (dx, dy) = (wrap(g.x - p.x, self.size), wrap(g.y - p.y, self.size)); let (ps, pc) = p.yaw.sin_cos(); let plane = |x: f64, y: f64| p.z + (x * pc + y * ps) * p.slope + (y * pc - x * ps) * p.bank; let _ = (sn, c);
@@ -217,7 +218,7 @@ impl Town {
     fn step(&self, w: &mut World, dt: f64, action: Option<[f32; 2]>, tyres: bool) {
         w.flags = 0; w.steps += 1; w.time += dt; let k0 = self.cast.cars[0]; let manual = action.is_some(); let reach = self.reach();
         // On autopilot the ego is one of the lane drivers.
-        if !manual { let g = &w.ego; let c = Car { path: g.plan[0], next: g.plan.get(1).copied().unwrap_or(NONE), prev: g.prev, s: g.s, v: g.v, kind: 0, seed: 0, brisk: g.brisk, acc: 0.0, go: g.go, halted: g.halted, wait: g.wait, still: 0.0, side: 0.0, swap: g.swap, ask: g.ask, rest: g.rest, will: Will::default(), luck: [1.0; 4], pinned: true, free: (g.crash.is_some() || g.dent).then(|| Pose { x: g.x, y: g.y, z: g.z, yaw: g.yaw, slope: g.slope, bank: g.bank }), wreck: g.crash.is_some() || g.dent, grounded: false, hidden: false, route: vec![], show: 0, drift: None, tip: 0.0, alone: false, veer: 0.0, sway: g.sway }; w.cars.push(c); if w.ego.routed { w.cars.last_mut().unwrap().will.change = false } }
+        if !manual { let g = &w.ego; let c = Car { path: g.plan[0], next: g.plan.get(1).copied().unwrap_or(NONE), prev: g.prev, s: g.s, v: g.v, kind: 0, seed: 0, brisk: g.brisk, acc: 0.0, go: g.go, halted: g.halted, wait: g.wait, still: 0.0, side: 0.0, swap: g.swap, ask: g.ask, rest: g.rest, will: Will::default(), luck: [1.0; 4], pinned: true, free: (g.crash.is_some() || g.dent).then(|| Pose { x: g.x, y: g.y, z: g.z, yaw: g.yaw, slope: g.slope, bank: g.bank }), wreck: g.crash.is_some() || g.dent, grounded: false, hidden: false, route: vec![], show: 0, drift: None, tip: 0.0, roll: g.roll, alone: false, veer: 0.0, sway: g.sway }; w.cars.push(c); if w.ego.routed { w.cars.last_mut().unwrap().will.change = false } }
         w.loose.clear(); if manual { let o = self.ego_obb(w); w.loose.push((o, w.ego.v)) } for i in 0..w.cars.len() { if w.cars[i].free.is_some() && !w.cars[i].hidden { let o = self.car_obb(&w.cars[i]); w.loose.push((o, w.cars[i].v)) } } for p in &w.peds { if p.free.is_some() && !p.hidden { let (q, e) = self.body(p); let down = p.fall.is_some(); w.loose.push((Obb { x: q[0], y: q[1], z: q[2], yaw: q[3], hx: if down { 0.5 * e[0] } else { 0.3 }, hy: if down { 0.5 * e[1] } else { 0.3 } }, if down { 0.0 } else { p.v })) } }
         self.sort(w);
         // Pedestrians.
@@ -243,10 +244,10 @@ impl Town {
             if gone || jam || far > reach + 15.0 { let new = self.spawn_car(w, (reach * 0.6).min(180.0), reach, 14.0).or_else(|| if gone { self.spawn_car(w, 40.0, reach, 14.0) } else { None }); if let Some(c) = new { w.cars[i] = c } } }
         // Ego.
         let (p0, s0, next0) = (w.ego.plan[0], w.ego.s, w.ego.plan.get(1).copied().unwrap_or(NONE)); let front0 = s0 + 0.5 * k0.l;
-        if manual && w.ego.crash.is_none() { w.ego.dent = false } let crashed = w.ego.crash.is_some() || w.ego.dent;
+        if manual && w.ego.crash.is_none() && w.ego.roll.a == 0.0 { w.ego.dent = false } let crashed = w.ego.crash.is_some() || w.ego.dent;
         if crashed { if w.ego.crash.is_some() { self.skid(w, dt) } else { (w.ego.v, w.ego.vy, w.ego.spin, w.ego.acc) = (0.0, 0.0, 0.0, 0.0) } self.settle(w, false); let o = self.ego_obb(w); w.flags |= self.touch(w, &o) & HIT_PERSON; w.flags |= self.bump(w, true, dt); self.follow_route(w)
         } else if let Some(acc) = last {
-            let g = &mut w.ego; let v = (g.v + acc * dt).max(0.0); let d = 0.5 * (g.v + v) * dt; g.s += d; on(&mut g.swap, d); (g.v, g.acc) = (v, acc); g.slip = (g.slip.0 * 0.92, g.slip.1 * 0.92, g.slip.2 * 0.9);
+            let g = &mut w.ego; g.gear = Default::default(); let v = (g.v + acc * dt).max(0.0); let d = 0.5 * (g.v + v) * dt; g.s += d; on(&mut g.swap, d); (g.v, g.acc) = (v, acc); g.slip = (g.slip.0 * 0.92, g.slip.1 * 0.92, g.slip.2 * 0.9);
             let len = self.path(g.plan[0]).len; if g.s >= len { if g.plan.len() > 1 { g.s -= len; g.prev = g.plan.pop_front().unwrap(); (g.go, g.halted, g.wait) = (false, false, 0.0); self.extend(w) } } if g_ends(&w.ego, self) { let len = self.path(w.ego.plan[0]).len; let g = &mut w.ego; (g.s, g.v) = (g.s.min((len - 3.0).max(0.0)), 0.0) }
             let g = &mut w.ego; let p = self.placed(g.plan[0], g.s, 0.0, &g.swap); let y0 = g.yaw; (g.x, g.y, g.yaw) = (p.x + g.slip.0, p.y + g.slip.1, p.yaw + g.slip.2); g.steer = (wrap(g.yaw - y0, TAU) / dt * 2.8 / g.v.max(1.0)).atan() / 0.61; g.lateral = g.swap.map_or(0.0, |s| s.side().0); g.progress = v * dt; (g.spin, g.vy) = (wrap(g.yaw - y0, TAU) / dt, 0.0);
         } else if let Some([a, st]) = action {
@@ -277,7 +278,7 @@ fn on(s: &mut Option<Swap>, d: f64) { if let Some(q) = s { q.at += d; q.s += d; 
 /// Is the ego about to leave the map?
 fn g_ends(g: &Ego, t: &Town) -> bool { g.plan.len() == 1 && g.s >= t.path(g.plan[0]).len - 3.0 }
 fn tile(x: f64, y: f64, side: usize) -> usize { let t = |a: f64| ((a / TILE).floor() as i64).rem_euclid(side as i64) as usize; t(y) * side + t(x) }
-impl World { fn blank() -> World { World { seed: 0, r: Rng::new(0), time: 0.0, steps: 0, ego: Ego::default(), cars: vec![], peds: vec![], room: 0, order: vec![], hold: vec![], on_road: vec![], loose: vec![], flags: 0, changes: 0, grip: 1.0, patches: vec![] } } }
+impl World { fn blank() -> World { World { seed: 0, r: Rng::new(0), time: 0.0, steps: 0, ego: Ego::default(), cars: vec![], peds: vec![], room: 0, order: vec![], hold: vec![], on_road: vec![], loose: vec![], flags: 0, changes: 0, grip: 1.0, water: 0.0, aids: true, patches: vec![] } } }
 
 impl Sim {
     pub fn new(net: Net, cast: Cast, obstacles: &[Obb], worlds: usize, cars: usize, peds: usize, dt: f64) -> Sim {

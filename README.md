@@ -7,7 +7,7 @@
 **A whole city on one graphics card.**<br>
 An open-source driving simulator for people who train and test self-driving software.
 
-[**Website**](https://anhduckkzz.github.io/streetloom/) &nbsp;|&nbsp; [**Documentation**](https://anhduckkzz.github.io/streetloom/docs/introduction.html) &nbsp;|&nbsp; [**Quickstart**](https://anhduckkzz.github.io/streetloom/docs/quickstart.html) &nbsp;|&nbsp; [**Download**](https://github.com/anhduckkzz/streetloom/releases/latest) &nbsp;|&nbsp; [**What is new in 2.1.0**](https://anhduckkzz.github.io/streetloom/docs/changelog.html)
+[**Website**](https://anhduckkzz.github.io/streetloom/) &nbsp;|&nbsp; [**Documentation**](https://anhduckkzz.github.io/streetloom/docs/introduction.html) &nbsp;|&nbsp; [**Quickstart**](https://anhduckkzz.github.io/streetloom/docs/quickstart.html) &nbsp;|&nbsp; [**Download**](https://github.com/anhduckkzz/streetloom/releases/latest) &nbsp;|&nbsp; [**What is new in 3.0.0**](https://anhduckkzz.github.io/streetloom/docs/changelog.html)
 
 </div>
 
@@ -17,7 +17,16 @@ An open-source driving simulator for people who train and test self-driving soft
 
 Streetloom is a Python package with an engine in Rust and Vulkan. You call `make`, `reset` and `step`, and get camera pictures, LiDAR, radar, labels and vectors, already on the GPU. It is built for programs first: policies that learn, pipelines that collect data, AI assistants that ask what happens next. A window for people is there too.
 
-## New in 2.1.0: labels, HD maps, standards
+## New in 3.0.0: sensors and physics that behave like real ones
+
+![The live scan of a LiDAR with 64 beams: rings on the road around the car, a blind circle close to it, shadows behind the cars](docs/images/lidar-rings.webp)
+
+- **LiDAR as it really comes.** Pulses with a width, two echoes, ghosts on wet roads, the car's own roof, beams that each point a little aside. [Read more](https://anhduckkzz.github.io/streetloom/docs/lidar-radar.html).
+- **Radar with the faults trackers must live with**: ghosts off metal and walls, wheels and legs with a speed of their own.
+- **Sensors for finding out where you are.** [Inertial unit, satellite receiver, wheel speeds](https://anhduckkzz.github.io/streetloom/docs/vehicle-sensors.html), with drift, noise and no reception in tunnels. Cameras can have a rolling shutter.
+- **A car on four springs.** Wheels turn, lock and spin [on their own](https://anhduckkzz.github.io/streetloom/docs/driving.html#tyres), gravel and grass hold less, and cars that dig in roll over.
+
+## Since 2.1.0: labels, HD maps, standards
 
 ![One moment as road paint by type, lane lines, drivable area, panoptic classes and HD map, and the same junction surveyed by laser](docs/images/labels.webp)
 
@@ -43,7 +52,8 @@ If you come from 0.2.0, run `streetloom download city` again. It fetches only th
 | | |
 |---|---|
 | **Pictures** | colour, depth, classes, instances, normals, optical flow, events, 2D and 3D boxes, for any number of cameras, fisheyes included |
-| **Range sensors** | LiDAR and radar with real beam layouts, noise, rain and motion distortion |
+| **Range sensors** | LiDAR and radar with real beam layouts, echoes, ghosts, rain and motion distortion |
+| **Motion** | inertial unit, satellite receiver and wheel speeds, with real errors |
 | **Space** | voxel grids with classes and instances, lane maps, a view from above |
 | **Known cars** | the sensor sets of nuPlan, Argoverse 2, Waymo, nuScenes, KITTI-360, PandaSet and others: `make(rig="nuscenes")` |
 | **Datasets** | COCO, YOLO, KITTI, nuScenes, MMDetection3D, Cityscapes, BDD100K, CULane and many more, video, and questions with answers for vision-language models |
@@ -114,17 +124,17 @@ Every option starts from the same moment, with the same traffic and all sensors,
 
 ## Speed and memory
 
-Measured with version 2.0.0: one step with 60 vehicles, 60 pedestrians and four outputs for each camera, on the RTX 4060 of a laptop. The memory is that of the process, CUDA included.
+Measured with version 3.0.0: one step with 60 vehicles, 60 pedestrians and four outputs for each camera, on the RTX 4060 of a laptop. The memory is that of the process, CUDA included.
 
 | | Time | Video memory |
 |---|---|---|
-| 1 camera, 1280 x 720 | 12.6 ms | 729 MiB |
-| 6 cameras, 1280 x 720 | 65.7 ms | 866 MiB |
-| 6 cameras with `quality="light"` | 38.0 ms | 826 MiB |
-| 6 cameras and a LiDAR | 66.7 ms | 869 MiB |
-| 16 worlds, 320 x 180 | 33.8 ms | 736 MiB |
-| 64 worlds, 128 x 72, no shadows | 27.8 ms | 606 MiB |
-| 256 worlds, vectors only | 19.8 ms | none |
+| 1 camera, 1280 x 720 | 13.2 ms | 729 MiB |
+| 6 cameras, 1280 x 720 | 67.8 ms | 867 MiB |
+| 6 cameras with `quality="light"` | 39.0 ms | 826 MiB |
+| 6 cameras and a LiDAR | 68.0 ms | 869 MiB |
+| 16 worlds, 320 x 180 | 34.5 ms | 736 MiB |
+| 64 worlds, 128 x 72, no shadows | 27.6 ms | 606 MiB |
+| 256 worlds, vectors only | 20.9 ms | none |
 
 The city is larger than that. Only the parts of textures that a camera sees are loaded, so your network has the rest of the card. The same seed and actions give the same drive, and the same pictures bit for bit on the same machine.
 

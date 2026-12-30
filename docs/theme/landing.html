@@ -48,26 +48,24 @@
 
 <section class="layers" id="sensors" aria-labelledby="layers-title">
   <div class="stick">
-    <canvas id="strata" role="img" aria-label="The same moment of a drive as a colour picture, distances, classes, boxes, a LiDAR scan on the picture, the scan in space, and cubes"></canvas>
-    <video id="stack" muted loop playsinline preload="none" poster="assets/video/strata.webp" hidden></video>
+    <canvas id="strata" role="img" aria-label="The same moment of a drive as a colour picture, distances, classes, boxes, and cubes"></canvas>
+    <video id="stack" muted loop playsinline preload="none" poster="assets/video/strata2.webp" hidden></video>
     <div class="caption">
-      <div class="say now"><h2 id="layers-title">Every pixel knows what it is</h2><p>Seven pictures of the same instant. Labels come from the simulator itself, so nobody has to draw them. Scroll to take them apart.</p></div>
+      <div class="say now"><h2 id="layers-title">Every pixel knows what it is</h2><p>Five pictures of the same instant. Labels come from the simulator itself, so nobody has to draw them. Scroll to take them apart.</p></div>
       <div class="say"><h2>Colour</h2><p>Bounced light, traced reflections, wet roads, lens flaws. Give it the lens, exposure and noise of the camera you really have.</p></div>
       <div class="say"><h2>Distance</h2><p>Metres to every pixel, out to the horizon, to train or check a depth network.</p></div>
       <div class="say"><h2>Classes</h2><p>What each pixel belongs to: road, lane marking, car, tree. Which car or tree it is comes beside it.</p></div>
       <div class="say"><h2>Boxes</h2><p>Every car, rider and person in 2D and 3D, with distance, speed and how much of them is hidden.</p></div>
-      <div class="say"><h2>LiDAR</h2><p>128 beams sweep the street and land on the picture to the pixel. Near is orange, far is blue.</p></div>
-      <div class="say"><h2>Point cloud</h2><p>The same sweep in space, seen from above the car. Every point carries its class and the object it hit.</p></div>
       <div class="say"><h2>Voxels</h2><p>The street in cubes of 20 centimetres, each with its class, for networks that learn what space is taken.</p></div>
     </div>
-    <div class="pick" role="group" aria-label="Layer"><button type="button" aria-current="true">All seven</button><button type="button">Colour</button><button type="button">Distance</button><button type="button">Classes</button><button type="button">Boxes</button><button type="button">LiDAR</button><button type="button">Point cloud</button><button type="button">Voxels</button></div>
+    <div class="pick" role="group" aria-label="Layer"><button type="button" aria-current="true">All five</button><button type="button">Colour</button><button type="button">Distance</button><button type="button">Classes</button><button type="button">Boxes</button><button type="button">Voxels</button></div>
   </div>
 </section>
 
 <section class="cloud" aria-labelledby="cloud-title">
   <div class="cloud-text">
     <h2 id="cloud-title">Step into the drive</h2>
-    <p>Ten seconds of a street, taken out of the simulator in three dimensions. The laser on the car finds it point by point. Take hold of it and look around.</p>
+    <p>Ten seconds of a street, taken out of the simulator in three dimensions. The rings are the car's own LiDAR, turn by turn, exactly as your program receives them. Take hold of it and look around.</p>
     <p><a href="docs/rigs.html">Carry the sensors of a real research car</a></p>
     <div class="tint" role="group" aria-label="Show the street as"><button type="button" aria-pressed="true">Laser</button><button type="button" aria-pressed="false">Colour</button><button type="button" aria-pressed="false">Classes</button><button type="button" aria-pressed="false">Voxels</button></div>
   </div>
@@ -117,21 +115,21 @@
 </section>
 
 <section class="scenes" aria-labelledby="scenes-title">
-  <div class="over-film"><h2 id="scenes-title">The days you hope never to record</h2><p>Call one of eighteen situations by name. Watch it from the car, then stop time at the worst instant and walk around it.</p></div>
+  <div class="over-film"><h2 id="scenes-title">The days you hope never to record</h2><p>Call one of eighteen situations by name. It happens in ordinary traffic, by the same physics as everything else, and the car writes down every moment of it.</p></div>
   <div class="case">
-    <div class="view"><video muted playsinline preload="none" data-case="wrong_side" data-film="moment_wrong_side" poster="assets/video/moment_wrong_side.webp" width="1600" height="900" class=now></video><video muted playsinline preload="none" data-case="t_boned" data-film="moment_t_boned" poster="assets/video/moment_t_boned.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="child_runs_out" data-film="moment_child_runs_out" poster="assets/video/moment_child_runs_out.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="cyclist_falls" data-film="moment_cyclist_falls" poster="assets/video/moment_cyclist_falls.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="pile_up" data-film="moment_pile_up" poster="assets/video/moment_pile_up.webp" width="1600" height="900"></video></div>
+    <div class="view"><video muted playsinline preload="none" data-case="wrong_side" data-film="moment2_wrong_side" poster="assets/video/moment2_wrong_side.webp" width="1600" height="900" class=now></video><video muted playsinline preload="none" data-case="t_boned" data-film="moment2_t_boned" poster="assets/video/moment2_t_boned.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="child_runs_out" data-film="moment2_child_runs_out" poster="assets/video/moment2_child_runs_out.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="cyclist_falls" data-film="moment2_cyclist_falls" poster="assets/video/moment2_cyclist_falls.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="pile_up" data-film="moment2_pile_up" poster="assets/video/moment2_pile_up.webp" width="1600" height="900"></video></div>
     <div class="log">
       <p class="now-at"><span><b id="kmh">0</b> km/h</span><span><b id="near">0</b> m to the nearest road user</span></p>
       <canvas id="trace" role="slider" tabindex="0" aria-label="Moment in the recording" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
     </div>
     <div class="calls" role="group" aria-label="Situations"><button type="button" data-case="wrong_side" aria-pressed="true"><b>Somebody overtakes where they should not</b></button><button type="button" data-case="t_boned" aria-pressed="false"><b>A car runs the junction at night</b></button><button type="button" data-case="child_runs_out" aria-pressed="false"><b>A child runs out from behind a van</b></button><button type="button" data-case="cyclist_falls" aria-pressed="false"><b>The rider ahead comes off</b></button><button type="button" data-case="pile_up" aria-pressed="false"><b>Three cars stop too late in the rain</b></button></div>
   </div>
-  <div class="dice"><video data-play data-film="seeds" muted loop playsinline preload="none" poster="assets/video/seeds.webp" width="2560" height="1080" aria-label="Twelve dashcam films side by side, each with a car on the wrong side of the road, in different streets and weather"></video>
+  <div class="dice"><video data-play data-film="seeds2" muted loop playsinline preload="none" poster="assets/video/seeds2.webp" width="2560" height="1080" aria-label="Twelve dashcam films side by side, each with a car on the wrong side of the road, in different streets and weather"></video>
   <div><h3>Same call, another day</h3><p>Street, weather, traffic and the car that comes at you change with one number, and the same number always brings the same day back. <a href="docs/scenarios.html">All eighteen situations</a></p></div></div>
 </section>
 
 <section class="build" id="build" aria-labelledby="build-title">
-  <div class="there" aria-hidden="true"><img src="assets/img/surround.webp" alt="" loading="lazy" class=now><img src="assets/img/label_map.webp" alt="" loading="lazy"><img src="assets/img/lidar.webp" alt="" loading="lazy"><img src="assets/img/yolo_rain.webp" alt="" loading="lazy"><img src="assets/img/boxes_2d_3d.webp" alt="" loading="lazy"><img src="assets/img/mcp_bus.webp" alt="" loading="lazy"></div>
+  <div class="there" aria-hidden="true"><img src="assets/img/surround.webp" alt="" loading="lazy" class=now><img src="assets/img/label_map.webp" alt="" loading="lazy"><img src="assets/img/lidar-rings.webp" alt="" loading="lazy"><img src="assets/img/yolo_rain.webp" alt="" loading="lazy"><img src="assets/img/boxes_2d_3d.webp" alt="" loading="lazy"><img src="assets/img/mcp_bus.webp" alt="" loading="lazy"></div>
   <div class="todo"><h2 id="build-title">Where to take it</h2>
   <ul><li class=now><a href="docs/reinforcement-learning.html">Train a driver in 64 cities at once</a></li><li><a href="docs/maps.html">Drive through your own neighbourhood</a></li><li><a href="docs/rigs.html">Try a sensor layout before you buy it</a></li><li><a href="docs/models.html">Watch your detector struggle in the rain</a></li><li><a href="docs/datasets.html">Make the dataset you could not collect</a></li><li><a href="docs/mcp.html">Let an AI assistant take the wheel</a></li></ul></div>
 </section>

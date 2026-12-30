@@ -2,10 +2,10 @@
 use super::*; use crate::figures::spill::{drag, LETS_GO};
 
 const G: f64 = 9.81; /// Between two vehicles, and between tyres that no longer roll and the road (times the grip of the road).
-const SCRAPE: f64 = 0.5; const LOCKED: f64 = 0.8;
+const SCRAPE: f64 = 0.5; pub(super) const LOCKED: f64 = 0.8;
 
 /// The body on its springs: angles in radians and how fast they change. `was`: speed east and north one step ago.
-#[derive(Clone, Copy, Debug, Default)] pub struct Sway { /** Nose up. */ pub pitch: f64, /** Left side up. */ pub roll: f64, dp: f64, dr: f64, was: Option<[f64; 2]>, /** Metres the body is above its place. */ pub lift: f64, dl: f64, /** Metres the left front and right rear wheels stand higher, and the others lower, than one plane. */ pub twist: f64, /** Height, slope and bank of the ground one step ago. */ on: Option<[f64; 3]>, /** Metres the wheels have rolled, the angle of the front ones, and the heading before. */ rolled: f64, lock: f64, head: Option<f64> }
+#[derive(Clone, Copy, Debug, Default)] pub struct Sway { /** Nose up. */ pub pitch: f64, /** Left side up. */ pub roll: f64, pub(super) dp: f64, pub(super) dr: f64, pub(super) was: Option<[f64; 2]>, /** Metres the body is above its place. */ pub lift: f64, pub(super) dl: f64, /** Metres the left front and right rear wheels stand higher, and the others lower, than one plane. */ pub twist: f64, /** Height, slope and bank of the ground one step ago. */ on: Option<[f64; 3]>, /** Metres the wheels have rolled, the angle of the front ones, and the heading before. */ rolled: f64, lock: f64, head: Option<f64> }
 impl Sway {
     /// The wheels: they roll with the car and point where it turns. `lock`: the angle of the front ones if it is known.
     pub(super) fn roll(&mut self, v: f64, yaw: f64, base: f64, lock: Option<f64>, dt: f64) {
@@ -99,48 +99,53 @@ pub fn collide(a: &mut Body, b: &mut Body, dt: f64, size: f64) -> Option<f64> {
     Some((a.vel[0] - old[0]).hypot(a.vel[1] - old[1]))
 }
 
+/// How high two vehicles meet.
+fn bumper(a: &Kind, b: &Kind) -> f64 { (0.36 * a.h.min(b.h)).clamp(0.45, 1.1) }
+/// The roll that a body gets from a hit that changed its speed from `was`.
+fn struck(k: &Kind, r: &mut tumble::Roll, b: &Body, was: [f64; 2], high: f64) { if k.bike.is_some() { return } let (sn, c) = b.o.yaw.sin_cos(); tumble::struck(k, r, (b.vel[1] - was[1]) * c - (b.vel[0] - was[0]) * sn, high) }
+
 impl Kind { /// Kilograms, from its size: 115 kg per cubic metre fits cars, vans, trucks and buses within a fifth.
     pub fn mass(&self) -> f64 { if self.bike.is_some() { return 90.0 } 115.0 * self.l * self.w * self.h } }
 impl Town {
     /// The outline of what stands beside the road: a parked car of kind `k`, else its box.
     pub(super) fn solid(&self, o: &Obb, k: u8) -> Shape { self.cast.shapes.get(k as usize).copied().unwrap_or(boxed(o.hx, o.hy)) }
-    pub(super) fn car_body(&self, c: &Car) -> Body { let o = self.car_obb(c); let (sn, cs) = o.yaw.sin_cos(); let d = c.drift.unwrap_or([c.v * cs, c.v * sn, 0.0]); Body::new(o, self.cast.shapes[c.kind as usize], [d[0], d[1]], d[2], self.kind(c).mass()) }
+    pub(super) fn car_body(&self, c: &Car) -> Body { let o = self.car_obb(c); let (sn, cs) = o.yaw.sin_cos(); let d = c.drift.unwrap_or([c.v * cs, c.v * sn, 0.0]); Body::new(o, tumble::shape(&self.kind(c), c.roll.a, self.cast.shapes[c.kind as usize]), [d[0], d[1]], d[2], self.kind(c).mass()) }
     /// Takes a car that was hit off its lane. Its driver stops.
     pub(super) fn knock(&self, c: &mut Car, b: &Body) { let p = self.car_pose(c); c.free = Some(Pose { x: b.o.x, y: b.o.y, yaw: b.o.yaw, ..p }); (c.drift, c.wreck, c.go) = (Some([b.vel[0], b.vel[1], b.spin]), true, false); (c.swap, c.ask) = (None, None); c.v = (b.vel[0] * b.o.yaw.cos() + b.vel[1] * b.o.yaw.sin()).max(0.0) }
     /// Sets a car that is off the lanes on the ground.
     pub(super) fn put_down(&self, c: &mut Car) { let k = self.kind(c); let Some(p) = &mut c.free else { return }; let z = p.z; let s = stand(p.yaw, &k, &|x, y| self.net.stand(p.x + x, p.y + y, z).filter(|q| (q - z).abs() < 1.5).unwrap_or(z)); (p.z, p.slope, p.bank, c.sway.twist) = (s[0], s[1], s[2], s[3]) }
     /// One step of a car that slides after a crash.
     pub(super) fn drift(&self, w: &World, c: &mut Car, dt: f64) {
-        let mut b = self.car_body(c); let z = b.o.z; let rest = b.rub(self.grip(w, b.o.x, b.o.y) * if c.tip == 0.0 { 1.0 } else { 0.05 + 0.5 * drag(c.tip.abs() - LETS_GO) }, dt); for (o, k) in &self.tiles[tile(b.o.x, b.o.y, self.side)] { collide(&mut b, &mut Body::wall(*o, self.solid(o, *k)), dt, self.size); } b.o.z = z; let v0 = c.v; self.knock(c, &b); self.put_down(c); c.acc = (c.v - v0) / dt; if rest { c.drift = None; c.v = 0.0 }
+        let mut b = self.car_body(c); let z = b.o.z; let k = self.kind(c); let grip = self.grip(w, b.o.x, b.o.y); let rest = if k.bike.is_some() { b.rub(grip * if c.tip == 0.0 { 1.0 } else { 0.05 + 0.5 * drag(c.tip.abs() - LETS_GO) }, dt) } else { self.roll_over(&mut b, &k, &mut c.roll, grip, dt) }; for (o, k) in &self.tiles[tile(b.o.x, b.o.y, self.side)] { collide(&mut b, &mut Body::wall(*o, self.solid(o, *k)), dt, self.size); } b.o.z = z; let v0 = c.v; self.knock(c, &b); self.put_down(c); c.acc = (c.v - v0) / dt; if rest { c.drift = None; c.v = 0.0 }
     }
     /// Cars that ignore others can run into them, and whoever was hit can slide into the next.
     pub(super) fn crashes(&self, w: &mut World, dt: f64) {
         for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || c.wreck && c.drift.is_none() || c.will.ignore[2] <= 0.0 && c.free.is_none() { continue }
             for j in 0..w.cars.len() { let (c, d) = (&w.cars[i], &w.cars[j]); if i == j || d.hidden || c.free.is_some() && d.free.is_some() && c.drift.is_none() && d.drift.is_none() { continue } let o = self.car_obb(c); let p = self.car_obb(d); if wrap(o.x - p.x, self.size).abs() > 20.0 || !meets((&o, &self.cast.shapes[c.kind as usize]), (&p, &self.cast.shapes[d.kind as usize]), self.size) { continue }
-                let (mut a, mut b) = (self.car_body(c), self.car_body(d)); if collide(&mut a, &mut b, dt, self.size).is_some() { self.knock(&mut w.cars[i], &a); self.knock(&mut w.cars[j], &b) } } }
+                let (mut a, mut b) = (self.car_body(c), self.car_body(d)); let (va, vb) = (a.vel, b.vel); if collide(&mut a, &mut b, dt, self.size).is_some() { let (ka, kb) = (self.kind(&w.cars[i]), self.kind(&w.cars[j])); let high = bumper(&ka, &kb); struck(&ka, &mut w.cars[i].roll, &a, va, high); struck(&kb, &mut w.cars[j].roll, &b, vb, high); self.knock(&mut w.cars[i], &a); self.knock(&mut w.cars[j], &b) } } }
     }
     pub(super) fn ego_vel(&self, g: &Ego) -> [f64; 2] { self.ego_body(g).vel }
-    fn ego_body(&self, g: &Ego) -> Body { let k = self.cast.cars[0]; let (sn, c) = g.yaw.sin_cos(); let d = g.crash.unwrap_or([g.v * c - g.vy * sn, g.v * sn + g.vy * c, g.spin]); Body::new(Obb { x: g.x, y: g.y, z: g.z, yaw: g.yaw, hx: k.l * 0.5, hy: k.w * 0.5 }, self.cast.shapes[0], [d[0], d[1]], d[2], tyres::MASS) }
-    fn set_ego(g: &mut Ego, b: &Body) { let (sn, c) = b.o.yaw.sin_cos(); (g.x, g.y, g.yaw) = (b.o.x, b.o.y, b.o.yaw); (g.v, g.vy, g.spin) = ((b.vel[0] * c + b.vel[1] * sn).max(0.0), b.vel[1] * c - b.vel[0] * sn, b.spin) }
+    fn ego_body(&self, g: &Ego) -> Body { let k = self.cast.cars[0]; let (sn, c) = g.yaw.sin_cos(); let d = g.crash.unwrap_or([g.v * c - g.vy * sn, g.v * sn + g.vy * c, g.spin]); let o = tumble::offset(&k, g.roll.a); Body::new(Obb { x: g.x + sn * o[0], y: g.y - c * o[0], z: g.z - o[1], yaw: g.yaw, hx: k.l * 0.5, hy: k.w * 0.5 }, tumble::shape(&k, g.roll.a, self.cast.shapes[0]), [d[0], d[1]], d[2], tyres::MASS) }
+    fn set_ego(&self, g: &mut Ego, b: &Body) { let (sn, c) = b.o.yaw.sin_cos(); let o = tumble::offset(&self.cast.cars[0], g.roll.a); (g.x, g.y, g.z, g.yaw) = (b.o.x - sn * o[0], b.o.y + c * o[0], b.o.z + o[1], b.o.yaw); (g.v, g.vy, g.spin) = ((b.vel[0] * c + b.vel[1] * sn).max(0.0), b.vel[1] * c - b.vel[0] * sn, b.spin) }
     /// The ego slides after a crash, whoever drives.
-    pub(super) fn skid(&self, w: &mut World, dt: f64) { let mut b = self.ego_body(&w.ego); let rest = b.rub(self.grip(w, b.o.x, b.o.y), dt); let g = &mut w.ego; let v0 = g.v; Self::set_ego(g, &b); g.acc = (g.v - v0) / dt; g.steer *= 0.9; g.crash = if rest { None } else { Some([b.vel[0], b.vel[1], b.spin]) } }
+    pub(super) fn skid(&self, w: &mut World, dt: f64) { let mut b = self.ego_body(&w.ego); let grip = self.grip(w, b.o.x, b.o.y); let rest = self.roll_over(&mut b, &self.cast.cars[0], &mut w.ego.roll, grip, dt); let g = &mut w.ego; let v0 = g.v; self.set_ego(g, &b); g.acc = (g.v - v0) / dt; g.steer *= 0.9; g.crash = if rest { None } else { Some([b.vel[0], b.vel[1], b.spin]) } }
     /// The ego against cars and what stands beside the road. `any`: against every car, else only those that do not drive like the others.
     pub(super) fn bump(&self, w: &mut World, any: bool, dt: f64) -> u32 {
         let (mut f, mut hard, mut met) = (0, 0.0f64, false); let mut a = self.ego_body(&w.ego);
-        for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || !meets((&a.o, &a.shape), (&self.car_obb(c), &self.cast.shapes[c.kind as usize]), self.size) { continue } f |= if self.kind(c).bike.is_some() && !c.alone { HIT_PERSON } else { HIT_CAR }; if !any && c.will.ignore[2] <= 0.0 && c.free.is_none() { continue } let mut b = self.car_body(c); if let Some(v) = collide(&mut a, &mut b, dt, self.size) { hard = hard.max(v); met = true; self.knock(&mut w.cars[i], &b) } }
+        for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || !meets((&a.o, &a.shape), (&self.car_obb(c), &self.cast.shapes[c.kind as usize]), self.size) { continue } f |= if self.kind(c).bike.is_some() && !c.alone { HIT_PERSON } else { HIT_CAR }; if !any && c.will.ignore[2] <= 0.0 && c.free.is_none() { continue } let mut b = self.car_body(c); let (va, vb) = (a.vel, b.vel); if let Some(v) = collide(&mut a, &mut b, dt, self.size) { hard = hard.max(v); met = true; let (ka, kb) = (self.cast.cars[0], self.kind(c)); let high = bumper(&ka, &kb); struck(&ka, &mut w.ego.roll, &a, va, high); struck(&kb, &mut w.cars[i].roll, &b, vb, high); self.knock(&mut w.cars[i], &b) } }
         if any { for (o, k) in &self.tiles[tile(a.o.x, a.o.y, self.side)] { if let Some(v) = collide(&mut a, &mut Body::wall(*o, self.solid(o, *k)), dt, self.size) { f |= HIT_STATIC; hard = hard.max(v); met = true } } }
-        if met { let g = &mut w.ego; Self::set_ego(g, &a); g.dent = true; if hard > 0.5 || g.crash.is_some() { g.crash = Some([a.vel[0], a.vel[1], a.spin]); g.swap = None; g.ask = None } } f
+        if met { let g = &mut w.ego; self.set_ego(g, &a); g.dent = true; if hard > 0.5 || g.crash.is_some() { g.crash = Some([a.vel[0], a.vel[1], a.spin]); g.swap = None; g.ask = None } } f
     }
     /// Lets all bodies swing on their springs.
     pub(super) fn swing(&self, w: &mut World, dt: f64) {
-        let b = self.ego_body(&w.ego); w.ego.sway.step(b.vel, b.o.yaw, false, false, dt); let lock = (w.ego.steer * 0.61).clamp(-0.65, 0.65); w.ego.sway.roll(w.ego.v, b.o.yaw, 2.8, Some(lock), dt); let g = &mut w.ego; g.sway.follow([g.z, g.slope, g.bank], g.v, &self.cast.cars[0], dt);
+        let b = self.ego_body(&w.ego); if !std::mem::take(&mut w.ego.gear.sprung) { w.ego.sway.step(b.vel, b.o.yaw, false, false, dt) } let lock = (w.ego.steer * 0.61).clamp(-0.65, 0.65); w.ego.sway.roll(w.ego.v, b.o.yaw, 2.8, Some(lock), dt); let g = &mut w.ego; g.sway.follow([g.z, g.slope, g.bank], g.v, &self.cast.cars[0], dt);
         for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden { continue } let yaw = self.car_pose(c).yaw; let (v, base) = (c.v, self.kind(c).wheels[1]); w.cars[i].sway.roll(v, yaw, base, None, dt); let c = &w.cars[i]; if c.free.is_some() && c.drift.is_none() && !c.wreck { continue } let v = c.drift.map_or([c.v * yaw.cos(), c.v * yaw.sin()], |d| [d[0], d[1]]); let k = self.kind(c); let heavy = k.heavy; let p = c.free.map(|p| [p.z, p.slope, p.bank]); w.cars[i].sway.step(v, yaw, heavy, k.bike.is_some(), dt); let v = w.cars[i].v; let s = &mut w.cars[i].sway; match p { Some(p) => s.follow(p, v, &k, dt), None => s.on = None } }
     }
     /// Where a car's body is seen, swinging.
-    pub(super) fn seen(&self, c: &Car) -> Pose { let p = self.car_pose(c); Pose { z: p.z + c.sway.lift, slope: p.slope + c.sway.pitch, bank: p.bank + c.sway.roll, ..p } }
+    pub(super) fn seen(&self, c: &Car) -> Pose { let p = self.car_pose(c); if c.roll.a != 0.0 { return self.lie(p, &self.kind(c), c.roll.a) } Pose { z: p.z + c.sway.lift, slope: p.slope + c.sway.pitch, bank: p.bank + c.sway.roll, ..p } }
 }
 impl Ego { /// Slope and bank of the body, which swings on its springs.
-    pub fn tilt(&self) -> (f64, f64) { (self.slope + self.sway.pitch, self.bank + self.sway.roll) } }
+    pub fn tilt(&self) -> (f64, f64) { if self.roll.a != 0.0 { return (self.slope, tumble::bank_of(tumble::angle_of(self.bank) + self.roll.a)) } (self.slope + self.sway.pitch, self.bank + self.sway.roll) } }
 
 #[cfg(test)] mod tests {
     use super::*;

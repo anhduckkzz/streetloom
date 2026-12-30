@@ -32,7 +32,7 @@ The same simulator, with the same names for maps, weather and scenarios, can be 
 | | |
 |---|---|
 | Pictures | colour, depth, classes, instances, normals, optical flow, events, 2D and 3D boxes |
-| Range sensors | LiDAR and radar with real beam layouts, noise, rain and motion distortion |
+| Range sensors | LiDAR and radar with real beam layouts, echoes, ghosts, rain and motion distortion |
 | Space | voxel grids with classes and instances, lane maps, a view from above |
 | Known cars | the sensors of nuPlan, Argoverse 2, Waymo, nuScenes, KITTI-360, PandaSet and others, by name |
 | World | OpenDRIVE and OpenStreetMap roads, traffic, people, ten kinds of weather, 18 dangerous situations |

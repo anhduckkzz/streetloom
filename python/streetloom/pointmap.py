@@ -69,6 +69,7 @@ def build(env, seconds=60., policy=None, every=5, cell=.05, moving=False, far=60
         for k, l in enumerate(env.lidars):
             p, t = (_host((obs[n][k] if many else obs[n])[world]) for n in ("lidar", "lidar_tag")); ok = p[:, :3].any(1) & (np.linalg.norm(p[:, :3], axis=1) < far)
             if not moving: ok &= ~np.isin(t[:, 0], MOVING)
+            ok &= t[:, 1] != g.id                                                                              # nor the car itself
             q = p[ok, :3].astype(float) + [l["x"], l["y"], l["z"]]; rows.append((q @ R.T + at - off, p[ok, 3], t[ok, 0].astype(np.uint8), t[ok, 1].astype(np.int32), _colors(env, obs, world, q) if env.camera_list and "rgb" in obs and "depth" in obs else None))
         if len(rows) > 24: rows = [_join(rows, cell)]
     if not rows: raise RuntimeError("the drive ended before the first sweep")

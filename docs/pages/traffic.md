@@ -46,8 +46,8 @@ env.close()
 
 ## Collisions
 
-Vehicles push each other by their mass, and slide and spin until friction stops them. Bodies do not dent and cars do not roll over.
+Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too. Bodies do not dent.
 
 ## What is simplified
 
-People do not avoid each other. Traffic keeps to its lanes until it is hit; only your own car has a model of tyres and engine. On real maps with very dense junctions, cars still brush each other now and then. [Limits](limits) has the rest.
+People do not avoid each other. Traffic keeps to its lanes until it is hit; only your own car has tyres, springs and an engine that are worked out. On real maps with very dense junctions, cars still brush each other now and then. [Limits](limits) has the rest.

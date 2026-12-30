@@ -1,6 +1,51 @@
 title: Changelog
 description: What changed between versions.
 
+## 3.0.0
+
+Sensors and physics. Programs written for 2.1.0 run, but realistic sensors and the car you drive give other numbers; see the end of this list. The city data stays the same.
+
+**LiDAR**
+
+- Pulses have a width, echoes run together or come back as two, wet roads and glass make ghosts, and the sensor sees the car it stands on.
+- Each beam points a little to the side, as in the real devices, for five known layouts. `streetloom.layout` tells ring, column, echo and time of each point.
+- New settings `aside`, `near`, `divergence`, `returns`, `own_car`, `multipath`, `stray`, `resolution` and `jitter`. See [LiDAR and radar](lidar-radar#realism).
+
+**Radar**
+
+- Ghosts by way of metal and walls, wheels and legs with a speed of their own, false points, limited resolution.
+
+**Motion and position**
+
+- `inertial`, `gnss` and `wheels`: sensors with the drift, noise and gaps of real ones. See [Motion and position](vehicle-sensors).
+
+**Cameras**
+
+- `readout` for a rolling shutter. The looks `phone`, `action` and `dashcam` have one.
+
+**Physics**
+
+- The car you drive has four springs, and wheels that turn, lock and spin on their own. `driver_aids=False` switches off the brakes' and the stability control.
+- Gravel and grass hold less and shake the car. Fast tyres swim in heavy rain.
+- Cars and lorries roll over.
+
+**Situations**
+
+- `t_boned`: the other car comes along its own lane of the crossing road and runs the red light while yours has green. The two meet in the middle of the junction.
+- Children and pedestrians start from a real kerb between junctions, where nothing parked blocks the way. The van that hides the child stands in the parking lane.
+- Whoever fell and gets up walks on to where they were going. Before, they could stay in one place.
+
+**Live window**
+
+- Key 8 shows the LiDAR as it scans, ring by ring. The gathered map moved to key 9.
+
+**What gives other numbers**
+
+- LiDARs and radars by name, with `real=True` or in a rig. `lidar=True` is exact as before.
+- `os1_128` covers 21.2 degrees up and down.
+- Cars driven by actions with `tyres=True`, by a few percent in ordinary driving.
+- The situations `t_boned`, `person_steps_out`, `child_runs_out`, `children_play` and `person_falls`.
+
 ## 2.1.0
 
 Labels, HD maps and standards. Programs written for 2.0.0 run unchanged, and the city data stays the same.

@@ -2,7 +2,7 @@
 // What a real lens adds to the finished picture of one camera: blur from motion while the shutter is open, drops of rain on the glass, the flare of the sun, and after them the noise of the sensor.
 // Works on the 8 bit colours, for the whole picture of a camera at once, also of a wide lens. Labels stay as they are. Everything follows from the time, the camera and what is seen, so it repeats exactly.
 // Step 0 copies the picture, 1 finds the fastest motion of each tile, 2 blurs, 3 adds drops and flare, 4 the softness and colour fringes of the lens, 5 and 6 the sensor with one colour per pixel
-// and the guess of the other two, 7 sharpens. The noise comes with the last of 3, 4 and 5 that runs. jpeg.comp follows.
+// and the guess of the other two, 7 sharpens. 8 comes after 2: a rolling shutter, which sees each row a little later than the one above. The noise comes with the last of 3, 4 and 5 that runs. jpeg.comp follows.
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -36,6 +36,18 @@ vec3 blurred(ivec2 p) {
         float a = clamp(front * clamp(lq - l + 0.5, 0.0, 1.0) + behind * clamp(lp - l + 0.5, 0.0, 1.0), 0.0, 1.0); sum += opened(kept(q)) * a; whole += a;
     }
     return closed((sum + c0 * (float(N) - whole)) / float(N));
+}
+
+// What passed `p` when its row was read. Things move along the flow, so this looks for the nearest place whose thing has come here by then, starting from what is around.
+vec2 flow(vec2 p) { vec2 v = g.o_flow.v[e.first + at(ivec2(floor(p)))]; return any(isnan(v)) ? vec2(0) : clamp(v, vec2(-400), vec2(400)); }
+vec3 fine(vec2 p) { p -= 0.5; ivec2 i = ivec2(floor(p)); vec2 f = p - vec2(i); return closed(mix(mix(opened(kept(i)), opened(kept(i + ivec2(1, 0))), f.x), mix(opened(kept(i + ivec2(0, 1))), opened(kept(i + ivec2(1, 1))), f.x), f.y)); }
+vec3 rolled(ivec2 l) {
+    vec2 p = vec2(l) + 0.5, best = p; float t = (p.y / float(size.y) - 0.5) * e.roll, near = 1e9, miss = 1e9; bool found = false;
+    for (int k = 0; k < 9; k++) {
+        vec2 q = p + (k == 0 ? vec2(0) : (k < 5 ? 10.0 : 32.0) * vec2(((k - 1) & 1) * 2 - 1, ((k - 1) & 2) - 1)); for (int n = 0; n < 3; n++) q = p - flow(q) * t;
+        float off = length(q + flow(q) * t - p), z = deep(ivec2(floor(q))); bool hit = off < 1.0; if (hit ? !found || z < near : !found && off < miss) { best = q; near = z; miss = off; found = found || hit; }
+    }
+    return length(best - p) < 0.02 ? kept(l) : fine(best);
 }
 
 // One drop: small, so it shows a wide piece of the scene upside down, out of focus since it sits on the glass. `r`: position from its middle in radii.
@@ -122,6 +134,7 @@ void main() {
     bool inside = all(lessThan(l, size));
     if (STEP == 0u) { if (inside) o.v[at(l)] = packUnorm4x8(vec4(get(l), 0)); return; }
     if (STEP == 2u) { if (inside) put(l, blurred(l)); return; }
+    if (STEP == 8u) { if (inside && glass(vec2(l) + 0.5)) put(l, rolled(l)); return; }
     if (STEP >= 4u) {
         if (!inside || !glass(vec2(l) + 0.5)) { if (STEP == 5u && inside) o.v[second() + at(l)] = 0u; return; } bool one = e.bayer > 0.0;
         if (STEP == 4u) { vec3 c = lens(l); put(l, one ? c : noisy(l, c)); }

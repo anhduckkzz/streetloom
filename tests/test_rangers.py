@@ -21,8 +21,9 @@ def test_exact_lidar_repeats_and_real_one_loses_points():
     a, b, c = make(), make(real=True), make(real=True); n = []
     for e in (a, b, c): e.reset(seed=3); [e.step(images=False) for _ in range(10)]
     x, y, z = ({n: np.array(v) for n, v in e.step()[0].items()} for e in (a, b, c)); assert all(np.array_equal(y[k], z[k]) for k in y)
-    kept = [((y["lidar"][w, :, 3] > 0) & (y["lidar_tag"][w, :, 0] > 0)).sum() / (x["lidar"][w, :, 3] > 0).sum() for w in (0, 1)]; assert .8 < kept[0] < .98 and kept[1] < kept[0] - .02, kept
-    false = (y["lidar"][..., 3] > 0) & (y["lidar_tag"][..., 0] == 0); assert false[0].sum() == 0 and .01 < false[1].mean() < .1    # drops in the storm only
+    there = lambda v, w: (v["lidar"][w, :, 3] > 0) & (v["lidar_tag"][w, :, 0] > 0); near = np.hypot(x["lidar"][..., 0], x["lidar"][..., 1]) > 4
+    kept = [(there(y, w) & there(x, w) & near[w]).sum() / (there(x, w) & near[w]).sum() for w in (0, 1)]; assert .8 < kept[0] < .98 and kept[1] < kept[0] - .02, kept
+    false = (y["lidar"][..., 3] > 0) & (y["lidar_tag"][..., 0] == 0); assert false[0].mean() < 1e-4 and .01 < false[1].mean() < .1    # drops in the storm only
     i, t = y["lidar"][0, :, 3], y["lidar_tag"][0, :, 0]; assert i[t == 24].mean() > 1.5 * i[t == 1].mean()              # paint is brighter than asphalt
     y2 = b.step()[0]; assert not np.array_equal(y["lidar"], y2["lidar"]); [e.close() for e in (a, b, c)]
 
@@ -73,3 +74,35 @@ def test_more_people_fall_than_there_was_room_for():
         if t % 2 == 0 and t // 2 < len(who): who[t // 2].fall(1 - t % 4)
         o = env.step(stop)[0]
     p = cloud(o); tag = o["lidar_tag"][0]; seen = p[(p[:, 3] > 0) & (tag[:, 0] == 12)][:, :2]; near = [int((np.linalg.norm(seen - [q.ahead, q.left], axis=1) < 1.2).sum()) for q in w.people()]; assert len(near) == 20 and min(near) > 0, near; env.close()
+
+def test_layout_names_every_point():
+    """Rings, columns and directions of `layout` are those of the points; every beam of this LiDAR looks a little to the side, as on the real one."""
+    env = streetloom.make(lidar=[dict(name="os1_128", real=False, noise=0., drop=0., sweep=False, material=False, air=False, divergence=0., multipath=False, stray=0., resolution=0., jitter=0., own_car=False)], vehicles=20, pedestrians=5, **K); p = np.array(cloud(env.reset(seed=4))); l = streetloom.layout(env.lidars[0], env.dt); env.close(); hit = p[:, 3] > 0
+    az = np.degrees(np.arctan2(p[:, 1], p[:, 0])); el = np.degrees(np.arcsin(np.clip(p[:, 2] / np.maximum(np.linalg.norm(p[:, :3], axis=1), 1e-9), -1, 1))); off = (az - l["azimuth"] + 180) % 360 - 180
+    assert len(p) == len(l["ring"]) == 128 * 1024 and hit.sum() > 5e4 and np.abs(off[hit]).max() < 2e-3 and np.abs(el - l["elevation"])[hit].max() < 2e-3 and set(l["time"]) == {0.}
+    assert streetloom.layout(dict(env.lidars[0], sweep=True), .1)["time"].max() == pytest.approx(.1, abs=1e-3)
+
+def test_scan_rings_lie_round_the_car():
+    """On an open road each beam that looks down draws one circle on the ground; inside of the smallest there is nothing but the car itself."""
+    env = streetloom.make(lidar="hdl32", vehicles=0, pedestrians=0, weather="clear", **K); env.reset(seed=2); o = env.step()[0]; p, t = np.array(cloud(o)), np.array(o["lidar_tag"][0]); me = int(env.world().ego.id); l = env.lidars[0]; ring = streetloom.layout(l)["ring"]; env.close()
+    r = np.hypot(p[:, 0], p[:, 1]); road = (p[:, 3] > 0) & (t[:, 0] == 1); own = (p[:, 3] > 0) & (t[:, 1] == me); assert own.sum() > 500 and np.abs(p[own, 0]).max() < 2.8 and np.abs(p[own, 1]).max() < 1.3
+    want = l["z"] / np.tan(np.radians(-np.array(l["angles"]))); far = [(np.median(r[road & (ring == b)]), want[b]) for b in range(32) if 0 < want[b] < 25]; assert len(far) > 15 and all(abs(a - b) < .06 * b for a, b in far), far; assert r[(p[:, 3] > 0) & ~own].min() > .8 * want[-1]
+
+def test_second_echo_is_another_surface():
+    env = streetloom.make(lidar=dict(name="hdl64", returns=2), vehicles=40, pedestrians=20, weather="clear", **K); env.reset(seed=4); o = env.step()[0]; p = np.array(cloud(o)); env.close(); a, b = np.split(p, 2); assert len(a) == 64 * 2048; hit = b[:, 3] > 0
+    ra, rb = (np.linalg.norm(q[:, :3], axis=1) for q in (a, b)); assert .01 < hit.mean() < .4 and (a[hit, 3] > 0).all() and np.abs(ra - rb)[hit].min() > .3
+
+def test_wet_road_is_a_mirror():
+    """Things seen in it lie below the ground, and the road itself sends less back from afar."""
+    n = []
+    for wet in ("clear", "rain"):
+        env = streetloom.make(lidar="hdl64", vehicles=40, pedestrians=20, weather=wet, **K); env.reset(seed=4); o = env.step()[0]; p, t = cloud(o), o["lidar_tag"][0]; far = np.hypot(p[:, 0], p[:, 1]) > 15; n.append((((p[:, 3] > 0) & (p[:, 2] < -2.6)).sum(), ((p[:, 3] > 0) & (t[:, 0] == 1) & far).sum())); env.close()
+    assert n[1][0] > 5 * max(n[0][0], 20) and n[1][1] < .8 * n[0][1], n
+
+def test_real_radar_has_ghosts_and_still_repeats():
+    make = lambda **k: streetloom.make(radar=dict(points=4000, fov=90, tall=10, **k), vehicles=40, pedestrians=20, weather="clear", **K); e = [make(), make(real=True), make(real=True)]; [q.reset(seed=5) for q in e]; o = [{k: [np.array(v) for v in a] if isinstance(a, list) else np.array(a) for k, a in q.step()[0].items()} for q in e]; [q.close() for q in e]
+    x, y, z = (np.array(q["radar"][0]) for q in o); assert np.array_equal(y, z); assert x[:, 3].max() <= 120.5 and 0 < (y[:, 3] > 0).sum() < (x[:, 3] > 0).sum(); assert ((y[:, 3] > 0) & (np.array(o[1]["radar_tag"][0])[:, 0] == 0)).any()
+
+def test_bad_lidar_settings():
+    for bad in (dict(beams=4, aside=[1.]), dict(returns=3), dict(divergence=(1, 2, 3))):
+        with pytest.raises(ValueError): streetloom.make(lidar=bad, **K)
