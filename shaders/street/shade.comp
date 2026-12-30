@@ -286,8 +286,9 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
         } else if ((m.flags & M_GLASS) != 0u && m.lamp == 0u && h.z < 25.0) { Part o = Part(base, rough, metal, 1.0, vec3(0)); vec3 dir = -view * into, nl = fn * into; vec3 raw = before_crash(g, h, b); lamp_cover(o, raw, dir, nl, footprint); base = o.base; rough = o.rough; metal = o.metal; lensPower = o.power; if (dot(o.n, o.n) > 0.0) n = normalize(n + into * o.n); }
         if (worn > 0.0 && m.lamp > 0u && m.lamp <= 5u) { float gone = step(.3, worn + .25 * (vnoise(was.yz * 40.0) - .5)); lensPower *= 1.0 - gone; base = mix(base, vec3(.02) + .10 * vnoise(was.yz * 70.0), gone); rough = mix(rough, .5, gone); }   // the lens is broken and dark
         if (worn > 0.0 && (m.flags & M_PAINT) != 0u) {                                        // scratches down to the primer, and to bare metal where the folds rub
-            float a = vnoise(vec2(was.z * 95.0 + 6.0 * vnoise(was.xy * 5.0), (was.x + was.y) * 4.0)), c = vnoise(was.xy * 13.0 + was.z * 17.0), far = 1.0 - smoothstep(.004, .02, footprint);
-            float deep = worn * mix(.55, a * .75 + c * .45, far), primer = smoothstep(.42, .50, deep), bare = smoothstep(.56, .66, deep); base = mix(mix(base, vec3(.20, .20, .19), primer), vec3(.42, .41, .39), bare); rough = mix(rough, mix(.62, .38, bare), max(primer, .3 * worn)); metal = mix(metal, .85 * bare, primer);
+            float side_ = was.x * .8 + was.y, far = 1.0 - smoothstep(.003, .015, footprint), patch_ = vnoise(vec2(side_ * 3.1, was.z * 5.3) + 7.0) * .6 + vnoise(vec2(side_ * 9.0, was.z * 12.0)) * .4;                    // rubbed in places, not all over
+            float lines = vnoise(vec2(was.z * 210.0 + 9.0 * vnoise(was.xy * 3.0), side_ * 5.0)) * .6 + vnoise(vec2(was.z * 520.0, side_ * 11.0)) * .4, deep = worn * (patch_ + .55 * (mix(.5, lines, far) - .5));
+            float scuff = smoothstep(.30, .52, deep), primer = smoothstep(.54, .60, deep), bare = smoothstep(.64, .70, deep); base = mix(mix(base * (1.0 - .30 * scuff), vec3(.085, .083, .080), primer), vec3(.30, .295, .28), bare); rough = mix(mix(rough, .48, .6 * scuff), mix(.66, .42, bare), primer); metal = mix(metal, .8 * bare, primer);
         }
         if ((m.flags & M_PAINT)!=0u) {
             float grime = (1.-smoothstep(.16,.81,local.z))*(.24+.70*vnoise(local.xy*5.+local.z*3.));
