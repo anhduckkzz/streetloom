@@ -13,7 +13,7 @@ from collections import Counter
 import numpy as np
 from .scenario import _POSE
 
-_KINDS = dict(car="sedan", van="van", truck="truck", semitrailer="truck", trailer="truck", bus="bus", motorbike="cyclist", bicycle="cyclist")
+_KINDS = dict(car="sedan", van="van", truck="truck", semitrailer="truck", trailer="truck", bus="bus", motorbike="motorbike", bicycle="cyclist")
 
 class Roads:
     """Reference lines and lanes of an OpenDRIVE file, for places given as road, lane and distance."""

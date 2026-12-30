@@ -24,7 +24,7 @@ CASES = {
     "far_light": Case("A traffic light seen from the front, farther than 60 m", _any(lambda t, c: t["cls"] == "traffic light" and t.get("color") and t["distance"] > 60)),
     "crowd": Case("Eight people or more in one picture", _any(lambda t, c: t["cls"] == "person", 8), dict(pedestrians=200)),
     "child": Case("A child within 40 m", _any(lambda t, c: t.get("age") == "child" and t["distance"] < 40), dict(pedestrians=120)),
-    "lying": Case("Somebody who has fallen within 50 m", _any(lambda t, c: t.get("lying") and t["cls"] in ("person", "bicycle") and t["distance"] < 50), dict(scenario=("person_falls", "cyclist_falls"))),
+    "lying": Case("Somebody who has fallen within 50 m", _any(lambda t, c: t.get("lying") and t["cls"] in ("person", "bicycle", "motorcycle") and t["distance"] < 50), dict(scenario=("person_falls", "cyclist_falls"))),
     "worn_lines": Case("Road paint of which half or more is gone", lambda row: row.get("worn_paint", 0) >= .5, dict(worn_paint=(.5, .9))),
     "night": Case("At night, with somebody within 40 m", lambda row: row["weather"] in ("night", "night_rain") and _any(lambda t, c: t["cls"] in PEOPLE and t["distance"] < 40)(row), dict(weather="night", pedestrians=120)),
     "wet": Case("A wet road", lambda row: row["weather"] in ("rain", "night_rain", "after_rain", "storm"), dict(weather="rain")),

@@ -21,14 +21,14 @@ def test_every_scenario_runs_and_repeats(s):
     for _ in range(150): x, y = a.step()[0], b.step()[0]; assert all(np.array_equal(x[k], y[k]) for k in x), s
     a.close(); b.close()
 
-@pytest.mark.parametrize("s, least", [(sc.rear_ended, 3), (sc.sideswiped, 5), (sc.t_boned, 5), (sc.pile_up, 4)], ids=lambda s: getattr(s, "__name__", None))
+@pytest.mark.parametrize("s, least", [(sc.rear_ended, 3), (sc.sideswiped, 5), (sc.t_boned, 9), (sc.pile_up, 4)], ids=lambda s: getattr(s, "__name__", None))
 def test_accidents_happen(s, least):
     """The ego only follows its lane and still gets hit; in the chain accident the others hit each other."""
-    env = streetloom.make(worlds=8, scenario=s, tyres=True, auto_reset=False, cameras=None, device="cpu", vehicles=40, pedestrians=20); env.reset(seed=3); hit = np.zeros(8, bool)
+    n = 16 if s is sc.t_boned else 8; env = streetloom.make(worlds=n, scenario=s, tyres=True, auto_reset=False, cameras=None, device="cpu", vehicles=40, pedestrians=20); env.reset(seed=3); hit = np.zeros(n, bool)
     for t in range(600 if s is sc.t_boned else 360):   # it needs a green light, and the ego may have to wait for one
         f = env.step()[4]["flags"]
         if s is not sc.pile_up: hit |= f & streetloom.HIT_VEHICLE > 0
-        elif t % 20 == 19: hit |= [sum(int(c.state) & sc.WRECK > 0 for c in env.world(w).cars()) >= 2 for w in range(8)]
+        elif t % 20 == 19: hit |= [sum(int(c.state) & sc.WRECK > 0 for c in env.world(w).cars()) >= 2 for w in range(n)]
     assert hit.sum() >= least, hit; env.close()
 
 def test_people_and_cyclists_fall():
@@ -56,10 +56,10 @@ def test_somebody_trips(who, side):
     assert side * (p.left - y) > .4 and p.height < .7 and max(p.length, p.width) > .7 and int(p.state) & sc.FALLEN; a = p.x, p.y; run(env, 30); assert math.hypot(p.x - a[0], p.y - a[1]) < .02
     p.walk(0., w.point(60, 0)); run(env, 60); assert not int(p.state) & sc.FALLEN and p.height > .9 and math.hypot(p.x - a[0], p.y - a[1]) < 1.6; env.close()
 
-@pytest.mark.parametrize("kind", ("cyclist", "cyclist_woman", "cyclist_child"))
+@pytest.mark.parametrize("kind", ("cyclist", "cyclist_woman", "cyclist_child", "motorbike", "motorbike_woman", "scooter", "scooter_woman"))
 @pytest.mark.parametrize("side", (1, -1))
 def test_a_rider_comes_off(kind, side):
-    """The rider leaves the bicycle, slides, lies beside it at rest, and can get up and walk away."""
+    """The rider leaves what they ride, slides, lies beside it at rest, and can get up and walk away."""
     env = streetloom.make(auto_reset=False, **K); w = env.world(); w.clear(); c = w.car(ahead=25, speed=4.5, kind=kind); run(env, 5); c.fall(side); run(env, 60); (p,) = w.people()
     d = lambda: math.hypot(p.x - c.x, p.y - c.y); assert .7 < d() < 3.5 and p.height < .7 and max(p.length, p.width) > .8 and int(p.state) & sc.FALLEN; x, y = p.x, p.y; run(env, 40); assert math.hypot(p.x - x, p.y - y) < .02
     p.walk(1.4, w.point(40, 6)); run(env, 80); assert not int(p.state) & sc.FALLEN and p.height > .8 and p.speed > 1; env.close()
@@ -95,12 +95,18 @@ def test_recording(tmp_path, poses):
 def test_score(): s = sc.Score(100.); [s.add(0, 1.) for _ in range(50)]; assert s.value == pytest.approx(50); s.add(1, 0); s.add(1, 0); assert s.value == pytest.approx(50 / 1.7)
 
 
-def test_cyclists_ride_in_traffic():
+def test_two_wheels_ride_in_traffic():
     def share(**k):
         env = streetloom.make(worlds=16, cameras=None, device="cpu", auto_reset=False, **k); o = env.reset(seed=3); n = m = 0
         for _ in range(4):
             q = o["objects"]; cars = q[..., 0] == 1; n += (cars & (q[..., 6] < 1.)).sum(); m += cars.sum()
             for _ in range(150): o, *_ = env.step()
         env.close(); return n / m
-    assert share(cyclists=0.) == 0 and .03 < share() < .13 and share(cyclists=.4) > .25
+    assert share(cyclists=0., motorbikes=0.) == 0 and .03 < share(motorbikes=0.) < .13 and share(cyclists=.4, motorbikes=0.) > .25 and .03 < share(cyclists=0.) < .13 and share(cyclists=0., motorbikes=.4) > .25
     with pytest.raises(ValueError): streetloom.make(cameras=None, device="cpu", cyclists=2)
+    with pytest.raises(ValueError): streetloom.make(cameras=None, device="cpu", motorbikes=-1)
+def test_motorbikes_keep_up_with_cars():
+    """They ride at the speed of the cars around them, bicycles do not."""
+    env = streetloom.make(auto_reset=False, **K); v = {}
+    for kind in ("motorbike", "scooter", "cyclist"): env.reset(seed=3); w = env.world(); w.clear(); c = w.car(ahead=40, speed=5., kind=kind); top = 0; [top := max(top, (env.step(), c.speed)[1]) for _ in range(160)]; v[kind] = top
+    assert v["motorbike"] > 8 and v["scooter"] > 8 and v["cyclist"] < 6.5; env.close()

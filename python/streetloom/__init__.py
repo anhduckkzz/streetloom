@@ -16,7 +16,7 @@ Observations are a dict. Images are views on the simulator's own memory and chan
   boxes (worlds, cameras, max_boxes, 20) float32, what each camera sees, nearest first: see BOX
   With a wide lens, depth is the distance from the camera. With cameras of different sizes the images are lists, one entry (worlds, h, w, ...) for each camera.
   lidar (worlds, beams * steps, 4) x forward, y left, z up, intensity (0 = no return)    lidar_tag (..., 2) semantic, instance
-  semantic classes: 1 road, 2 pavement, 3 building, 4 wall, 5 fence or railing, 6 pole, 7 traffic light, 8 sign, 9 vegetation, 10 terrain, 11 sky, 12 person, 13 rider, 14 car, 15 truck, 16 bus, 19 bicycle, 20 street furniture, 21 boat, 23 water, 24 road line, 26 bridge, 28 crash barrier
+  semantic classes: 1 road, 2 pavement, 3 building, 4 wall, 5 fence or railing, 6 pole, 7 traffic light, 8 sign, 9 vegetation, 10 terrain, 11 sky, 12 person, 13 rider, 14 car, 15 truck, 16 bus, 18 motorcycle, 19 bicycle, 20 street furniture, 21 boat, 23 water, 24 road line, 26 bridge, 28 crash barrier
   radar (worlds, points, 4) velocity away from the radar, azimuth to the left, altitude, distance (0 = no return)    radar_tag (..., 2)
   voxel (worlds, x, y, z) uint8, what is in each cube round the car: 0 nothing, else as in semantic    voxel_instance (...) int32    see streetloom.voxel
   With a list of LiDARs or radars these are lists, one entry for each.
@@ -80,7 +80,7 @@ def _rangers(what, plain, named, kind):
 
 PASSES = "shadow_cull shadow_draw cull draw need ao lidar upload shade copy".split()  # as in src/street.rs
 QUALITIES = ("light", "fast", "photo")
-class _Config(C.Structure): _fields_ = [(n, C.c_uint) for n in "worlds cams w h ss cars people side shadow_res rangers flags vram_mib skip".split()] + [("map_seed", C.c_ulonglong)] + [(n, C.c_float) for n in "dt far lod_px small_px cyclists".split()]
+class _Config(C.Structure): _fields_ = [(n, C.c_uint) for n in "worlds cams w h ss cars people side shadow_res rangers flags vram_mib skip".split()] + [("map_seed", C.c_ulonglong)] + [(n, C.c_float) for n in "dt far lod_px small_px cyclists motorbikes".split()]
 class _Buffer(C.Structure): _fields_ = [("host", C.c_void_p), ("bytes", C.c_ulonglong), ("handle", C.c_longlong), ("allocation", C.c_ulonglong)]
 class _Info(C.Structure): _fields_ = [("uuid", C.c_ubyte * 16), ("name", C.c_char * 128)] + [(n, C.c_uint) for n in "actors first_actor instances decals".split()] + [("vram", C.c_ulonglong), ("gpu_ms", C.c_double), ("passes", C.c_double * len(PASSES))]
 
@@ -126,12 +126,13 @@ class Env(Branching):
     `indirect_light`: light thrown back by streets and walls, and sky hidden by buildings; without it shading is faster but flatter.
     `own_car`: cameras see the car that is driven, for views from outside. Without it only its shadow is there; it hardly has an inside, so leave it off for cameras within its body.
     `cyclists`: share of people on bicycles among cars and vans in streets, 0 to 1; there are none on fast roads.
+    `motorbikes`: share of motorbikes and scooters in the same way; motorbikes ride on fast roads too.
     `quality`: "light" (fastest), "fast" (rays find corners and soft shadows) or "photo" (light followed over several surfaces, `passes` times for each pixel; seconds for each picture). Labels are the same.
     `scenario`: a name, a function called as scenario(world, rng) whenever a world starts, or a list of which every start draws one, see streetloom.scenario.
     `reward`: a name ("default", "progress", "comfort") or a function called as reward(ego, flags) after every step.
     `sensors`: observations of your own: names ("bev", "imu", "inertial", "gnss", "wheels", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins.
     `outputs`: which images to make. Leaving some out saves video memory; without "rgb" and "events" it also saves most of the time. Of IMAGES; the first four unless given."""
-    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None, quality="fast", passes=128, look=None, cyclists=.07, own_car=False, worn_paint=0., driver_aids=True):
+    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None, quality="fast", passes=128, look=None, cyclists=.07, motorbikes=.06, own_car=False, worn_paint=0., driver_aids=True):
         from .assets import find_map; map = find_map(map)
         self._made = {k: v for k, v in locals().items() if k not in ("self", "reward", "scenario", "neural", "sensors", "find_map")}
         from . import plugins; self.scenario = plugins._scenario(scenario); reward = plugins._reward(reward); self._sensors = plugins._sensors(sensors); self._samples = {}; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
@@ -148,7 +149,8 @@ class Env(Branching):
         if quality not in QUALITIES: raise ValueError(f"quality must be one of {QUALITIES}")
         if not 1 <= int(passes) <= 4096: raise ValueError("passes must be from 1 to 4096")
         if not 0 <= cyclists <= 1: raise ValueError("cyclists must be from 0 to 1")
-        c = _Config(worlds, len(cams), width, height, 2 if antialias else 1, vehicles, pedestrians, tiles, shadow_resolution, len(rays), (1 if shadows else 0) | (2 if ambient_occlusion else 0) | (0 if indirect_light else 256) | (4 if cuda else 0) | (8 if validate else 0) | (16 if full_textures else 0) | (128 if tyres else 0) | {"auto": 0, "map": 32, "rays": 64}[sun_shadows] | (512 if quality == "light" else 0) | (1024 if own_car else 0) | (0 if driver_aids else 2048) | (int(passes) << 16 if quality == "photo" else 0), int(vram_budget or 0), sum(1 << k for k, n in enumerate(IMAGES) if n not in outputs), map_seed, dt, view_distance, lod_pixels, 1.5, cyclists)
+        if not 0 <= motorbikes <= 1: raise ValueError("motorbikes must be from 0 to 1")
+        c = _Config(worlds, len(cams), width, height, 2 if antialias else 1, vehicles, pedestrians, tiles, shadow_resolution, len(rays), (1 if shadows else 0) | (2 if ambient_occlusion else 0) | (0 if indirect_light else 256) | (4 if cuda else 0) | (8 if validate else 0) | (16 if full_textures else 0) | (128 if tyres else 0) | {"auto": 0, "map": 32, "rays": 64}[sun_shadows] | (512 if quality == "light" else 0) | (1024 if own_car else 0) | (0 if driver_aids else 2048) | (int(passes) << 16 if quality == "photo" else 0), int(vram_budget or 0), sum(1 << k for k, n in enumerate(IMAGES) if n not in outputs), map_seed, dt, view_distance, lod_pixels, 1.5, cyclists, motorbikes)
         full = np.array([_cameras.row(k) for k in self.camera_list] or [[0.] * 44], np.float64)
         from .assets import pack as find_pack; pack = pack or find_pack()
         if not pack: self._h = None; raise FileNotFoundError("the city data is not there yet; download it once (1.55 GB) with: streetloom download city")

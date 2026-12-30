@@ -64,13 +64,13 @@ The columns of `streetloom.BOX`: `id`, `class`, the box round the visible pixels
 | Number | Class | Number | Class | Number | Class |
 |---|---|---|---|---|---|
 | 1 | road | 8 | sign | 16 | bus |
-| 2 | pavement | 9 | vegetation | 19 | bicycle |
-| 3 | building | 10 | terrain | 20 | street furniture |
-| 4 | wall | 11 | sky | 21 | boat |
-| 5 | fence, railing | 12 | person | 23 | water |
-| 6 | pole | 13 | rider | 24 | road line |
-| 7 | traffic light | 14 | car | 26 | bridge |
-| | | 15 | truck | 28 | crash barrier |
+| 2 | pavement | 9 | vegetation | 18 | motorcycle |
+| 3 | building | 10 | terrain | 19 | bicycle |
+| 4 | wall | 11 | sky | 20 | street furniture |
+| 5 | fence, railing | 12 | person | 21 | boat |
+| 6 | pole | 13 | rider | 23 | water |
+| 7 | traffic light | 14 | car | 24 | road line |
+| 28 | crash barrier | 15 | truck | 26 | bridge |
 
 ## Flags
 

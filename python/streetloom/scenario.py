@@ -19,6 +19,7 @@ KINDS = ("sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "v
          "boxy", "mpv", "panel", "kei", "minitruck", "school", "box", "commuter", "supermini", "softroader",
          "executive", "notchback", "police", "esedan", "liftback", "micro", "cityev", "retro", "tallwagon", "estate", "allroad", "smallsuv", "coupesuv", "longsuv", "trail",
          "familyvan", "cab", "singlecab", "longbed", "highroof", "shuttle", "ambulance", "parcel", "coach", "flatbed", "tipper", "garbage", "tanker", "fire",
+         "motorbike", "motorbike_woman", "scooter", "scooter_woman",   # with their riders
          "cyclist", "cyclist_woman", "cyclist_child")   # the last three are people on bicycles
 ADULTS = 8   # `type` of a person: from this number on they are children
 FIELDS = ("kind", "id", "x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "length", "width", "height", "type", "lamps", "state", "lane", "s", "lateral", "extra")
@@ -70,7 +71,7 @@ class Car(Actor):
     def change_lane(self, to, warn=0.): """To the lane on the left (1) or right (-1) as soon as there is room. `warn`: seconds it indicates before."""; return self._order(_LANE, to, 1. - warn)
     def set_speed(self, v): return self._order(_SPEED, v)
     def drive_to(self, x, y): return self._order(_ROUTE, x, y)
-    def fall(self, side=1): """Only for cyclists: the bicycle goes over to the left (1) or right (-1) and its rider comes off, where a place among the pedestrians is free. If something stands on that side, both go to the other."""; return self._order(_FALL, side)
+    def fall(self, side=1): """Only for who rides on two wheels: the bicycle, motorbike or scooter goes over to the left (1) or right (-1) and its rider comes off, where a place among the pedestrians is free. If something stands on that side, both go to the other."""; return self._order(_FALL, side)
     def put(self, x, y, yaw, speed=0.): """Anywhere, off the lanes. It goes straight on at `speed`; call this on every step to lead it along a path of your own."""; return self._order(_POSE, x, y, yaw, speed)
 
 class Person(Actor):
@@ -273,14 +274,14 @@ def traffic_jam(world, rng):
     for lane in (0, 1, -1):
         d = rng.uniform(9, 16)
         for _ in range(9):
-            c = _try(world, lambda x: world.car(ahead=x, lane=lane, speed=1., kind=str(rng.choice(KINDS[:-3], p=_USUAL)), change_lanes=False, max_speed=rng.uniform(1.5, 3), room=1.5, gap=.8), (d, d + 3))
+            c = _try(world, lambda x: world.car(ahead=x, lane=lane, speed=1., kind=str(rng.choice(KINDS[:-7], p=_USUAL)), change_lanes=False, max_speed=rng.uniform(1.5, 3), room=1.5, gap=.8), (d, d + 3))
             if c is None: break
             cars.append(c); d = c.ahead + rng.uniform(6.5, 9)
     t = [world.seconds + rng.uniform(2, 6)]; go = [True]
     def pulse(): go[0] = not go[0]; t[0] = world.seconds + rng.uniform(3, 8); [c.tune(max_speed=float(rng.uniform(1.5, 4)) if go[0] else 0.) for c in cars]
     world.when(lambda w: w.seconds > t[0], pulse, again=True)
 _LARGE = ("truck", "bus", "school", "box", "parcel", "coach", "flatbed", "tipper", "garbage", "tanker", "fire"); _RARE = ("minibus", "police", "micro", "retro", "classic", "cab", "singlecab", "longbed", "longsuv", "trail", "highroof", "shuttle", "ambulance")
-_USUAL = np.array([.1 if k in _LARGE else .25 if k in _RARE else 1. for k in KINDS[:-3]]); _USUAL /= _USUAL.sum()
+_USUAL = np.array([.1 if k in _LARGE else .25 if k in _RARE else 1. for k in KINDS[:-7]]); _USUAL /= _USUAL.sum()
 def black_ice(world, rng):
     """A slippery patch on the ego's lane, with a car standing behind it. Needs tyres=True."""
     d = rng.uniform(30, 60); world.slippery(world.point(d), radius=float(rng.uniform(4, 9)), grip=float(rng.uniform(.08, .25))); _try(world, lambda x: world.car(ahead=d + x, max_speed=0.), rng.uniform(20, 40, 4))

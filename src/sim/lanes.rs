@@ -61,7 +61,7 @@ impl Town {
     }
     /// How fast this driver would like to go on `path`.
     /// How fast somebody would like to go where so much is allowed. Cyclists keep to about 18 km/h.
-    pub(super) fn brisk(&self, c: &Car, limit: f64) -> f64 { let v = limit * c.brisk; if self.kind(c).bike.is_some() { v.min(5.8 * c.brisk) } else { v } }
+    pub(super) fn brisk(&self, c: &Car, limit: f64) -> f64 { let v = limit * c.brisk; if self.kind(c).pedal() { v.min(5.8 * c.brisk) } else { v } }
     fn wish(&self, c: &Car, path: u32) -> f64 { let p = self.path(path); self.brisk(c, p.limit).min(p.bend).min(c.will.cap).max(1.0) }
     /// Acceleration if nothing but the lane and its next car counted.
     fn pull(&self, w: &World, me: u16, path: u32, s: f64) -> f64 {

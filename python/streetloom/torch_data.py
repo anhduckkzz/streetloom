@@ -92,7 +92,7 @@ class Live(IterableDataset):
                         for b in pic("boxes") if "boxes" in obs else ():
                             if int(b[1]) not in CLASSES or b[6] < self.least or b[19] > self.far: continue
                             things.append(dict(id=int(b[0]), cls=CLASSES[int(b[1])], box=b[2:6].tolist(), pixels=int(b[6]), center=b[11:14].tolist(), size=b[14:17].tolist(), yaw=float(b[17])))
-                            if int(b[1]) == 19: _Writer._more(like, things, world.actors, int(b[0]) - env.first_actor, 19, ids, sem)      # bicycle and rider apart, as in files
+                            if int(b[1]) in (18, 19): _Writer._more(like, things, world.actors, int(b[0]) - env.first_actor, 19, ids, sem)      # bicycle and rider apart, as in files
                         K = [[cam["focal"][0], 0, cam["center"][0]], [0, cam["focal"][1], cam["center"][1]], [0, 0, 1]]; rgb = np.array(pic("rgb")); p = torch.from_numpy(rgb).permute(2, 0, 1), _target(self.target, things, self.classes, rgb.shape[:2], np.array([cam["x"], cam["y"], cam["z"]]), R[c], math.radians(cam["yaw"]), K, n, ids, sem, pic("depth")); n += parts
                         yield self.transform(*p) if self.transform else p
                         if left is not None:

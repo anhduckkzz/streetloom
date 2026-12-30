@@ -28,12 +28,12 @@ pub fn scrape(t: f64) -> f64 { ((t - DRAG) / 0.2).clamp(0.0, 1.0) }
 /// When the frames are taken, for a rider and on foot: close together until the body lies.
 fn times(ride: bool) -> Vec<f32> { let (n, step, rest): (usize, f32, &[f32]) = if ride { (19, 0.04, &[0.80, 0.88, 0.98, 1.1, 1.3, 1.55, 1.88]) } else { (19, 0.048, &[0.95, 1.05, 1.2, 1.4, 1.7, 2.1]) }; (0..n).map(|i| i as f32 * step).chain(rest.iter().copied()).collect() }
 /// Follows the fall over the left side from the moment of letting go of the bicycle or of losing one's feet. Every frame: the trunk, and all joints seen from it.
-fn follow(base: &dyn Fn(V3) -> V3, ride: bool) -> Vec<(Frame, [V3; 16])> {
-    let side = 1f32;
+fn follow(base: &dyn Fn(V3) -> V3, mount: Option<usize>) -> Vec<(Frame, [V3; 16])> {
+    let side = 1f32; let ride = mount.is_some();
     let j = |v: V3| [base(v), base([v[0], -v[1], v[2]])]; let rest: [V3; 16] = { let [a, b, c, d, e, f, g] = [HIP, SHOULDER, ELBOW, WRIST, KNEE, ANKLE, TOE].map(j); [a[0], a[1], b[0], b[1], base(NECK), base(TOP), c[0], c[1], d[0], d[1], e[0], e[1], f[0], f[1], g[0], g[1]] };
-    let (pose, pedal) = riding(1, base); let b = bones(&pose, base); let mut p: [V3; 16] = std::array::from_fn(|i| { let s = i & 1; match i { NK => b.trunk.at(rest[i]), HD => b.skull.at(rest[i]), 0..=3 => b.trunk.at(rest[i]), EL | 7 => b.arms[s].0.at(rest[i]), WL | 9 => b.arms[s].1.at(rest[i]), KL | 11 => b.legs[s].0.at(rest[i]), AL | 13 => b.legs[s].1.at(rest[i]), _ => b.legs[s].2.at(rest[i]) } });
+    let (pose, _) = riding(mount.unwrap_or(BICYCLE), 1); let b = bones(&pose, base); let mut p: [V3; 16] = std::array::from_fn(|i| { let s = i & 1; match i { NK => b.trunk.at(rest[i]), HD => b.skull.at(rest[i]), 0..=3 => b.trunk.at(rest[i]), EL | 7 => b.arms[s].0.at(rest[i]), WL | 9 => b.arms[s].1.at(rest[i]), KL | 11 => b.legs[s].0.at(rest[i]), AL | 13 => b.legs[s].1.at(rest[i]), _ => b.legs[s].2.at(rest[i]) } });
     // Seen from the bicycle, as it goes over about the line under its wheels.
-    let roll = |v: V3, a: f32| { let (s, c) = (a * side).sin_cos(); [v[0], c * v[1] + s * v[2], c * v[2] - s * v[1]] }; let (seat, chest0, grips) = (mid(p[HL], p[HL + 1]), mid(p[SL], p[SL + 1]), [p[WL], p[WL + 1]]); let _ = pedal; let feet = [p[AL], p[AL + 1]];
+    let roll = |v: V3, a: f32| { let (s, c) = (a * side).sin_cos(); [v[0], c * v[1] + s * v[2], c * v[2] - s * v[1]] }; let (seat, chest0, grips) = (mid(p[HL], p[HL + 1]), mid(p[SL], p[SL + 1]), [p[WL], p[WL + 1]]); let feet = [p[AL], p[AL + 1]];
     let near = (side < 0.0) as usize; let far = 1 - near; const H: f32 = 1.0 / 480.0; let a0 = tip(LETS_GO) as f32; let turn0 = ((tip(LETS_GO + 0.01) - tip(LETS_GO)) / 0.01) as f32;
     let mut v: [V3; 16] = std::array::from_fn(|i| { let q = roll(p[i], a0); p[i] = q; [0.0, turn0 * side * q[2], -turn0 * side * q[1]] });
     // On foot: the feet are held back and the body goes on over them, sideways and a little ahead.
@@ -78,12 +78,12 @@ fn follow(base: &dyn Fn(V3) -> V3, ride: bool) -> Vec<(Frame, [V3; 16])> {
     }
 }
 /// The frames of one fall for somebody whose body `base` shapes and who is `size` times as large as usual, off a bicycle or on foot.
-pub fn frames(child: bool, size: f32, ride: bool) -> Vec<Frame> { let base: &dyn Fn(V3) -> V3 = if child { &young } else { &|p| p }; follow(base, ride).into_iter().map(|(f, _)| Frame { at: mul(f.at, size), lo: mul(f.lo, size), hi: mul(f.hi, size), ..f }).collect() }
+pub fn frames(child: bool, size: f32, mount: Option<usize>) -> Vec<Frame> { let base: &dyn Fn(V3) -> V3 = if child { &young } else { &|p| p }; follow(base, mount).into_iter().map(|(f, _)| Frame { at: mul(f.at, size), lo: mul(f.lo, size), hi: mul(f.hi, size), ..f }).collect() }
 impl Figure {
     /// The body in every frame, seen from its trunk.
-    pub(super) fn spilt(&self, base: &dyn Fn(V3) -> V3, ride: bool) -> Vec<Figure> {
+    pub(super) fn spilt(&self, base: &dyn Fn(V3) -> V3, mount: Option<usize>) -> Vec<Figure> {
         let j = |v: V3, s: usize| base(if s == 0 { v } else { [v[0], -v[1], v[2]] }); let hips = [HIP[0], 0.0, base(HIP)[2]];
-        follow(base, ride).into_iter().map(|(_, p)| {
+        follow(base, mount).into_iter().map(|(_, p)| {
             let x = [1.0, 0.0, 0.0]; let limb = |a: V3, b: V3, c: V3, k: [V3; 3], old: V3| { let bend = sub(k[1], mid(k[0], k[2])); let bend = if len(bend) < 0.02 { old } else { bend }; (Bone::between(a, b, old, k[0], k[1], bend), Bone::between(b, c, old, k[1], k[2], bend)) };
             let legs = std::array::from_fn(|s| { let (a, b, c) = (j(HIP, s), j(KNEE, s), j(ANKLE, s)); let (up, low) = limb(a, b, c, [p[HL + s], p[KL + s], p[AL + s]], x); (up, low, Bone::between(c, j(TOE, s), sub(b, c), p[AL + s], p[TL + s], sub(p[KL + s], p[AL + s]))) });
             let arms = std::array::from_fn(|s| limb(j(SHOULDER, s), j(ELBOW, s), j(WRIST, s), [p[SL + s], p[EL + s], p[WL + s]], mul(x, -1.0)));
@@ -94,9 +94,9 @@ impl Figure {
 #[cfg(test)] mod tests {
     use super::*;
     /// Everybody ends on the road, lying, at rest and in one piece, over the side they fell to.
-    #[test] fn they_end_on_the_road() { for (_, child) in [(0, false), (1, true)] { for ride in [true, false] {
+    #[test] fn they_end_on_the_road() { for (_, child) in [(0, false), (1, true)] { for ride in [Some(MOTORBIKE), Some(SCOOTER), Some(BICYCLE), None].into_iter().filter(|r| !child || matches!(r, Some(BICYCLE) | None)) {
         let base: &dyn Fn(V3) -> V3 = if child { &young } else { &|p| p }; let f = follow(base, ride); let world = |k: usize| -> [V3; 16] { f[k].1.map(|q| add(turn(&f[k].0.r, q), f[k].0.at)) }; let n = f.len() - 1; let (a, b) = (world(n - 1), world(n));
-        let still = (0..16).map(|i| len(sub(a[i], b[i]))).fold(0.0, f32::max); let high = b.iter().map(|q| q[2]).fold(0.0, f32::max); let low = f.iter().enumerate().flat_map(|(k, _)| { let w = world(k); (0..16).map(move |i| w[i][2] - ROUND[i]) }).fold(9.0, f32::min); println!("child {child} ride {ride}: moves {still:.3} m in the last frame, top {high:.2} m, lowest {low:.3}, hips {:.2?}, {:.2?}..{:.2?}", f[n].0.at, f[n].0.lo, f[n].0.hi);
+        let still = (0..16).map(|i| len(sub(a[i], b[i]))).fold(0.0, f32::max); let high = b.iter().map(|q| q[2]).fold(0.0, f32::max); let low = f.iter().enumerate().flat_map(|(k, _)| { let w = world(k); (0..16).map(move |i| w[i][2] - ROUND[i]) }).fold(9.0, f32::min); println!("child {child} ride {ride:?}: moves {still:.3} m in the last frame, top {high:.2} m, lowest {low:.3}, hips {:.2?}, {:.2?}..{:.2?}", f[n].0.at, f[n].0.lo, f[n].0.hi);
         assert!(still < 0.03 && high < 0.55 && low > -0.02 && f[n].0.at[1] > 0.3); assert!((len(sub(b[HL], b[KL])) - len(sub(base(HIP), base(KNEE)))).abs() < 0.02);
     } } }
 }

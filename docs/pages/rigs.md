@@ -14,14 +14,14 @@ A network trained on one of these datasets can be tested here without changing h
 
 | `rig=` | Cameras | LiDARs | Radars | Video memory |
 |---|---|---|---|---|
-| `nuplan` | 8 of 1920 x 1080 | 5 | | 960 MiB |
-| `argoverse2` | 9 of 2048 x 1550 | 2 | | 1162 MiB |
-| `waymo` | 5 of 1920 x 1280 or 886 | 5 | | 840 MiB |
-| `ncore` | 7 of 1920 x 1080 | 1 | 5 | 953 MiB |
-| `nuscenes` | 6 of 1600 x 900 | 1 | 5 | 773 MiB |
-| `kitti360` | 2 of 1408 x 376, 2 fisheyes of 1400 x 1400 | 2 | | 706 MiB |
-| `pandaset` | 6 of 1920 x 1080 | 2 | | 981 MiB |
-| `pccr_r1`, `pccr_r9` (truck) | 8 and 7 of 1280 x 720 | 1 | | 727 and 717 MiB |
+| `nuplan` | 8 of 1920 x 1080 | 5 | | 901 MiB |
+| `argoverse2` | 9 of 2048 x 1550 | 2 | | 1071 MiB |
+| `waymo` | 5 of 1920 x 1280 or 886 | 5 | | 779 MiB |
+| `ncore` | 7 of 1920 x 1080 | 1 | 5 | 920 MiB |
+| `nuscenes` | 6 of 1600 x 900 | 1 | 5 | 712 MiB |
+| `kitti360` | 2 of 1408 x 376, 2 fisheyes of 1400 x 1400 | 2 | | 612 MiB |
+| `pandaset` | 6 of 1920 x 1080 | 2 | | 889 MiB |
+| `pccr_r1`, `pccr_r9` (truck) | 8 and 7 of 1280 x 720 | 1 | | 634 and 654 MiB |
 
 ## Change one
 

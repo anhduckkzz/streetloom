@@ -35,11 +35,11 @@ from ._rangers import layout as _layout
 from .scenario import ADULTS, FALLEN, KINDS as _CARS, WRECK
 
 FORMATS = ("coco", "yolo", "yolo_seg", "kitti", "nuscenes", "mmdet3d", "video", "vqa", "maps", *_labels.WRITERS); OUTPUTS = ("rgb", "depth", "semantic", "instance", "boxes")
-CLASSES = {7: "traffic light", 8: "traffic sign", 12: "person", 13: "rider", 14: "car", 15: "truck", 16: "bus", 19: "bicycle"}  # numbers of `semantic` that get boxes
+CLASSES = {7: "traffic light", 8: "traffic sign", 12: "person", 13: "rider", 14: "car", 15: "truck", 16: "bus", 19: "bicycle", 18: "motorcycle"}  # numbers of `semantic` that get boxes; new ones at the end, so that the numbers in COCO and YOLO files stay
 EVENTS = ("hit_vehicle", "hit_person", "hit_static", "off_road", "red_light", "off_route", "trip_end"); LIGHTS = ("none", "green", "yellow", "red")
-_FILL = {7: .85, 8: .8, 12: .5, 13: .5, 14: .72, 15: .8, 16: .85, 19: .45}
-_KITTI = {12: "Pedestrian", 14: "Car", 15: "Truck", 16: "Misc", 19: "Cyclist"}
-_NUSC = {8: None, 7: None, 13: None, 12: "human.pedestrian.adult", 14: "vehicle.car", 15: "vehicle.truck", 16: "vehicle.bus.rigid", 19: "vehicle.bicycle"}
+_FILL = {7: .85, 8: .8, 12: .5, 13: .5, 14: .72, 15: .8, 16: .85, 18: .5, 19: .45}
+_KITTI = {12: "Pedestrian", 14: "Car", 15: "Truck", 16: "Misc", 18: "Misc", 19: "Cyclist"}
+_NUSC = {8: None, 7: None, 13: None, 12: "human.pedestrian.adult", 14: "vehicle.car", 15: "vehicle.truck", 16: "vehicle.bus.rigid", 18: "vehicle.motorcycle", 19: "vehicle.bicycle"}
 _DET3D = ("car", "truck", "trailer", "bus", "construction_vehicle", "bicycle", "motorcycle", "pedestrian", "traffic_cone", "barrier"); _DET3D_ATTR = ("cycle.with_rider", "cycle.without_rider", "pedestrian.moving", "pedestrian.standing", "pedestrian.sitting_lying_down", "vehicle.moving", "vehicle.parked", "vehicle.stopped")      # classes and attributes of MMDetection3D
 _NUSC_NAMES = ("human.pedestrian.adult", "human.pedestrian.child", "human.pedestrian.wheelchair", "human.pedestrian.stroller", "human.pedestrian.personal_mobility", "human.pedestrian.police_officer", "human.pedestrian.construction_worker", "animal", "vehicle.car", "vehicle.motorcycle", "vehicle.bicycle", "vehicle.bus.bendy", "vehicle.bus.rigid", "vehicle.truck", "vehicle.construction", "vehicle.emergency.ambulance", "vehicle.emergency.police", "vehicle.trailer", "movable_object.barrier", "movable_object.trafficcone", "movable_object.pushable_pullable", "movable_object.debris", "static_object.bicycle_rack")
 
@@ -47,7 +47,7 @@ def _doing(t):
     """What an object does, in the words of nuScenes."""
     moving = t["speed"] > .3
     if t["cls"] == "person": return "pedestrian.sitting_lying_down" if t.get("lying") else "pedestrian.moving" if moving else "pedestrian.standing"
-    return ("cycle.with_rider" if t.get("ridden") else "cycle.without_rider") if t["cls"] == "bicycle" else "vehicle.moving" if moving else "vehicle.stopped"
+    return ("cycle.with_rider" if t.get("ridden") else "cycle.without_rider") if t["cls"] in ("bicycle", "motorcycle") else "vehicle.moving" if moving else "vehicle.stopped"
 def _host(a): return a.cpu().numpy() if hasattr(a, "cpu") else np.asarray(a)
 def _r(v, n=3): return [round(float(x), n) for x in v]
 def _token(*a): return hashlib.md5("/".join(map(str, a)).encode()).hexdigest()
@@ -130,7 +130,7 @@ class Dataset:
         if os.path.exists(os.path.join(folder, "frames.jsonl")): raise FileExistsError(f"{folder} already holds a dataset")
         self.folder, self.env, self.formats, self.every, self.val, self.min_pixels, self.far, self.image, self.quality, self.name, self.questions, self.reach = folder, env, formats, int(every), float(val), min_pixels, max_distance, image, quality, name, questions, lanes; self.keep, self.written = keep, 0; self.convention, self.map_radius, self._links = dict(convention or {}), float(map_radius), []; odd = set(self.convention) - {"line", "hidden"}
         if odd or self.convention.get("line", "middle") not in ("middle", "inner", "outer"): raise ValueError("convention is a dict with line='middle', 'inner' or 'outer' and hidden=True or False")
-        self.classes = {k: CLASSES[k] for k in sorted(classes or CLASSES)}; self.number = {k: i for i, k in enumerate(self.classes)}; self.frames = 0; self._n = 0; self._scene = [None] * env.worlds; self._count = 0; self._coco = {}; self._nusc = {}; self._infos = {}; self._kitti = {"train": [], "val": []}; self._files = {}
+        self.classes = {**{k: v for k, v in CLASSES.items() if k in (classes or CLASSES)}, **{k: CLASSES[k] for k in classes or () if k not in CLASSES}}; self.number = {k: i for i, k in enumerate(self.classes)}; self.frames = 0; self._n = 0; self._scene = [None] * env.worlds; self._count = 0; self._coco = {}; self._nusc = {}; self._infos = {}; self._kitti = {"train": [], "val": []}; self._files = {}
         labels = [c["label"] or f"cam{i}" for i, c in enumerate(env.camera_list)]; self.labels = [f"{l}_{i}" if labels.count(l) > 1 else l for i, l in enumerate(labels)]; self._pool = ThreadPoolExecutor(4); self._jobs = []; self._sets = {s: 0 for s in ("train", "val")}
         self._R = [_cam.axes(c).T for c in env.camera_list]; self._K = [[[c["focal"][0], 0, c["center"][0]], [0, c["focal"][1], c["center"][1]], [0, 0, 1]] for c in env.camera_list]; os.makedirs(folder, exist_ok=True); self._out("frames.jsonl", ""); self._out("scenes.jsonl", ""); self._writers = [_labels.WRITERS[f](self) for f in formats if f in _labels.WRITERS]
     # ---- files
@@ -189,7 +189,7 @@ class Dataset:
                 if kind in (7, 8):
                     t = things[-1]; what = e.map.shows(t["id"], g.yaw + math.atan2(t["center"][1] - k["y"], t["center"][0] - k["x"]), clock)
                     if what: t["color" if kind == 7 else "type"] = what
-                if kind in (12, 19): self._more(things, who, int(b[0]) - first, kind, ids, sem)
+                if kind in (12, 18, 19): self._more(things, who, int(b[0]) - first, kind, ids, sem)
             cams.append(dict(label=self.labels[c], file=file, width=W, height=H, lens=k["lens"], K=self._K[c], distortion=k["k"], place=[k["x"], k["y"], k["z"]], rotation=np.round(self._R[c], 7).tolist(), objects=things)); pictures.append(rgb); seen.append((file, rgb, W, H, things, ids, sem))
         row = dict(frame=name, scene=s["name"], split=s["split"], time=time, world=w, weather=s["weather"], scenario=s["scenario"], ego=dict(place=_r(at - origin), yaw=round(g.yaw, 5), slope=round(g.slope, 5), bank=round(g.bank, 5), speed=round(g.speed, 3), acceleration=round(g.acceleration, 3), steer=round(float(ego[5]), 4), speed_limit=round(float(ego[8]), 2), light=LIGHTS[int(ego[9])] if 0 <= ego[9] < 4 else "none", stop_distance=round(float(ego[10]), 2)), events=s["new"], worn_paint=round(e.worn(w), 3), cameras=cams); row["cases"] = hard.cases(row)
         if self.keep and not self.keep(row): return
@@ -222,7 +222,7 @@ class Dataset:
             for i, (what, q, a) in enumerate(ask(row, front, seed, self.questions, float(e.camera_list[front]["yaw"]))): self._out(f"vqa/{s['split']}.jsonl", json.dumps(dict(id=f"{name}_{i}", image=cams[front]["file"], category=what, conversations=[{"from": "human", "value": "<image>\n" + q}, {"from": "gpt", "value": a}])) + "\n")
         s["new"] = []; s["frames"] += 1
     def _more(self, things, actors, k, kind, ids, sem):
-        """What only people and bicycles have: `age`, `lying`, `ridden`. The rider of a bicycle becomes an object of its own, with the same number."""
+        """What only people, bicycles and motorcycles have: `age`, `lying`, `ridden`. The rider becomes an object of its own, with the same number."""
         t = things[-1]; a = actors[k] if 0 <= k < len(actors) else None
         if a is None: return
         if kind == 12: t["age"] = "child" if a[13] >= ADULTS else "adult"; t["lying"] = bool(int(a[15]) & FALLEN); return
@@ -231,7 +231,7 @@ class Dataset:
         x0, y0, x1, y1 = (int(v) for v in (math.floor(t["box"][0]), math.floor(t["box"][1]), math.ceil(t["box"][2]), math.ceil(t["box"][3]))); mine = ids[y0:y1, x0:x1] == t["id"]; part = sem[y0:y1, x0:x1]
         def tight(c):
             y, x = np.nonzero(mine & (part == c)); return (None, 0) if len(x) < self.min_pixels else ([float(x0 + x.min()), float(y0 + y.min()), float(x0 + x.max() + 1), float(y0 + y.max() + 1)], len(x))
-        (bike, n), (man, m) = tight(19), tight(13); t = things.pop()
+        (bike, n), (man, m) = tight(kind), tight(13); t = things.pop()
         if bike: things.append({**t, "box": bike, "pixels": n})
         if man: things.append({**t, "cls": self.classes[13], "box": man, "pixels": m, "age": "child" if int(a[13]) == _CARS.index("cyclist_child") else "adult"})
     def _mask(self, ids, sem, t):
@@ -374,8 +374,8 @@ def _many(n, name): return f"{n if n else 'no'} {name if n == 1 else {'person': 
 def _where(t, turn=0.): a = math.degrees(math.remainder(math.atan2(t["center"][1], t["center"][0]) - math.radians(turn), 2 * math.pi)); return "straight ahead" if abs(a) < 6 else ("to the left" if a > 0 else "to the right") if abs(a) > 25 else ("ahead, slightly to the left" if a > 0 else "ahead, slightly to the right")
 def ask(row, camera, rng, count=6, turn=0.):
     """Questions with answers that follow from what is known about a frame (a row of frames.jsonl), as (category, question, answer). Nothing is asked about what can hardly be seen."""
-    cam = row["cameras"][camera]; g = row["ego"]; all_ = cam["objects"]; big = cam["width"] * cam["height"] / 4000; clear = [t for t in all_ if t["pixels"] >= big and t["visibility"] >= .35]; out = []; road = [t for t in clear if t["cls"] in ("car", "truck", "bus", "person", "bicycle")]
-    for n in ("car", "truck", "bus", "person", "bicycle"):
+    cam = row["cameras"][camera]; g = row["ego"]; all_ = cam["objects"]; big = cam["width"] * cam["height"] / 4000; clear = [t for t in all_ if t["pixels"] >= big and t["visibility"] >= .35]; out = []; road = [t for t in clear if t["cls"] in ("car", "truck", "bus", "person", "bicycle", "motorcycle")]
+    for n in ("car", "truck", "bus", "person", "bicycle", "motorcycle"):
         v = [t for t in clear if t["cls"] == n]; vague = [t for t in all_ if t["cls"] == n and t not in v]
         if not vague: out.append(("counting", f"How many {dict(person='people', bus='buses').get(n, n + 's')} can be seen?", f"There {'is' if len(v) == 1 else 'are'} {_many(len(v), n)}.")); out.append(("existence", f"Is there a {n} in the picture?", f"{'Yes' if v else 'No'}, there {'is' if len(v) == 1 else 'are'} {_many(len(v), n)}."))
     if road:

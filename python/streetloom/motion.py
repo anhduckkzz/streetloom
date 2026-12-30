@@ -15,11 +15,11 @@ from .scenario import ADULTS, BRAKE_LAMP, FALLEN, FIELDS, KINDS, LEFT_LAMP, RIGH
 
 STATE = ("x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "lamps", "state", "lane", "s", "lateral")
 _AT = [FIELDS.index(n) for n in STATE]; _KIND, _TYPE = FIELDS.index("kind"), FIELDS.index("type"); _SIZE = [FIELDS.index(n) for n in ("length", "width", "height")]
-_CLASS = {"truck": "truck", "box": "truck", "minitruck": "truck", **dict.fromkeys(("parcel", "flatbed", "tipper", "garbage", "tanker", "fire"), "truck"), **dict.fromkeys(("bus", "minibus", "school", "shuttle", "coach"), "bus"), **dict.fromkeys(("van", "panel", "highroof", "ambulance"), "van"), "cyclist": "bicycle", "cyclist_woman": "bicycle", "cyclist_child": "bicycle"}
+_CLASS = {"truck": "truck", "box": "truck", "minitruck": "truck", **dict.fromkeys(("parcel", "flatbed", "tipper", "garbage", "tanker", "fire"), "truck"), **dict.fromkeys(("bus", "minibus", "school", "shuttle", "coach"), "bus"), **dict.fromkeys(("van", "panel", "highroof", "ambulance"), "van"), **dict.fromkeys(("motorbike", "motorbike_woman", "scooter", "scooter_woman"), "motorcycle"), "cyclist": "bicycle", "cyclist_woman": "bicycle", "cyclist_child": "bicycle"}
 FORMATS = ("waymo", "argoverse2", "openscenario", "osi", "openlabel")
 
 class Track:
-    """One traffic participant. `cls`: car, van, truck, bus, bicycle or person; `kind`: more exactly; `size`: length, width, height; `steps`: numbers of the steps at which it was there; `states`: a row of STATE for each of them (z on the ground).
+    """One traffic participant. `cls`: car, van, truck, bus, motorcycle, bicycle or person; `kind`: more exactly; `size`: length, width, height; `steps`: numbers of the steps at which it was there; `states`: a row of STATE for each of them (z on the ground).
     Fields of STATE can be read as attributes: `track.x`."""
     def __init__(self, id, slot, kind, cls, size): self.id, self.slot, self.kind, self.cls, self.size, self.steps, self.states = id, slot, kind, cls, size, [], []
     def __getattr__(self, n):
@@ -184,7 +184,7 @@ def argoverse2(d, folder, observed=50, radius=150.):
     for i, t in enumerate(d.tracks):
         ok = np.hypot(*(t.states[:, :2] - me[t.steps, :2]).T) < radius if len(t.steps) else np.zeros(0, bool)
         if not ok.any(): continue
-        v = t.velocity(d.dt); wreck = t.cls == "bicycle" and int(t.states[-1, 9]) & WRECK; kind = "riderless_bicycle" if wreck else dict(person="pedestrian", bicycle="cyclist", bus="bus").get(t.cls, "vehicle"); full = ok.all() and len(t.steps) == n; cat = 3 if i == focal else 2 if i in score and full else 1 if full else 0
+        v = t.velocity(d.dt); wreck = t.cls in ("bicycle", "motorcycle") and int(t.states[-1, 9]) & WRECK; kind = "riderless_bicycle" if wreck else dict(person="pedestrian", bicycle="cyclist", motorcycle="motorcyclist", bus="bus").get(t.cls, "vehicle"); full = ok.all() and len(t.steps) == n; cat = 3 if i == focal else 2 if i in score and full else 1 if full else 0
         for j in np.flatnonzero(ok): s = t.states[j]; [cols[k].append(x) for k, x in zip(cols, (bool(t.steps[j] < observed), name(i), kind, cat, int(t.steps[j]), float(s[0]), float(s[1]), math.remainder(float(s[3]), 2 * math.pi), float(v[j, 0]), float(v[j, 1])))]
     m = len(cols["timestep"]); start = 1_600_000_000_000_000_000 + d.number * 10 ** 12; id = d.name; os.makedirs(folder, exist_ok=True); table = {**cols, **{k: [v] * m for k, v in dict(scenario_id=id, start_timestamp=start, end_timestamp=start + round(d.times[-1] * 1e9), num_timestamps=n, focal_track_id=name(focal), city="streetloom").items()}}; pq.write_table(pa.table(table), os.path.join(folder, f"scenario_{id}.parquet"))
     with open(os.path.join(folder, f"log_map_archive_{id}.json"), "w") as f: json.dump(argoverse_map(d.map, *me[observed - 1, :2], radius), f)
@@ -235,7 +235,7 @@ def save(drives, folder, format="waymo", stride=None, val=.2, **k):
     return count
 
 # ---- OpenSCENARIO
-_CATEGORY = dict(car="car", van="van", truck="truck", bus="bus", bicycle="bicycle")
+_CATEGORY = dict(car="car", van="van", truck="truck", bus="bus", motorcycle="motorbike", bicycle="bicycle")
 _WEATHER = dict(clear=("free", 0., 100000.), rain=("overcast", .6, 5000.), wet=("cloudy", 0., 20000.), fog=("overcast", 0., 150.), snow=("overcast", .5, 800.), overcast=("overcast", 0., 20000.), cloudy=("cloudy", 0., 50000.))
 def _home(d, xy):
     """Places on the unrolled map back onto the file of the map."""
@@ -285,7 +285,7 @@ def write_openscenario(d, path, road=None, hz=10., version=(1, 1)):
     return path
 
 # ---- OSI
-_VEHICLE = dict(suv=4, van=6, pickup=4, truck=7, bus=12, bicycle=11, mini=2, kei=2, compact=3, hatch=3, hothatch=3)
+_VEHICLE = dict(suv=4, van=6, pickup=4, truck=7, bus=12, motorcycle=10, bicycle=11, mini=2, kei=2, compact=3, hatch=3, hothatch=3)
 _SIGN = {"stop": (17, None), "yield": (16, None), "speed_limit_30": (52, 30.), "speed_limit_40": (52, 40.), "speed_limit_50": (52, 50.), "no_entry": (44, None), "no_parking": (64, None), "parking": (74, None), "pedestrian_crossing": (87, None)}
 def _v3(x, y, z=0.): return P((1, float(x)), (2, float(y)), (3, float(z)))
 def _turn(yaw, pitch=0., roll=0.): return P((1, float(roll)), (2, float(pitch)), (3, float(yaw)))
@@ -319,7 +319,7 @@ def osi(d, i, static=(), radius=200.):
         if k >= len(q.steps) or q.steps[k] != i or np.hypot(*(q.states[k, :2] - ego)) > radius: continue
         s = q.states[k]; v = d._speeds(q); a = v[min(k + 1, len(v) - 1)] - v[max(k - 1, 0)]; a = a / max(d.dt * (min(k + 1, len(v) - 1) - max(k - 1, 0)), 1e-9); w = math.remainder(q.states[min(k + 1, len(v) - 1), 3] - q.states[max(k - 1, 0), 3], 2 * math.pi) / max(d.dt * (min(k + 1, len(v) - 1) - max(k - 1, 0)), 1e-9); l, b, h = q.size; lamps = int(s[8]); wheel = min(.35, h / 3); person = q.cls == "person"
         moving.append(P((1, id(WHO + q.id)), (2, P((1, P((1, l), (2, b), (3, h))), (2, _v3(s[0], s[1], s[2] + h / 2)), (3, _turn(math.remainder(s[3], 2 * math.pi), -s[4], s[5])), (4, _v3(*v[k])), (5, _v3(*a)), (6, _turn(w)))), (3, 3 if person else 2), (4, [id(LANE + int(s[10]))] if not person and int(s[10]) in d.map.lanes and not int(s[9]) & 2 else None),
-            (5, None if person else P((2, wheel), (3, 2 if q.cls == "bicycle" else 4), (4, _v3(-l * .3, 0, wheel - h / 2)), (5, _v3(l * .3, 0, wheel - h / 2)))), (6, None if person else P((1, _VEHICLE.get(q.kind, _VEHICLE.get(q.cls, 4))), (2, P((1, 4 if lamps & LEFT_LAMP else 3 if lamps & RIGHT_LAMP else 2), (7, 3 if lamps & BRAKE_LAMP else 2))))), (7, q.kind)))
+            (5, None if person else P((2, wheel), (3, 2 if q.cls in ("bicycle", "motorcycle") else 4), (4, _v3(-l * .3, 0, wheel - h / 2)), (5, _v3(l * .3, 0, wheel - h / 2)))), (6, None if person else P((1, _VEHICLE.get(q.kind, _VEHICLE.get(q.cls, 4))), (2, P((1, 4 if lamps & LEFT_LAMP else 3 if lamps & RIGHT_LAMP else 2), (7, 3 if lamps & BRAKE_LAMP else 2))))), (7, q.kind)))
     lights = []; made = d.map.__dict__.setdefault("_osi_lights", {})
     for n, (k, l) in enumerate(d.map.lights.items()):
         p = np.array(l["point"]) - off; far = p[:2] - ego; c = d.color(k, i)

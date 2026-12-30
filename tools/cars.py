@@ -73,7 +73,7 @@ def work(name):
         if d: err = max(float(np.quantile(cKDTree(samples(q, .012)).query(full)[0], .98)), err * 1.6, (0, .006, .025, .07)[d])
         out.append((err, [(m, w, P, N, clusters(P, F)) for m, w, P, N, F in q]))
     return out
-def write(path, order=ORDER, work=work):
+def write(path, order=ORDER, work=work, seats=None):
     """Header 'LSCR', sizes in bytes, then materials, meshes and meshlets in the layout of the pack, vertices of 12 (the last 4 are the normal once more, finer) and triangles of 3 bytes (see Pack::new_cars)."""
     names, mats, meshes, lets, vb, tb = {}, [], [], [], [], []; nv = nt = 0
     def mat(m, car):
@@ -82,7 +82,7 @@ def write(path, order=ORDER, work=work):
         return names[key]
     with Pool(min(6, cpu_count())) as pool: made = pool.map(work, order, 1)
     for name, L in zip(order, made):
-        lo = np.min([p.min(0) for _, q in L for _, _, p, _, _ in q], 0); hi = np.max([p.max(0) for _, q in L for _, _, p, _, _ in q], 0); a, e = lo, hi - lo; table = []; glass = np.load(f"{MODELS}/{name}.npz")["seats"].tolist()   # where the first row's backs stand, how high the seats are, how many rows, half the width inside: see cabin() in shade.comp
+        lo = np.min([p.min(0) for _, q in L for _, _, p, _, _ in q], 0); hi = np.max([p.max(0) for _, q in L for _, _, p, _, _ in q], 0); a, e = lo, hi - lo; table = []; glass = seats or np.load(f"{MODELS}/{name}.npz")["seats"].tolist()   # where the first row's backs stand, how high the seats are, how many rows, half the width inside: see cabin() in shade.comp
         for err, q in L:
             first, tris = len(lets), 0
             for m, w, P, N, groups in q:

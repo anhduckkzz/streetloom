@@ -64,21 +64,21 @@ Then install as on a server. Mount a folder at `/root/.cache/streetloom` to keep
 
 ## Measured speeds
 
-Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. The RTX 4060 was measured with version 3.0.0, the two T4 with version 0.2.0, whose light was simpler; expect 3.0.0 to be slower there, or use `quality="light"`.
+Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. The RTX 4060 was measured with the current version, the two T4 with version 0.2.0, whose light was simpler; expect the current one to be slower there, or use `quality="light"`.
 
 | | RTX 4060 Laptop | Colab T4 | Kaggle T4 |
 |---|---|---|---|
-| 1 camera, 1280 x 720 | 13.2 ms, 729 MiB | 15.3 ms, 419 MiB | 15.3 ms, 419 MiB |
-| 6 cameras, 1280 x 720 | 67.8 ms, 867 MiB | 51.0 ms, 536 MiB | 50.1 ms, 536 MiB |
-| the same with `quality="light"` | 39.0 ms, 826 MiB | | |
-| 6 cameras, copied to numpy | 70.5 ms, 803 MiB | 54.7 ms, 536 MiB | 54.7 ms, 536 MiB |
-| 6 cameras and a LiDAR | 68.0 ms, 869 MiB | 63.0 ms, 564 MiB | 62.6 ms, 564 MiB |
-| 16 worlds, 320 x 180 | 34.5 ms, 736 MiB | 25.6 ms, 446 MiB | 24.4 ms, 446 MiB |
-| 64 worlds, 128 x 72, no shadows | 27.6 ms, 606 MiB | 44.1 ms, 341 MiB | 32.4 ms, 341 MiB |
-| 256 worlds, vectors only | 20.9 ms | 54.2 ms | 40.9 ms |
-| all sensors of nuScenes, to numpy | 120.3 ms, 971 MiB | 111.9 ms, 628 MiB | 109.3 ms, 628 MiB |
-| voxels and a camera of 640 x 360 | 7.3 ms, 660 MiB | 7.3 ms, 418 MiB | 7.2 ms, 418 MiB |
-| 1 camera with neural rendering | 34.6 ms, 1121 MiB | 57 ms, 418 MiB | 56.9 ms, 418 MiB |
+| 1 camera, 1280 x 720 | 13.6 ms, 634 MiB | 15.3 ms, 419 MiB | 15.3 ms, 419 MiB |
+| 6 cameras, 1280 x 720 | 69.4 ms, 773 MiB | 51.0 ms, 536 MiB | 50.1 ms, 536 MiB |
+| the same with `quality="light"` | 42.4 ms, 710 MiB | | |
+| 6 cameras, copied to numpy | 73.6 ms, 611 MiB | 54.7 ms, 536 MiB | 54.7 ms, 536 MiB |
+| 6 cameras and a LiDAR | 71.2 ms, 775 MiB | 63.0 ms, 564 MiB | 62.6 ms, 564 MiB |
+| 16 worlds, 320 x 180 | 28.7 ms, 654 MiB | 25.6 ms, 446 MiB | 24.4 ms, 446 MiB |
+| 64 worlds, 128 x 72, no shadows | 26.6 ms, 494 MiB | 44.1 ms, 341 MiB | 32.4 ms, 341 MiB |
+| 256 worlds, vectors only | 11.0 ms | 54.2 ms | 40.9 ms |
+| all sensors of nuScenes, to numpy | 117.5 ms, 712 MiB | 111.9 ms, 628 MiB | 109.3 ms, 628 MiB |
+| voxels and a camera of 640 x 360 | 8.0 ms, 555 MiB | 7.3 ms, 418 MiB | 7.2 ms, 418 MiB |
+| 1 camera with neural rendering | 35.2 ms, 1014 MiB | 57 ms, 418 MiB | 56.9 ms, 418 MiB |
 
 Each number of the RTX 4060 is the middle of five runs of 20 steps, which differed by up to a tenth. The memory includes that of CUDA.
 

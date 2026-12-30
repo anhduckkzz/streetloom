@@ -9,7 +9,8 @@ description: What changed between versions.
 - Old tyre marks are gone from the roads.
 - Close up, lamps have reflectors and projectors behind their glass, tyres have ribs and lettering, and reflections on bent paint are calm.
 - 60 kinds of vehicles instead of 28, all drawn anew: saloons, hatchbacks, estates, off-roaders, pick-ups, vans, buses and trucks, with a police car, an ambulance, a fire engine and a refuse truck. The old names stay, with new shapes and slightly other sizes. See [Vehicles](traffic#vehicles). The same seed gives other traffic than in 3.0.0.
-- The finest shapes of vehicles and people wait in main memory until a camera comes near. Six cameras of 640 x 360 need about 150 MiB less on the GPU, with the same pictures and speed.
+- Motorbikes and scooters ride in traffic, with riders in helmets who come off in a crash. `motorbikes` sets how many. They are class 18, `motorcycle`, in masks, boxes and every export format that knows them; in COCO and YOLO files they get the next free number, 9 and 8, and the others keep theirs.
+- The finest shapes of vehicles and people wait in main memory until a camera comes near. Six cameras need about 95 to 190 MiB less on the GPU, with the same pictures.
 - `width` of a vehicle is the width of its body. Before, it was about 12 cm too small for cars.
 - Paint reflects the sky and the street as before, but no longer every line and crack of the road.
 - A driver who cannot stop in time runs into the car ahead. Before, the two could end up inside each other.

@@ -107,7 +107,7 @@ fn bumper(a: &Kind, b: &Kind) -> f64 { (0.36 * a.h.min(b.h)).clamp(0.45, 1.1) }
 fn struck(k: &Kind, r: &mut tumble::Roll, b: &Body, was: [f64; 2], high: f64) { if k.bike.is_some() { return } let (sn, c) = b.o.yaw.sin_cos(); tumble::struck(k, r, (b.vel[1] - was[1]) * c - (b.vel[0] - was[0]) * sn, high) }
 
 impl Kind { /// Kilograms, from its size: 108 kg per cubic metre fits cars, vans, trucks and buses within a fifth.
-    pub fn mass(&self) -> f64 { if self.bike.is_some() { return 90.0 } 108.0 * self.l * self.w * self.h } }
+    pub fn mass(&self) -> f64 { if self.bike.is_some() { return [90.0, 185.0, 240.0][self.motor as usize] } 108.0 * self.l * self.w * self.h } }
 impl Town {
     /// The outline of what stands beside the road: a parked car of kind `k`, else its box.
     pub(super) fn solid(&self, o: &Obb, k: u8) -> Shape { self.cast.shapes.get(k as usize).copied().unwrap_or(boxed(o.hx, o.hy)) }

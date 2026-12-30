@@ -29,9 +29,9 @@ def test_frames_and_scenes(made):
 def test_coco(made):
     f, kept, _ = made; rows = load(f, "frames.jsonl"); n = 0; C = pytest.importorskip("pycocotools.coco"); by = {k["file"].split("/")[-1]: (i, c) for i, r in enumerate(rows) for c, k in enumerate(r["cameras"])}
     for split in ("train", "val"):
-        c = C.COCO(os.path.join(f, "annotations", f"instances_{split}.json")); assert len(c.cats) == 8
+        c = C.COCO(os.path.join(f, "annotations", f"instances_{split}.json")); assert len(c.cats) == 9
         for a in c.anns.values():
-            q = c.imgs[a["image_id"]]; assert os.path.isfile(os.path.join(f, "images", split, q["file_name"])); i, k = by[q["file_name"]]; m = c.annToMask(a).astype(bool); assert np.array_equal(m, (kept[i // 2][1][i % 2, k] == a["track_id"]) & (kept[i // 2][3][i % 2, k] == {1: 7, 2: 8, 3: 12, 4: 13, 5: 14, 6: 15, 7: 16, 8: 19}[a["category_id"]])); assert m.sum() == a["area"]
+            q = c.imgs[a["image_id"]]; assert os.path.isfile(os.path.join(f, "images", split, q["file_name"])); i, k = by[q["file_name"]]; m = c.annToMask(a).astype(bool); assert np.array_equal(m, (kept[i // 2][1][i % 2, k] == a["track_id"]) & (kept[i // 2][3][i % 2, k] == {1: 7, 2: 8, 3: 12, 4: 13, 5: 14, 6: 15, 7: 16, 8: 19, 9: 18}[a["category_id"]])); assert m.sum() == a["area"]
             y, x = np.nonzero(m); assert np.allclose(a["bbox"], [x.min(), y.min(), x.max() + 1 - x.min(), y.max() + 1 - y.min()], atol=.11); n += 1
     assert n > 100
 def test_yolo(made):

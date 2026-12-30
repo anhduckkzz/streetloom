@@ -153,7 +153,7 @@ def build(session=None):
         with s.lock: return s.place(kind, ahead, left, speed, name or None)
     @tool
     def command(who: str, action: str, value: float | None = None, ahead: float | None = None, left: float | None = None) -> dict:
-        """Tells a vehicle or person (id or name) what to do. Vehicles: brake (value: m/s²), go, speed (value: at most m/s), lane_left, lane_right, drive_to (ahead, left), ignore_red, fall (cyclists). People: walk (value: m/s, ahead and left: where to), stop, fall."""
+        """Tells a vehicle or person (id or name) what to do. Vehicles: brake (value: m/s²), go, speed (value: at most m/s), lane_left, lane_right, drive_to (ahead, left), ignore_red, fall (cyclists, motorbikes, scooters). People: walk (value: m/s, ahead and left: where to), stop, fall."""
         with s.lock: return s.command(who, action, value, ahead, left)
     @tool
     def make_dataset(name: str, frames: int = 50, formats: list[str] = ["coco"], map: str = "city", weather: str = "random", scenario: str = "", seed: int = 0, case: str = "") -> dict:

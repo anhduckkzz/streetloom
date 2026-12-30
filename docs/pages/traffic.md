@@ -5,11 +5,13 @@ description: What the others do on their own, and how to change it.
 
 ## Vehicles
 
-Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.
+Cars, taxis, vans, buses, trucks, motorbikes and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.
 
 In streets, about one light vehicle in fourteen is a bicycle. `cyclists` sets that share, from 0 to 1. Cyclists keep to the side of the lane, ride at up to about 20 km/h and stay off fast roads.
 
-There are 60 kinds of vehicles, each with a shape, size, weight and cabin of its own. Give the name as `kind`, for example `world.car(ahead=20, kind="ambulance")`:
+About one light vehicle in seventeen is a motorbike or a scooter. `motorbikes` sets that share. They ride as fast as the cars, and only motorbikes use fast roads. Their riders wear helmets.
+
+There are 60 kinds of cars, vans, buses and trucks, each with a shape, size, weight and cabin of its own. Give the name as `kind`, for example `world.car(ahead=20, kind="ambulance")`:
 
 | Group | Names |
 |---|---|
@@ -23,12 +25,13 @@ There are 60 kinds of vehicles, each with a shape, size, weight and cabin of its
 | Trucks | `truck`, `box`, `flatbed`, `tipper`, `garbage`, `tanker`, `minitruck` |
 | Buses | `bus`, `coach`, `school` |
 | Taxis and services | `taxi`, `cab`, `police`, `ambulance`, `fire` |
+| Two wheels, with a rider | `motorbike`, `motorbike_woman`, `scooter`, `scooter_woman`, `cyclist`, `cyclist_woman`, `cyclist_child` |
 
 The same names, and those of plugins, are listed under `vehicles` in `streetloom.plugins.catalog()`. Police cars, ambulances, fire engines and some large trucks are rare in traffic.
 
 ## People
 
-People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles tip over and throw their rider off.
+People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles, motorbikes and scooters tip over and throw their rider off.
 
 ## Change how one drives
 

@@ -76,7 +76,7 @@ def test_files(made):
     with pytest.raises(ValueError, match="unknown target"): Files(made, target="box")
     with pytest.raises(ValueError, match="unknown class"): Files(made, classes=["cow"])
 def test_a_detector_takes_it(made):
-    tv = pytest.importorskip("torchvision"); net = tv.models.detection.ssdlite320_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=9).train(); p, t = next(iter(torch.utils.data.DataLoader(Files(made, "train"), batch_size=4, collate_fn=collate))); loss = sum(net(p, t).values()); loss.backward(); assert torch.isfinite(loss)
+    tv = pytest.importorskip("torchvision"); net = tv.models.detection.ssdlite320_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=10).train(); p, t = next(iter(torch.utils.data.DataLoader(Files(made, "train"), batch_size=4, collate_fn=collate))); loss = sum(net(p, t).values()); loss.backward(); assert torch.isfinite(loss)
 def test_live():
     v = Live(dict(worlds=2, cameras="front", width=320, height=180, scenario="all"), ("boxes", "masks"), frames=8, seed=2); got = list(v); assert len(got) == len(v) == 8; assert not torch.equal(got[0][0], got[2][0]) and sum(len(t["boxes"]) for _, t in got) > 8
     for _, t in got:

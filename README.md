@@ -103,13 +103,13 @@ One step with 60 vehicles, 60 pedestrians and four outputs for each camera, meas
 
 | | Time | Video memory |
 |---|---|---|
-| 1 camera, 1280 x 720 | 13.2 ms | 729 MiB |
-| 6 cameras, 1280 x 720 | 67.8 ms | 867 MiB |
-| 6 cameras with `quality="light"` | 39.0 ms | 826 MiB |
-| 6 cameras and a LiDAR | 68.0 ms | 869 MiB |
-| 16 worlds, 320 x 180 | 34.5 ms | 736 MiB |
-| 64 worlds, 128 x 72, no shadows | 27.6 ms | 606 MiB |
-| 256 worlds, vectors only | 20.9 ms | none |
+| 1 camera, 1280 x 720 | 13.6 ms | 634 MiB |
+| 6 cameras, 1280 x 720 | 69.4 ms | 773 MiB |
+| 6 cameras with `quality="light"` | 42.4 ms | 710 MiB |
+| 6 cameras and a LiDAR | 71.2 ms | 775 MiB |
+| 16 worlds, 320 x 180 | 28.7 ms | 654 MiB |
+| 64 worlds, 128 x 72, no shadows | 26.6 ms | 494 MiB |
+| 256 worlds, vectors only | 11.0 ms | none |
 
 The city is larger than that. Only the parts of textures that a camera sees are loaded, so your network has the rest of the card. The same seed and actions give the same drive, and the same pictures bit for bit on the same machine.
 

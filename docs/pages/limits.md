@@ -14,7 +14,7 @@ description: What is simplified or missing, so that you can judge what a result 
 - People do not avoid each other.
 - Others follow their lanes until they are hit. Only your own car has wheels, springs and an engine that are worked out, and only while you drive it. Others brake on ice as well as on asphalt.
 - In bends too tight for two long vehicles the later one waits. Rarely, they still brush.
-- A dent is a push into the body, up to 0.8 m at the front and 0.45 m at the side, four for each car. Doors, bonnets and wheels stay on. Parked cars that belong to the map, bicycles and cars lying on their roof get no dents.
+- A dent is a push into the body, up to 0.8 m at the front and 0.45 m at the side, four for each car. Doors, bonnets and wheels stay on. Parked cars that belong to the map, bicycles, motorbikes and cars lying on their roof get no dents.
 
 ## Pictures
 

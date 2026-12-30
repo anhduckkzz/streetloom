@@ -6,7 +6,7 @@
 import numpy as np, torch, streetloom
 from torchvision.models.segmentation import deeplabv3_resnet101, DeepLabV3_ResNet101_Weights
 
-GROUPS = {"person": (15, (12, 13)), "car, truck, bus": ((7, 6), (14, 15, 16)), "bicycle": (2, (19,))}      # its classes, and ours in `semantic`
+GROUPS = {"person": (15, (12, 13)), "car, truck, bus": ((7, 6), (14, 15, 16)), "bicycle": (2, (19,)), "motorcycle": (14, (18,))}      # its classes, and ours in `semantic`
 if __name__ == "__main__":
     dev = "cuda" if torch.cuda.is_available() else "cpu"; net = deeplabv3_resnet101(weights=DeepLabV3_ResNet101_Weights.COCO_WITH_VOC_LABELS_V1).eval().to(dev); both = {k: [0, 0] for k in GROUPS}
     mean, std = torch.tensor([.485, .456, .406], device=dev)[:, None, None], torch.tensor([.229, .224, .225], device=dev)[:, None, None]

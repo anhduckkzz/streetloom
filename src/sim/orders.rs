@@ -54,7 +54,7 @@ impl Town {
                     for _ in 0..a(1).abs() as i32 { let b = self.path(p).beside.iter().find(|b| b.left == (a(1) > 0.0) && s >= b.from && s <= b.to).ok_or("there is no lane on that side")?; s = b.at[0] + (b.at[1] - b.at[0]) * (s - b.from) / (b.to - b.from).max(1e-6); p = b.other } (p, s) };
                 let kind = or(3, 0.0) as usize; if kind >= self.cast.cars.len() { return Err(format!("car types go from 0 to {}", self.cast.cars.len() - 1).into()) } let k = self.cast.cars[kind]; let p = self.path(path).pose(s); let o = Obb { x: p.x, y: p.y, z: p.z, yaw: p.yaw, hx: k.l * 0.5, hy: k.w * 0.5 };
                 let i = if id == 0 { self.slot(w, cars)? } else { if id > cars { return Err(format!("there is no car {id}").into()) } while w.cars.len() < id { let c = Car { hidden: true, ..self.blank_car() }; w.cars.push(c) } id - 1 }; self.make_room(w, i, &o)?;
-                let speed = or(2, 0.0).max(0.0); let next = self.choose(&mut w.r, path, k.heavy); let seed = w.r.next() as u32; w.cars[i] = Car { path, s, next, v: speed, kind: kind as u8, seed, rest: w.time + 2.0, ..self.blank_car() }; if k.bike.is_some() { let c = &mut w.cars[i]; c.side = self.kerb(path); c.will.offset = c.side; c.will.change = false } Ok(i + 1) }
+                let speed = or(2, 0.0).max(0.0); let next = self.choose(&mut w.r, path, k.heavy); let seed = w.r.next() as u32; w.cars[i] = Car { path, s, next, v: speed, kind: kind as u8, seed, rest: w.time + 2.0, ..self.blank_car() }; if k.pedal() { let c = &mut w.cars[i]; c.side = self.kerb(path); c.will.offset = c.side; c.will.change = false } Ok(i + 1) }
             op::HIDE if id > cars => { let i = person(w)?; w.peds[i].hidden = true; w.peds[i].free = None; Ok(id) } op::HIDE => { let i = car(w)?; w.cars[i].hidden = true; w.cars[i].free = None; Ok(id) }
             op::RELEASE if id > cars => { let i = person(w)?; if let Some(p) = self.spawn_ped(w, 30.0, self.reach().min(190.0)) { w.peds[i] = p } Ok(id) }
             op::RELEASE => { let i = car(w)?; let c = &w.cars[i]; if c.free.is_some() || c.wreck { if let Some(c) = self.spawn_car(w, 30.0, self.reach(), 14.0) { w.cars[i] = c } } else { let c = &mut w.cars[i]; (c.pinned, c.will) = (false, Will::default()); c.route.clear() } Ok(id) }
@@ -75,7 +75,7 @@ impl Town {
             op::TIME => { need(1)?; w.time = a(0); Ok(0) }
             op::LOOK => { need(1)?; let i = car(w)?; w.cars[i].seed = a(0) as u32; Ok(id) }
             op::FALL if id > cars => { let i = person(w)?; let q = self.ped_at(&w.peds[i]); let p = &mut w.peds[i]; let v = or(1, p.v); let side = if or(0, 1.0) < 0.0 { -1.0 } else { 1.0 }; p.pinned = true; p.falls(q, [v * q[3].cos(), v * q[3].sin()], side, q[3]); Ok(id) }
-            op::FALL => { let i = car(w)?; let mut c = w.cars[i].clone(); if self.kind(&c).bike.is_none() { return Err("only people and cyclists fall".into()) } if !c.wreck { self.topple(&mut c, if or(0, 1.0) < 0.0 { -1.0 } else { 1.0 }); w.cars[i] = c } Ok(id) }
+            op::FALL => { let i = car(w)?; let mut c = w.cars[i].clone(); if self.kind(&c).bike.is_none() { return Err("only people and who rides on two wheels fall".into()) } if !c.wreck { self.topple(&mut c, if or(0, 1.0) < 0.0 { -1.0 } else { 1.0 }); w.cars[i] = c } Ok(id) }
             _ => Err("unknown order".into()),
         }
     }

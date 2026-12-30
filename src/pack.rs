@@ -139,7 +139,7 @@ impl Pack {
         for l in self.meshes.iter_mut().flat_map(|m| &mut m.lods).filter(|l| l.tris > 0) { l.first = place[l.first as usize] }
         self.replace(1, bytemuck::cast_slice(&lets)); let all = self.meshes.clone(); self.replace(0, bytemuck::cast_slice(&all));
     }
-    /// Adds what `tools/bike.py` made, under its own names.
+    /// Adds what `tools/two_wheels.py` made, under its own names.
     pub fn add_models(&mut self, b: &[u8]) -> R<()> { let m = Models::read(b); let first = self.add_materials(&m.mats); let lets: Vec<Meshlet> = m.lets.iter().map(|l| Meshlet { material: l.material + first, ..*l }).collect(); self.extend(&m.meshes, &lets, &m.verts, &m.tris); Ok(()) }
     /// Puts the vehicles of `tools/cars.py` in place of those of the pack, under the same names and numbers, and drops the old ones' geometry. Kinds the pack does not have are added at its end.
     pub fn new_cars(&mut self) -> R<()> {

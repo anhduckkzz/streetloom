@@ -168,6 +168,34 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+# Motorbike and helmet shapes
+
+The motorbike and the full helmet in `tools/two_wheels.py` follow the proportions and the way of building of `scripts/blender/motorbike.py` of TOKYO OPEN DRIVE (https://github.com/kexi/tokyo-od-game). They were written anew for this project and copy no maker's shape. The licence of the original:
+
+```
+MIT License
+
+Copyright (c) 2026 Kei Nakayama (kexi)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 # Sensor calibrations
 
 `python/streetloom/rigs.py` holds measurements (places, angles, focal lengths, beam angles), no data of the datasets themselves. They come from: the calibration files of Argoverse 2, KITTI-360, PandaSet and nuScenes as published with their tools; examples published for nuPlan (NuPlanQA, RAP) and the Waymo Open Dataset; NVIDIA's NuRec, NCore (Apache-2.0) and the calibration published for Alpamayo; the rig files of the PCCR benchmark. Models, beams, ranges and rates follow the papers and user guides of the datasets and the data sheet of the ARS 408 radar. The names belong to their owners, who have nothing to do with this project. The datasets have licences of their own.

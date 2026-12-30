@@ -8,7 +8,7 @@ Moving things are left out unless asked for. With `real=True` the intensity depe
 import math, struct
 import numpy as np
 
-MOVING = (12, 13, 14, 15, 16, 19); GROUND = (1, 2, 10, 24)
+MOVING = (12, 13, 14, 15, 16, 18, 19); GROUND = (1, 2, 10, 24)
 _ASPRS = {1: 11, 24: 11, 2: 2, 10: 2, 9: 5, 3: 6, 23: 9, 26: 17, 28: 1, 4: 1, 5: 1}           # numbers of the ASPRS for .las: 2 ground, 5 vegetation, 6 building, 9 water, 11 road, 17 bridge, 1 anything else
 
 class PointMap:

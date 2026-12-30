@@ -11,7 +11,7 @@ from .cameras import axes, project
 
 OCC3D = ("others", "barrier", "bicycle", "bus", "car", "construction_vehicle", "motorcycle", "pedestrian", "traffic_cone", "trailer", "truck", "driveable_surface", "other_flat", "sidewalk", "terrain", "manmade", "vegetation", "free")
 _TO = np.zeros(32, np.uint8)
-for a, b in {0: 17, 1: 11, 2: 13, 3: 15, 4: 15, 5: 1, 6: 15, 7: 15, 8: 15, 9: 16, 10: 14, 11: 17, 12: 7, 13: 7, 19: 2, 14: 4, 15: 10, 16: 3, 20: 0, 21: 0, 22: 0, 24: 11}.items(): _TO[a] = b
+for a, b in {0: 17, 1: 11, 2: 13, 3: 15, 4: 15, 5: 1, 6: 15, 7: 15, 8: 15, 9: 16, 10: 14, 11: 17, 12: 7, 13: 7, 18: 6, 19: 2, 14: 4, 15: 10, 16: 3, 20: 0, 21: 0, 22: 0, 24: 11}.items(): _TO[a] = b
 
 def occ3d(voxel):
     """Labels of Occ3D-nuScenes (see OCC3D) instead of those of the simulator. Array or tensor in, the same out."""
