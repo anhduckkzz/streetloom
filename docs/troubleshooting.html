@@ -34,7 +34,7 @@
 <h2 id="the-library-is-not-there">The library is not there</h2>
 <p>You installed from source without building it, or on a system without a ready-made package, such as macOS or ARM. Run <code>cargo build --release --locked</code> in the source folder, or set <code>STREETLOOM_LIB</code> to a library you built elsewhere.</p>
 <h2 id="the-city-data-is-not-there">The city data is not there</h2>
-<p>Run <code>streetloom download city</code>. Behind a proxy set <code>HTTPS_PROXY</code>. On a computer without internet, copy the four files <code>city.lsp</code>, <code>city.lsp.1</code>, <code>city.lsp.2</code> and <code>city.lsp.3</code> into one folder and set <code>STREETLOOM_PACK</code> to the first of them.</p>
+<p>Run <code>streetloom download city</code>. Behind a proxy set <code>HTTPS_PROXY</code>. On a computer without internet, copy the five files <code>city.lsp</code>, <code>city.lsp.1</code>, <code>city.lsp.2</code>, <code>city.lsp.3</code> and <code>detail.lsp</code> into one folder and set <code>STREETLOOM_PACK</code> to the first of them.</p>
 <h2 id="no-gpu-with-mesh-shaders">No GPU with mesh shaders</h2>
 <p>Update the driver first. Mesh shaders need an NVIDIA card of the Turing generation or newer. In a container, set <code>NVIDIA_DRIVER_CAPABILITIES=all</code>: with the usual <code>compute,utility</code> the graphics part of the driver is missing. On Colab and Kaggle choose a GPU runtime; the P100 on Kaggle is too old.</p>
 <p>Without such a card, <code>cameras=None</code> still works.</p>
@@ -59,7 +59,7 @@
 <h2 id="report-a-problem">Report a problem</h2>
 <p>Open an issue on <a href="https://github.com/anhduckkzz/streetloom/issues" rel="noopener">GitHub</a> with the output of <code>streetloom doctor</code> and the shortest program that shows the problem. A <a href="recording.html">recording</a> of the drive helps a lot.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="platforms.html"><small>Previous</small>Colab, Kaggle and servers</a><a class="next" href="python.html"><small>Next</small>Python</a></nav>
-    <footer>Streetloom 0.2.0. MIT licence. <a href="troubleshooting.md">This page as Markdown</a></footer>
+    <footer>Streetloom 2.0.0. MIT licence. <a href="troubleshooting.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#the-library-is-not-there">The library is not there</a></li><li class="d2"><a href="#the-city-data-is-not-there">The city data is not there</a></li><li class="d2"><a href="#no-gpu-with-mesh-shaders">No GPU with mesh shaders</a></li><li class="d2"><a href="#voxels-say-that-ray-tracing-is-missing">Voxels say that ray tracing is missing</a></li><li class="d2"><a href="#not-enough-video-memory">Not enough video memory</a></li><li class="d2"><a href="#pictures-change-after-i-stored-them">Pictures change after I stored them</a></li><li class="d2"><a href="#python-crashes-when-i-read-an-old-picture">Python crashes when I read an old picture</a></li><li class="d2"><a href="#a-result-differs-between-two-machines">A result differs between two machines</a></li><li class="d2"><a href="#pytorch-cannot-take-the-pictures">PyTorch cannot take the pictures</a></li><li class="d2"><a href="#report-a-problem">Report a problem</a></li></ul></aside>
 </div>

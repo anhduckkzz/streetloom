@@ -2,6 +2,26 @@
 
 > What changed between versions.
 
+## 2.0.0
+
+The city looks different: light, streets, trees, people and cars were all redone. Programs written for 0.2.0 run unchanged, but the same seed gives another drive. Run `streetloom download city` once more; it fetches only the 214 MB that are new.
+
+**Pictures**
+
+- `quality="photo"` follows light over several surfaces, for stills and test sets. See [How light is worked out](weather#how-light-is-worked-out).
+- `"fast"`, the default, uses rays for corners, contact shadows and the soft edge of the sun's shadow. `"light"` is close to how it was before. On an RTX 4060 Laptop, six cameras of 1280 x 720 take about 66 ms in `fast` and 38 ms in `light`; 0.2.0 took 35 ms.
+- Whole cameras by name: `look="machine"`, `hdr`, `ccd`, `log`, `phone`, `action`, `dashcam`, `cinema`. New settings `soft`, `fringe`, `bayer`, `sharpen`, `jpeg` and `glare`. See [Cameras](cameras#a-whole-camera-by-name).
+- Asphalt with cracks, patches and tar, kerbs of stone, dirt on walls, uneven window panes, flakes in car paint.
+- Ten species of trees with real leaves, parks with blades of grass, six new kinds of house front.
+- People wear clothes that hang and fold as they walk, with hair in strands, shoes and glasses.
+- The lights of a city brighten the night sky from below.
+- `own_car=True` shows the car that is driven, for cameras that look at it from outside.
+- In the window, the view of the driver shows the bonnet of the own car.
+
+**Traffic**
+
+- Cyclists ride in ordinary traffic, not only in scenarios. `cyclists` sets how many.
+
 ## 0.2.0
 
 **Install and connect**

@@ -43,7 +43,7 @@ The same simulator, with the same names for maps, weather and scenarios, can be 
 
 ## What it is careful about
 
-**Memory.** Six cameras of 1280 x 720 in a city with 1.3 GB of assets take about 0.5 to 0.7 GB of video memory, so your network has the rest of the card.
+**Memory.** Six cameras of 1280 x 720 in a city with 1.5 GB of assets take about 0.7 to 0.9 GB of video memory, so your network has the rest of the card.
 
 **Repeatability.** The same seed and the same actions give the same drive, and the same pictures bit for bit on the same machine.
 
@@ -86,7 +86,7 @@ The package then contains the simulator itself. It runs on Windows and Linux on 
 streetloom download city
 ```
 
-This fetches 1.33 GB of houses, cars, people and surfaces once, checks them, and keeps them in a folder of your user account. If the connection breaks, the same command goes on where it stopped.
+This fetches 1.55 GB of houses, cars, people and surfaces once, checks them, and keeps them in a folder of your user account. If the connection breaks, the same command goes on where it stopped.
 
 ### Check that everything works
 
@@ -97,7 +97,7 @@ streetloom doctor
 `doctor` renders a small picture, tries ray tracing and PyTorch, and says in plain words what is missing.
 
 ```text
-streetloom 0.2.0, Python 3.13.18, Linux x86_64
+streetloom 2.0.0, Python 3.13.18, Linux x86_64
   ok    library          .../streetloom/libstreetloom.so
   ok    city data        /root/.cache/streetloom/city.lsp
   ok    rendering        Tesla T4, first picture after 3.1 s, ...
@@ -366,22 +366,23 @@ Then install as on a server. Mount a folder at `/root/.cache/streetloom` to keep
 
 ## Measured speeds
 
-Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. Measured with version 0.2.0 in the built-in city.
+Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. The RTX 4060 was measured with version 2.0.0, the two T4 with version 0.2.0, whose light was simpler; expect 2.0.0 to be slower there, or use `quality="light"`.
 
 | | RTX 4060 Laptop | Colab T4 | Kaggle T4 |
 |---|---|---|---|
-| 1 camera, 1280 x 720 | 12.6 ms, 549 MiB | 15.3 ms, 419 MiB | 15.3 ms, 419 MiB |
-| 6 cameras, 1280 x 720 | 34.9 ms, 729 MiB | 51.0 ms, 536 MiB | 50.1 ms, 536 MiB |
-| the same, copied to numpy | 39.6 ms, 572 MiB | 54.7 ms, 536 MiB | 54.7 ms, 536 MiB |
-| 6 cameras and a LiDAR | 40.7 ms, 778 MiB | 63.0 ms, 564 MiB | 62.6 ms, 564 MiB |
-| 16 worlds, 320 x 180 | 22.0 ms, 608 MiB | 25.6 ms, 446 MiB | 24.4 ms, 446 MiB |
-| 64 worlds, 128 x 72, no shadows | 23.0 ms, 492 MiB | 44.1 ms, 341 MiB | 32.4 ms, 341 MiB |
-| 256 worlds, vectors only | 12.7 ms | 54.2 ms | 40.9 ms |
-| all sensors of nuScenes, to numpy | 74.8 ms, 750 MiB | 111.9 ms, 628 MiB | 109.3 ms, 628 MiB |
-| voxels and a camera of 640 x 360 | 5.2 ms, 544 MiB | 7.3 ms, 418 MiB | 7.2 ms, 418 MiB |
-| 1 camera with neural rendering | 35.1 ms, 920 MiB | 57 ms, 418 MiB | 56.9 ms, 418 MiB |
+| 1 camera, 1280 x 720 | 12.6 ms, 729 MiB | 15.3 ms, 419 MiB | 15.3 ms, 419 MiB |
+| 6 cameras, 1280 x 720 | 65.7 ms, 866 MiB | 51.0 ms, 536 MiB | 50.1 ms, 536 MiB |
+| the same with `quality="light"` | 38.0 ms, 826 MiB | | |
+| 6 cameras, copied to numpy | 70.2 ms, 803 MiB | 54.7 ms, 536 MiB | 54.7 ms, 536 MiB |
+| 6 cameras and a LiDAR | 66.7 ms, 869 MiB | 63.0 ms, 564 MiB | 62.6 ms, 564 MiB |
+| 16 worlds, 320 x 180 | 33.8 ms, 736 MiB | 25.6 ms, 446 MiB | 24.4 ms, 446 MiB |
+| 64 worlds, 128 x 72, no shadows | 27.8 ms, 606 MiB | 44.1 ms, 341 MiB | 32.4 ms, 341 MiB |
+| 256 worlds, vectors only | 19.8 ms | 54.2 ms | 40.9 ms |
+| all sensors of nuScenes, to numpy | 119.3 ms, 903 MiB | 111.9 ms, 628 MiB | 109.3 ms, 628 MiB |
+| voxels and a camera of 640 x 360 | 7.4 ms, 659 MiB | 7.3 ms, 418 MiB | 7.2 ms, 418 MiB |
+| 1 camera with neural rendering | 34.0 ms, 1121 MiB | 57 ms, 418 MiB | 56.9 ms, 418 MiB |
 
-The first six rows of the RTX 4060 are from the newest build. They include the memory of CUDA, except where images are copied to numpy. The other numbers were taken with an earlier build of 0.2.0.
+Each number of the RTX 4060 is the middle of five runs of 20 steps, which differed by up to a tenth. The memory includes that of CUDA.
 
 The notebooks have 2 (Colab) and 4 (Kaggle) processor cores, which is why many worlds without pictures take longer there. The memory of PyTorch comes on top: the last row counts it on Windows only.
 
@@ -413,7 +414,7 @@ You installed from source without building it, or on a system without a ready-ma
 
 ## The city data is not there
 
-Run `streetloom download city`. Behind a proxy set `HTTPS_PROXY`. On a computer without internet, copy the four files `city.lsp`, `city.lsp.1`, `city.lsp.2` and `city.lsp.3` into one folder and set `STREETLOOM_PACK` to the first of them.
+Run `streetloom download city`. Behind a proxy set `HTTPS_PROXY`. On a computer without internet, copy the five files `city.lsp`, `city.lsp.1`, `city.lsp.2`, `city.lsp.3` and `detail.lsp` into one folder and set `STREETLOOM_PACK` to the first of them.
 
 ## No GPU with mesh shaders
 
@@ -941,11 +942,23 @@ A broken installed plugin does not stop the others. You get a warning, and `plug
 
 # Cameras
 
-> Place, lens, exposure, noise and size, for each camera on its own.
+> Place, lens, sensor, exposure and size, for each camera on its own, or a whole camera by name.
 
 ## Ready-made sets
 
 `cameras="front"` is one camera behind the windscreen. `cameras="surround"` is six that see all the way round. `cameras=None` makes no pictures. [Sensor rigs](rigs) have the cameras of known datasets.
+
+## From outside
+
+The car that is driven is left out of the pictures, because cameras usually sit on it. `own_car=True` shows it, for a camera that follows:
+
+```python
+import streetloom
+
+behind = streetloom.make(cameras=[dict(x=-7.6, z=2.9, pitch=-7, fov=68)], own_car=True, device="cpu")
+behind.reset(seed=0)["rgb"].shape       # (1, 1, 720, 1280, 3)
+behind.close()
+```
 
 ## Your own
 
@@ -1007,6 +1020,28 @@ pixels, visible = streetloom.project(env.camera_list[0], [[20.0, 1.0, 0.5]])
 env.close()
 ```
 
+## A whole camera by name
+
+A perfect picture is the first thing that tells a network it is looking at a simulator. `look` sets everything between the light and the file at once: the softness of the lens, the noise of the sensor, exposure, colours, sharpening and compression.
+
+```python
+env = streetloom.make(look="machine", cameras=[dict(), dict(look="dashcam", jpeg=40)], width=640, height=360, device="cpu")
+env.reset(seed=0); env.close()
+```
+
+| Look | The kind of camera |
+|---|---|
+| `machine` | industrial camera behind the windscreen: plain colours, fine noise, star and glow around lamps |
+| `hdr` | front camera of a driver assistant: several exposures in one, soft, cool |
+| `ccd` | older machine camera with little range: white skies, hard shadows |
+| `log` | sixteen bits squeezed into eight: flat, little colour |
+| `phone` | smooth, cool and strongly compressed |
+| `action` | vivid and sharpened, with fringes in the corners |
+| `dashcam` | cheap lens, much noise, sharpening and compression |
+| `cinema` | film colours, motion blur, darker corners |
+
+`look` beside `cameras` is for all cameras that name none themselves. Any other setting of a camera wins over its look, and `streetloom.LOOKS` shows what each one contains. They are set by eye after typical cameras of their kind, not measured on one device.
+
 ## Exposure and colour
 
 | Setting | Default | Meaning |
@@ -1017,7 +1052,10 @@ env.close()
 | `contrast`, `saturation` | from `tone` | 1 is neutral |
 | `white` | (1, 1, 1) | gain of red, green and blue |
 | `vignette` | 0 | darker corners |
-| `noise` | off | `True`, or two shares: from light and from the sensor |
+| `noise` | off | `True`, or two shares: from light and from the sensor; it grows with the exposure |
+| `bayer` | off | a sensor that sees one colour per pixel and works out the other two: fine patterns get false colours, noise becomes coarser |
+| `sharpen` | 0 | by the camera's own processor; 1 is strong |
+| `jpeg` | 0 | quality of the saved picture from 1 to 100, with half the colour detail; 0 leaves it out |
 
 ## Effects of the lens
 
@@ -1028,6 +1066,9 @@ These change colours only. Labels, depth and boxes stay as they are.
 | `shutter` | seconds the shutter is open: motion blur that follows each pixel, up to 32 pixels to either side |
 | `flare` | glare, star and reflections when the sun shines into the lens; 1 as in a common lens |
 | `drops` | raindrops on the glass while it rains; they sit, dry up or run down |
+| `soft` | how far a point spreads, in pixels: .5 is a good lens, 1 a cheap one |
+| `fringe` | pixels that red and blue lie apart in the corners |
+| `glare` | the glow around lamps at night; 1 as in a common lens, 0 for none |
 
 ```python
 env = streetloom.make(cameras=[dict(shutter=.02, flare=1, drops=1, exposure="auto", noise=True)], weather="rain", width=640, height=360, device="cpu")
@@ -1140,14 +1181,14 @@ A network trained on one of these datasets can be tested here without changing h
 
 | `rig=` | Cameras | LiDARs | Radars | Video memory |
 |---|---|---|---|---|
-| `nuplan` | 8 of 1920 x 1080 | 5 | | 859 MiB |
-| `argoverse2` | 9 of 2048 x 1550 | 2 | | 1058 MiB |
-| `waymo` | 5 of 1920 x 1280 or 886 | 5 | | 773 MiB |
-| `ncore` | 7 of 1920 x 1080 | 1 | 5 | 1094 MiB |
-| `nuscenes` | 6 of 1600 x 900 | 1 | 5 | 676 MiB |
-| `kitti360` | 2 of 1408 x 376, 2 fisheyes of 1400 x 1400 | 2 | | 577 MiB |
-| `pandaset` | 6 of 1920 x 1080 | 2 | | 843 MiB |
-| `pccr_r1`, `pccr_r9` (truck) | 8 and 7 of 1280 x 720 | 1 | | 634 and 591 MiB |
+| `nuplan` | 8 of 1920 x 1080 | 5 | | 960 MiB |
+| `argoverse2` | 9 of 2048 x 1550 | 2 | | 1162 MiB |
+| `waymo` | 5 of 1920 x 1280 or 886 | 5 | | 840 MiB |
+| `ncore` | 7 of 1920 x 1080 | 1 | 5 | 953 MiB |
+| `nuscenes` | 6 of 1600 x 900 | 1 | 5 | 773 MiB |
+| `kitti360` | 2 of 1408 x 376, 2 fisheyes of 1400 x 1400 | 2 | | 706 MiB |
+| `pandaset` | 6 of 1920 x 1080 | 2 | | 981 MiB |
+| `pccr_r1`, `pccr_r9` (truck) | 8 and 7 of 1280 x 720 | 1 | | 727 and 717 MiB |
 
 ## Change one
 
@@ -1194,6 +1235,8 @@ obs["voxel_instance"].shape             # which object it is
 
 `voxels=True` is the grid of Occ3D-nuScenes: 40 metres each way, from 1 metre below the road to 5.4 above it, in cubes of 40 cm. The first index goes forward, the second to the left, the third up.
 
+![A street as cubes of 25 cm, coloured by class.](voxels.webp)
+
 ## Another grid
 
 ```python
@@ -1217,7 +1260,7 @@ env.close()
 
 - A cube counts as filled when a surface runs through it. Closed things, such as houses, are hollow.
 - The own car is left out.
-- Voxels need a GPU with ray tracing. They take about 4 ms and 126 MiB on an RTX 4060 Laptop.
+- Voxels need a GPU with ray tracing. They take about 2 ms and hardly any memory on top of the default light on an RTX 4060 Laptop; with `quality="light"` they need about 120 MiB of their own.
 - In the [live window](live-window), key 7 shows them.
 
 
@@ -1434,6 +1477,8 @@ env.close()
 
 Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.
 
+In streets, about one light vehicle in fourteen is a bicycle. `cyclists` sets that share, from 0 to 1. Cyclists keep to the side of the lane, ride at up to about 20 km/h and stay off fast roads.
+
 The kinds that you can place are listed under `vehicles` in `streetloom.plugins.catalog()`.
 
 ## People
@@ -1607,13 +1652,30 @@ env.step(); env.close()
 
 It lasts until the next reset.
 
+## How light is worked out
+
+`quality` chooses between speed and truth. Labels are the same in all three.
+
+| Quality | What it does |
+|---|---|
+| `"light"` | sky light is estimated from what the picture shows; the fastest |
+| `"fast"` | the default: rays to the surroundings find corners, contact shadows and the soft edge of the sun's shadow |
+| `"photo"` | light is followed over several surfaces, `passes` times for each pixel, then smoothed; seconds for each picture |
+
+```python
+env = streetloom.make(cameras="front", quality="photo", passes=16, weather="sunset", width=320, height=180, device="cpu")
+env.reset(seed=0); env.close()
+```
+
+`fast` and `photo` need a GPU with ray tracing. Use `photo` for stills and test sets, and `fast` for everything that has to keep moving. Pictures of the same start are the same byte for byte in each quality.
+
 ## What else changes
 
 - Wet roads have less [grip](driving#tyres).
 - Rain and fog weaken a realistic [LiDAR](lidar-radar#realism) and give false returns.
 - `drops` on a [camera](cameras#effects-of-the-lens) collects rain on the lens.
 
-Street lamps and headlamps light the road but cast no shadows.
+Street lamps and headlamps light the road. In `fast` and `photo` the two strongest at each point also cast shadows.
 
 
 ---
@@ -1679,7 +1741,7 @@ with streetloom.make(map="hills", cameras=None, device="cpu") as env:
 
 A drive usually happens once. Here you can keep the present of a world, with its traffic, lights, weather and whatever a scenario has planned, and continue from it as often as you like.
 
-![One moment, continued in four ways. Only braking spares the child. The camera hangs above and behind the car, which is not drawn itself.](what_if.webp)
+![One moment, continued in four ways. A car comes towards us in our lane, and only braking avoids it.](what_if.webp)
 
 ## Compare ways to go on
 
@@ -1950,6 +2012,7 @@ env.close()
 | fewer `outputs` | saves memory at once; without `rgb` and `events` most of the drawing time too |
 | `step(images=False)` | no drawing in this step |
 | more `worlds`, smaller pictures | one simulator with many worlds shares everything |
+| `quality="light"` | about a third less time than `fast`, with flatter light. See [How light is worked out](weather#how-light-is-worked-out) |
 | `shadows=False` | good for pictures of 128 x 72 and less |
 | `indirect_light=False`, `ambient_occlusion=False` | flatter light |
 | `antialias=False` | jagged edges |
@@ -1959,7 +2022,7 @@ env.close()
 
 Only the parts of textures that a camera sees are loaded, and unloaded again. That is why the size of the city hardly matters. What does take memory is pictures: their number, size and outputs.
 
-`vram_budget=600` sets a limit in MiB for everything the simulator uses. If the settings do not fit, `make` says so at once.
+`vram_budget=900` sets a limit in MiB for everything the simulator uses. If the settings do not fit, `make` says so at once.
 
 ## Many worlds
 
@@ -2579,7 +2642,7 @@ with streetloom.make(cameras=None, device="cpu") as env:
 
 All settings are optional. `rig` and `rig_scale`, which are not in the table, stand for `cameras`, `lidar` and `radar` together: see [Sensor rigs](rigs).
 
-Setting Default What it does worlds 1 How many independent worlds step together. They share one map; weather, traffic and the car are their own. cameras 'surround' "surround" (six), "front" , a list of dicts, or None for no pictures at all. See Cameras. width 1280 Width of the pictures in pixels, for cameras that do not set their own. height 720 Height of the pictures in pixels, for cameras that do not set their own. antialias True Smooth edges. Costs time, saves nothing else. vehicles 60 Cars, trucks, buses and cyclists in each world. pedestrians 60 People on foot in each world. lidar None None , True , a name, a dict or a list of those. See LiDAR and radar. radar None None , True , a name, a dict or a list of those. See LiDAR and radar. device 'cuda' "cuda" hands over PyTorch tensors that never leave the GPU, "cpu" numpy arrays. weather 'clear' A name, a list of names, or "random" , drawn again at every reset. See Weather and light. tiles 8 Size of the built-in city, in blocks of 128 m each way. map_seed 1 Another number builds other houses, trees and street furniture on the same roads. dt 0.05 Seconds of simulated time in one step. max_steps 2000 truncated becomes true after so many steps. auto_reset True Finished worlds start over at once, and obs is already the new start. shadows True Shadows of the sun or moon. shadow_resolution 2048 Edge of a shadow map in texels. sun_shadows 'auto' "auto" , "rays" or "map" : how the shadows of the sun are made. Rays are sharper and need a GPU with ray tracing. ambient_occlusion True Darker corners where little light gets in. indirect_light True light thrown back by streets and walls, and sky hidden by buildings; without it shading is faster but flatter. view_distance 480.0 Metres up to which things are drawn. lod_pixels 0.7 How large an error in pixels a simpler mesh may make. More is faster and coarser. pack None Path of the city data. Found by itself unless given. reward None a name ("default", "progress", "comfort") or a function called as reward(ego, flags) after every step. validate False Turns on the checks of the Vulkan validation layers, for work on the engine. vram_budget None limit in MiB for all GPU memory of the simulator; a clear error is raised when it is too small. full_textures False Load every texture instead of only what the cameras see. Needs far more memory. outputs ('rgb', 'depth', 'semantic', 'instance') Which images to make, of rgb , depth , semantic , instance , normal , flow , events , boxes . Leave out what you do not need: it saves memory and time. map None a name ("city", "region", "hills"), an OpenDRIVE file (.xodr) or an OpenStreetMap file (.osm, see streetloom.osm, which also has options for it) to drive on instead of the repeating city; tiles is then ignored and map_seed picks buildings and furniture. tyres True the ego has an engine with gears, and slides when it asks too much of its tyres, on wet roads sooner; without it the car always follows its wheels. scenario None a name, a function called as scenario(world, rng) whenever a world starts, or a list of which every start draws one, see streetloom.scenario. max_boxes 64 How many bounding boxes each camera returns at most. voxels None None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. True is -40 to 40, -40 to 40, -1 to 5.4 and .4. A cube counts as filled when a surface runs through it, so closed things are hollow; the car itself is left out. Needs a GPU with ray tracing. neural None None, a name ("natural", "cityscapes", "vistas"), a file of weights, a function or a dict (weights, amount, steady, half): also gives the pictures repainted by a neural network, see streetloom.neural. sensors None observations of your own: names ("bev", "imu", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins.
+Setting Default What it does worlds 1 How many independent worlds step together. They share one map; weather, traffic and the car are their own. cameras 'surround' "surround" (six), "front" , a list of dicts, or None for no pictures at all. See Cameras. width 1280 Width of the pictures in pixels, for cameras that do not set their own. height 720 Height of the pictures in pixels, for cameras that do not set their own. antialias True Smooth edges. Costs time, saves nothing else. vehicles 60 Cars, trucks, buses and cyclists in each world. pedestrians 60 People on foot in each world. lidar None None , True , a name, a dict or a list of those. See LiDAR and radar. radar None None , True , a name, a dict or a list of those. See LiDAR and radar. device 'cuda' "cuda" hands over PyTorch tensors that never leave the GPU, "cpu" numpy arrays. weather 'clear' A name, a list of names, or "random" , drawn again at every reset. See Weather and light. tiles 8 Size of the built-in city, in blocks of 128 m each way. map_seed 1 Another number builds other houses, trees and street furniture on the same roads. dt 0.05 Seconds of simulated time in one step. max_steps 2000 truncated becomes true after so many steps. auto_reset True Finished worlds start over at once, and obs is already the new start. shadows True Shadows of the sun or moon. shadow_resolution 2048 Edge of a shadow map in texels. sun_shadows 'auto' "auto" , "rays" or "map" : how the shadows of the sun are made. Rays are sharper and need a GPU with ray tracing. ambient_occlusion True Darker corners where little light gets in. indirect_light True light thrown back by streets and walls, and sky hidden by buildings; without it shading is faster but flatter. view_distance 480.0 Metres up to which things are drawn. lod_pixels 0.7 How large an error in pixels a simpler mesh may make. More is faster and coarser. pack None Path of the city data. Found by itself unless given. reward None a name ("default", "progress", "comfort") or a function called as reward(ego, flags) after every step. validate False Turns on the checks of the Vulkan validation layers, for work on the engine. vram_budget None limit in MiB for all GPU memory of the simulator; a clear error is raised when it is too small. full_textures False Load every texture instead of only what the cameras see. Needs far more memory. outputs ('rgb', 'depth', 'semantic', 'instance') Which images to make, of rgb , depth , semantic , instance , normal , flow , events , boxes . Leave out what you do not need: it saves memory and time. map None a name ("city", "region", "hills"), an OpenDRIVE file (.xodr) or an OpenStreetMap file (.osm, see streetloom.osm, which also has options for it) to drive on instead of the repeating city; tiles is then ignored and map_seed picks buildings and furniture. tyres True the ego has an engine with gears, and slides when it asks too much of its tyres, on wet roads sooner; without it the car always follows its wheels. scenario None a name, a function called as scenario(world, rng) whenever a world starts, or a list of which every start draws one, see streetloom.scenario. max_boxes 64 How many bounding boxes each camera returns at most. voxels None None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. True is -40 to 40, -40 to 40, -1 to 5.4 and .4. A cube counts as filled when a surface runs through it, so closed things are hollow; the car itself is left out. Needs a GPU with ray tracing. neural None None, a name ("natural", "cityscapes", "vistas"), a file of weights, a function or a dict (weights, amount, steady, half): also gives the pictures repainted by a neural network, see streetloom.neural. sensors None observations of your own: names ("bev", "imu", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins. quality 'fast' How light is worked out: light, fast or photo. See Weather and light. passes 128 Number of rendering passes for photo mode, from 1 to 4096. look None A whole camera by name for all cameras: lens, sensor, colours and compression. See Cameras. cyclists 0.07 share of people on bicycles among cars and vans in streets, 0 to 1; there are none on fast roads. own_car False cameras see the car that is driven, for views from outside. Without it only its shadow is there; it hardly has an inside, so leave it off for cameras within its body.
 
 
 ---
@@ -2710,7 +2773,8 @@ On Linux and in notebooks use `streetloom render` for pictures and videos.
 
 - It is a rendered world, and networks notice. Test on real data before you trust a number. [Neural rendering](neural-rendering) narrows the gap and does not close it.
 - Reflections of what is outside the picture come from a simple stand-in for the surroundings.
-- Street lamps and headlamps cast no shadows.
+- With `quality="light"` street lamps and headlamps cast no shadows. Otherwise the two strongest at each point do.
+- The looks of cameras are set by eye, not measured on one device. JPEG stands in for all compression; there are no artefacts of video codecs.
 - Fisheye pictures are resampled from ordinary projections.
 - Pictures are taken at one instant. There is no rolling shutter.
 
@@ -2732,6 +2796,26 @@ On Linux and in notebooks use `streetloom render` for pictures and videos.
 # Changelog
 
 > What changed between versions.
+
+## 2.0.0
+
+The city looks different: light, streets, trees, people and cars were all redone. Programs written for 0.2.0 run unchanged, but the same seed gives another drive. Run `streetloom download city` once more; it fetches only the 214 MB that are new.
+
+**Pictures**
+
+- `quality="photo"` follows light over several surfaces, for stills and test sets. See [How light is worked out](weather#how-light-is-worked-out).
+- `"fast"`, the default, uses rays for corners, contact shadows and the soft edge of the sun's shadow. `"light"` is close to how it was before. On an RTX 4060 Laptop, six cameras of 1280 x 720 take about 66 ms in `fast` and 38 ms in `light`; 0.2.0 took 35 ms.
+- Whole cameras by name: `look="machine"`, `hdr`, `ccd`, `log`, `phone`, `action`, `dashcam`, `cinema`. New settings `soft`, `fringe`, `bayer`, `sharpen`, `jpeg` and `glare`. See [Cameras](cameras#a-whole-camera-by-name).
+- Asphalt with cracks, patches and tar, kerbs of stone, dirt on walls, uneven window panes, flakes in car paint.
+- Ten species of trees with real leaves, parks with blades of grass, six new kinds of house front.
+- People wear clothes that hang and fold as they walk, with hair in strands, shoes and glasses.
+- The lights of a city brighten the night sky from below.
+- `own_car=True` shows the car that is driven, for cameras that look at it from outside.
+- In the window, the view of the driver shows the bonnet of the own car.
+
+**Traffic**
+
+- Cyclists ride in ordinary traffic, not only in scenarios. `cyclists` sets how many.
 
 ## 0.2.0
 

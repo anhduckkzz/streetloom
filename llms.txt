@@ -22,7 +22,7 @@
 
 ## Sensors
 
-- [Cameras](https://anhduckkzz.github.io/streetloom/docs/cameras.md): Place, lens, exposure, noise and size, for each camera on its own.
+- [Cameras](https://anhduckkzz.github.io/streetloom/docs/cameras.md): Place, lens, sensor, exposure and size, for each camera on its own, or a whole camera by name.
 - [LiDAR and radar](https://anhduckkzz.github.io/streetloom/docs/lidar-radar.md): Exact rays for clean labels, or the noise, rain and motion of a real sensor, with the beam layouts of known models.
 - [Sensor rigs](https://anhduckkzz.github.io/streetloom/docs/rigs.md): The cameras, LiDARs and radars of nine known cars, by name, with their places, angles, lenses and sizes.
 - [Voxels and occupancy](https://anhduckkzz.github.io/streetloom/docs/voxels.md): What fills the space round the car, as a grid of cubes with classes and instances.

@@ -63,6 +63,10 @@
 <td>one simulator with many worlds shares everything</td>
 </tr>
 <tr>
+<td><code>quality="light"</code></td>
+<td>about a third less time than <code>fast</code>, with flatter light. See <a href="weather.html#how-light-is-worked-out">How light is worked out</a></td>
+</tr>
+<tr>
 <td><code>shadows=False</code></td>
 <td>good for pictures of 128 x 72 and less</td>
 </tr>
@@ -82,7 +86,7 @@
 </table></div>
 <h2 id="smaller">Smaller</h2>
 <p>Only the parts of textures that a camera sees are loaded, and unloaded again. That is why the size of the city hardly matters. What does take memory is pictures: their number, size and outputs.</p>
-<p><code>vram_budget=600</code> sets a limit in MiB for everything the simulator uses. If the settings do not fit, <code>make</code> says so at once.</p>
+<p><code>vram_budget=900</code> sets a limit in MiB for everything the simulator uses. If the settings do not fit, <code>make</code> says so at once.</p>
 <h2 id="many-worlds">Many worlds</h2>
 <p>All worlds share the map, meshes and textures. The second world of the same picture size costs only its pictures and shadows. Traffic is computed on the processor, one thread for each core, so on machines with few cores the number of <code>vehicles</code> and <code>pedestrians</code> matters more than the pictures.</p>
 <h2 id="measure-it-yourself">Measure it yourself</h2>
@@ -98,7 +102,7 @@
 
 <p>Laptops lower their clocks when warm or on battery. Compare only numbers from the same minute.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="recording.html"><small>Previous</small>Recording and replay</a><a class="next" href="datasets.html"><small>Next</small>Datasets</a></nav>
-    <footer>Streetloom 0.2.0. MIT licence. <a href="performance.md">This page as Markdown</a></footer>
+    <footer>Streetloom 2.0.0. MIT licence. <a href="performance.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#look-first">Look first</a></li><li class="d2"><a href="#faster">Faster</a></li><li class="d2"><a href="#smaller">Smaller</a></li><li class="d2"><a href="#many-worlds">Many worlds</a></li><li class="d2"><a href="#measure-it-yourself">Measure it yourself</a></li></ul></aside>
 </div>

@@ -31,6 +31,7 @@
     <article><p><code>vehicles</code> and <code>pedestrians</code> set how many there are in each world, 60 of each by default. Traffic stays near your car: what falls more than about 300 m behind is moved closer.</p>
 <h2 id="vehicles">Vehicles</h2>
 <p>Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.</p>
+<p>In streets, about one light vehicle in fourteen is a bicycle. <code>cyclists</code> sets that share, from 0 to 1. Cyclists keep to the side of the lane, ride at up to about 20 km/h and stay off fast roads.</p>
 <p>The kinds that you can place are listed under <code>vehicles</code> in <code>streetloom.plugins.catalog()</code>.</p>
 <h2 id="people">People</h2>
 <p>People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles tip over and throw their rider off.</p>
@@ -90,7 +91,7 @@
 <h2 id="what-is-simplified">What is simplified</h2>
 <p>People do not avoid each other. Traffic keeps to its lanes until it is hit; only your own car has a model of tyres and engine. On real maps with very dense junctions, cars still brush each other now and then. <a href="limits.html">Limits</a> has the rest.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="maps.html"><small>Previous</small>Maps</a><a class="next" href="scenarios.html"><small>Next</small>Scenarios</a></nav>
-    <footer>Streetloom 0.2.0. MIT licence. <a href="traffic.md">This page as Markdown</a></footer>
+    <footer>Streetloom 2.0.0. MIT licence. <a href="traffic.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#vehicles">Vehicles</a></li><li class="d2"><a href="#people">People</a></li><li class="d2"><a href="#change-how-one-drives">Change how one drives</a></li><li class="d2"><a href="#collisions">Collisions</a></li><li class="d2"><a href="#what-is-simplified">What is simplified</a></li></ul></aside>
 </div>

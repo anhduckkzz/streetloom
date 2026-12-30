@@ -22,7 +22,7 @@ The package then contains the simulator itself. It runs on Windows and Linux on 
 streetloom download city
 ```
 
-This fetches 1.33 GB of houses, cars, people and surfaces once, checks them, and keeps them in a folder of your user account. If the connection breaks, the same command goes on where it stopped.
+This fetches 1.55 GB of houses, cars, people and surfaces once, checks them, and keeps them in a folder of your user account. If the connection breaks, the same command goes on where it stopped.
 
 ### Check that everything works
 
@@ -33,7 +33,7 @@ streetloom doctor
 `doctor` renders a small picture, tries ray tracing and PyTorch, and says in plain words what is missing.
 
 ```text
-streetloom 0.2.0, Python 3.13.18, Linux x86_64
+streetloom 2.0.0, Python 3.13.18, Linux x86_64
   ok    library          .../streetloom/libstreetloom.so
   ok    city data        /root/.cache/streetloom/city.lsp
   ok    rendering        Tesla T4, first picture after 3.1 s, ...

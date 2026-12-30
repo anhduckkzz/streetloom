@@ -8,6 +8,8 @@
 
 Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.
 
+In streets, about one light vehicle in fourteen is a bicycle. `cyclists` sets that share, from 0 to 1. Cyclists keep to the side of the lane, ride at up to about 20 km/h and stay off fast roads.
+
 The kinds that you can place are listed under `vehicles` in `streetloom.plugins.catalog()`.
 
 ## People

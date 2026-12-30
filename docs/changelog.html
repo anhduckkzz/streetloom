@@ -28,7 +28,25 @@
     <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="changelog.md">Copy page</button></div>
     <h1>Changelog</h1>
     <p class="about">What changed between versions.</p>
-    <article><h2 id="0-2-0">0.2.0</h2>
+    <article><h2 id="2-0-0">2.0.0</h2>
+<p>The city looks different: light, streets, trees, people and cars were all redone. Programs written for 0.2.0 run unchanged, but the same seed gives another drive. Run <code>streetloom download city</code> once more; it fetches only the 214 MB that are new.</p>
+<p><strong>Pictures</strong></p>
+<ul>
+<li><code>quality="photo"</code> follows light over several surfaces, for stills and test sets. See <a href="weather.html#how-light-is-worked-out">How light is worked out</a>.</li>
+<li><code>"fast"</code>, the default, uses rays for corners, contact shadows and the soft edge of the sun's shadow. <code>"light"</code> is close to how it was before. On an RTX 4060 Laptop, six cameras of 1280 x 720 take about 66 ms in <code>fast</code> and 38 ms in <code>light</code>; 0.2.0 took 35 ms.</li>
+<li>Whole cameras by name: <code>look="machine"</code>, <code>hdr</code>, <code>ccd</code>, <code>log</code>, <code>phone</code>, <code>action</code>, <code>dashcam</code>, <code>cinema</code>. New settings <code>soft</code>, <code>fringe</code>, <code>bayer</code>, <code>sharpen</code>, <code>jpeg</code> and <code>glare</code>. See <a href="cameras.html#a-whole-camera-by-name">Cameras</a>.</li>
+<li>Asphalt with cracks, patches and tar, kerbs of stone, dirt on walls, uneven window panes, flakes in car paint.</li>
+<li>Ten species of trees with real leaves, parks with blades of grass, six new kinds of house front.</li>
+<li>People wear clothes that hang and fold as they walk, with hair in strands, shoes and glasses.</li>
+<li>The lights of a city brighten the night sky from below.</li>
+<li><code>own_car=True</code> shows the car that is driven, for cameras that look at it from outside.</li>
+<li>In the window, the view of the driver shows the bonnet of the own car.</li>
+</ul>
+<p><strong>Traffic</strong></p>
+<ul>
+<li>Cyclists ride in ordinary traffic, not only in scenarios. <code>cyclists</code> sets how many.</li>
+</ul>
+<h2 id="0-2-0">0.2.0</h2>
 <p><strong>Install and connect</strong></p>
 <ul>
 <li>One Python package, on Windows and Linux, with the library inside. <code>streetloom download city</code> fetches the city.</li>
@@ -75,9 +93,9 @@
 <h2 id="0-1-0">0.1.0</h2>
 <p>First release: city, traffic, cameras, LiDAR and many worlds on Windows.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="limits.html"><small>Previous</small>Limits</a><a class="next" href="license.html"><small>Next</small>Licence and credits</a></nav>
-    <footer>Streetloom 0.2.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
+    <footer>Streetloom 2.0.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>

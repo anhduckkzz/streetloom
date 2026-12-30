@@ -14,7 +14,7 @@ You installed from source without building it, or on a system without a ready-ma
 
 ## The city data is not there
 
-Run `streetloom download city`. Behind a proxy set `HTTPS_PROXY`. On a computer without internet, copy the four files `city.lsp`, `city.lsp.1`, `city.lsp.2` and `city.lsp.3` into one folder and set `STREETLOOM_PACK` to the first of them.
+Run `streetloom download city`. Behind a proxy set `HTTPS_PROXY`. On a computer without internet, copy the five files `city.lsp`, `city.lsp.1`, `city.lsp.2`, `city.lsp.3` and `detail.lsp` into one folder and set `STREETLOOM_PACK` to the first of them.
 
 ## No GPU with mesh shaders
 

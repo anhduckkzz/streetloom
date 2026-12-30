@@ -37,6 +37,7 @@
 <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;voxel_instance&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>             <span class="c1"># which object it is</span></code></pre></figure>
 
 <p><code>voxels=True</code> is the grid of Occ3D-nuScenes: 40 metres each way, from 1 metre below the road to 5.4 above it, in cubes of 40 cm. The first index goes forward, the second to the left, the third up.</p>
+<figure class="shot"><img alt="A street as cubes of 25 cm, coloured by class." src="../assets/img/voxels.webp" loading="lazy" /><figcaption>A street as cubes of 25 cm, coloured by class.</figcaption></figure>
 <h2 id="another-grid">Another grid</h2>
 <figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">other</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">voxels</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">50</span><span class="p">),</span> <span class="n">y</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">),</span> <span class="n">z</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">size</span><span class="o">=</span><span class="mf">.25</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
 <span class="n">other</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)[</span><span class="s2">&quot;voxel&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>      <span class="c1"># (1, 200, 160, 20)</span>
@@ -53,11 +54,11 @@
 <ul>
 <li>A cube counts as filled when a surface runs through it. Closed things, such as houses, are hollow.</li>
 <li>The own car is left out.</li>
-<li>Voxels need a GPU with ray tracing. They take about 4 ms and 126 MiB on an RTX 4060 Laptop.</li>
+<li>Voxels need a GPU with ray tracing. They take about 2 ms and hardly any memory on top of the default light on an RTX 4060 Laptop; with <code>quality="light"</code> they need about 120 MiB of their own.</li>
 <li>In the <a href="live-window.html">live window</a>, key 7 shows them.</li>
 </ul></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="rigs.html"><small>Previous</small>Sensor rigs</a><a class="next" href="neural-rendering.html"><small>Next</small>Neural rendering</a></nav>
-    <footer>Streetloom 0.2.0. MIT licence. <a href="voxels.md">This page as Markdown</a></footer>
+    <footer>Streetloom 2.0.0. MIT licence. <a href="voxels.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#another-grid">Another grid</a></li><li class="d2"><a href="#helpers">Helpers</a></li><li class="d2"><a href="#good-to-know">Good to know</a></li></ul></aside>
 </div>

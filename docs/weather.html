@@ -81,17 +81,45 @@
 </tbody>
 </table></div>
 <p>It lasts until the next reset.</p>
+<h2 id="how-light-is-worked-out">How light is worked out</h2>
+<p><code>quality</code> chooses between speed and truth. Labels are the same in all three.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Quality</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"light"</code></td>
+<td>sky light is estimated from what the picture shows; the fastest</td>
+</tr>
+<tr>
+<td><code>"fast"</code></td>
+<td>the default: rays to the surroundings find corners, contact shadows and the soft edge of the sun's shadow</td>
+</tr>
+<tr>
+<td><code>"photo"</code></td>
+<td>light is followed over several surfaces, <code>passes</code> times for each pixel, then smoothed; seconds for each picture</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="n">env</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;front&quot;</span><span class="p">,</span> <span class="n">quality</span><span class="o">=</span><span class="s2">&quot;photo&quot;</span><span class="p">,</span> <span class="n">passes</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">weather</span><span class="o">=</span><span class="s2">&quot;sunset&quot;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">320</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">180</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">)</span>
+<span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">);</span> <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p><code>fast</code> and <code>photo</code> need a GPU with ray tracing. Use <code>photo</code> for stills and test sets, and <code>fast</code> for everything that has to keep moving. Pictures of the same start are the same byte for byte in each quality.</p>
 <h2 id="what-else-changes">What else changes</h2>
 <ul>
 <li>Wet roads have less <a href="driving.html#tyres">grip</a>.</li>
 <li>Rain and fog weaken a realistic <a href="lidar-radar.html#realism">LiDAR</a> and give false returns.</li>
 <li><code>drops</code> on a <a href="cameras.html#effects-of-the-lens">camera</a> collects rain on the lens.</li>
 </ul>
-<p>Street lamps and headlamps light the road but cast no shadows.</p></article>
+<p>Street lamps and headlamps light the road. In <code>fast</code> and <code>photo</code> the two strongest at each point also cast shadows.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="scenarios.html"><small>Previous</small>Scenarios</a><a class="next" href="driving.html"><small>Next</small>The car you drive</a></nav>
-    <footer>Streetloom 0.2.0. MIT licence. <a href="weather.md">This page as Markdown</a></footer>
+    <footer>Streetloom 2.0.0. MIT licence. <a href="weather.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#a-mix-of-your-own">A mix of your own</a></li><li class="d2"><a href="#what-else-changes">What else changes</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#a-mix-of-your-own">A mix of your own</a></li><li class="d2"><a href="#how-light-is-worked-out">How light is worked out</a></li><li class="d2"><a href="#what-else-changes">What else changes</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>

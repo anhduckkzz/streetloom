@@ -1,10 +1,22 @@
 # Cameras
 
-> Place, lens, exposure, noise and size, for each camera on its own.
+> Place, lens, sensor, exposure and size, for each camera on its own, or a whole camera by name.
 
 ## Ready-made sets
 
 `cameras="front"` is one camera behind the windscreen. `cameras="surround"` is six that see all the way round. `cameras=None` makes no pictures. [Sensor rigs](rigs) have the cameras of known datasets.
+
+## From outside
+
+The car that is driven is left out of the pictures, because cameras usually sit on it. `own_car=True` shows it, for a camera that follows:
+
+```python
+import streetloom
+
+behind = streetloom.make(cameras=[dict(x=-7.6, z=2.9, pitch=-7, fov=68)], own_car=True, device="cpu")
+behind.reset(seed=0)["rgb"].shape       # (1, 1, 720, 1280, 3)
+behind.close()
+```
 
 ## Your own
 
@@ -66,6 +78,28 @@ pixels, visible = streetloom.project(env.camera_list[0], [[20.0, 1.0, 0.5]])
 env.close()
 ```
 
+## A whole camera by name
+
+A perfect picture is the first thing that tells a network it is looking at a simulator. `look` sets everything between the light and the file at once: the softness of the lens, the noise of the sensor, exposure, colours, sharpening and compression.
+
+```python
+env = streetloom.make(look="machine", cameras=[dict(), dict(look="dashcam", jpeg=40)], width=640, height=360, device="cpu")
+env.reset(seed=0); env.close()
+```
+
+| Look | The kind of camera |
+|---|---|
+| `machine` | industrial camera behind the windscreen: plain colours, fine noise, star and glow around lamps |
+| `hdr` | front camera of a driver assistant: several exposures in one, soft, cool |
+| `ccd` | older machine camera with little range: white skies, hard shadows |
+| `log` | sixteen bits squeezed into eight: flat, little colour |
+| `phone` | smooth, cool and strongly compressed |
+| `action` | vivid and sharpened, with fringes in the corners |
+| `dashcam` | cheap lens, much noise, sharpening and compression |
+| `cinema` | film colours, motion blur, darker corners |
+
+`look` beside `cameras` is for all cameras that name none themselves. Any other setting of a camera wins over its look, and `streetloom.LOOKS` shows what each one contains. They are set by eye after typical cameras of their kind, not measured on one device.
+
 ## Exposure and colour
 
 | Setting | Default | Meaning |
@@ -76,7 +110,10 @@ env.close()
 | `contrast`, `saturation` | from `tone` | 1 is neutral |
 | `white` | (1, 1, 1) | gain of red, green and blue |
 | `vignette` | 0 | darker corners |
-| `noise` | off | `True`, or two shares: from light and from the sensor |
+| `noise` | off | `True`, or two shares: from light and from the sensor; it grows with the exposure |
+| `bayer` | off | a sensor that sees one colour per pixel and works out the other two: fine patterns get false colours, noise becomes coarser |
+| `sharpen` | 0 | by the camera's own processor; 1 is strong |
+| `jpeg` | 0 | quality of the saved picture from 1 to 100, with half the colour detail; 0 leaves it out |
 
 ## Effects of the lens
 
@@ -87,6 +124,9 @@ These change colours only. Labels, depth and boxes stay as they are.
 | `shutter` | seconds the shutter is open: motion blur that follows each pixel, up to 32 pixels to either side |
 | `flare` | glare, star and reflections when the sun shines into the lens; 1 as in a common lens |
 | `drops` | raindrops on the glass while it rains; they sit, dry up or run down |
+| `soft` | how far a point spreads, in pixels: .5 is a good lens, 1 a cheap one |
+| `fringe` | pixels that red and blue lie apart in the corners |
+| `glare` | the glow around lamps at night; 1 as in a common lens, 0 for none |
 
 ```python
 env = streetloom.make(cameras=[dict(shutter=.02, flare=1, drops=1, exposure="auto", noise=True)], weather="rain", width=640, height=360, device="cpu")
