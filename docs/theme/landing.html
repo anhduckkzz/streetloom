@@ -7,24 +7,24 @@
 <meta name="description" content="A driving simulator for people who train and test self-driving software. Python in, camera pictures, LiDAR, radar and labels out, on one graphics card.">
 <meta property="og:title" content="Streetloom, an open-source driving simulator">
 <meta property="og:description" content="Python in, camera pictures, LiDAR, radar and labels out, on one graphics card.">
-<meta property="og:image" content="{{BASE}}/assets/video/hero_clear.jpg">
+<meta property="og:image" content="{{BASE}}/assets/video/drive_clear.jpg">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
-<link rel="preload" as="image" href="assets/video/hero_clear.jpg" fetchpriority="high">
+<link rel="preload" as="image" href="assets/video/drive_clear.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..900&family=Overpass+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="assets/landing.css">
-<script defer src="assets/site.js"></script><script defer src="assets/landing.js"></script>
+<script defer src="assets/site.js"></script><script defer src="assets/moments.js"></script><script defer src="assets/landing.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the text</a>
 <header class="top">
   <a class="logo" href="#top"><img class="on-film" src="assets/mark-white.svg" width="34" height="34" alt=""><img class="on-paper" src="assets/mark.svg" width="34" height="34" alt="">Streetloom</a>
-  <nav aria-label="Site"><a href="#sensors">Sensors</a><a href="#what-if">What if</a><a href="#build">Build on it</a><a href="docs/introduction.html">Docs</a><a href="{{REPO}}">GitHub</a><a class="go" href="#install">Install</a></nav>
+  <nav aria-label="Site"><a href="#sensors">Sensors</a><a href="#maps">Maps</a><a href="#what-if">What if</a><a href="#build">Build on it</a><a href="docs/introduction.html">Docs</a><a href="{{REPO}}">GitHub</a><a class="go" href="#install">Install</a></nav>
 </header>
 
 <section class="hero" id="top">
   <div class="film" aria-hidden="true">
-    <video data-sky="clear" class="now" src="assets/video/hero_clear.mp4" poster="assets/video/hero_clear.jpg" muted loop playsinline preload="auto"></video>
+    <video data-sky="clear" class="now" data-film="drive_clear" poster="assets/video/drive_clear.webp" muted loop playsinline preload="none"></video>
     <video data-sky="sunset" muted loop playsinline preload="none"></video>
     <video data-sky="rain" muted loop playsinline preload="none"></video>
     <video data-sky="night_rain" muted loop playsinline preload="none"></video>
@@ -32,98 +32,111 @@
   <div class="hero-text">
     <h1>A whole city on one graphics card</h1>
     <p>Streetloom is an open-source driving simulator for people who train and test self-driving software. Python goes in. Camera pictures, LiDAR, radar and labels come out.</p>
-    <div class="acts"><a class="btn" href="#install">Install Streetloom</a><a class="btn ghost" href="docs/introduction.html">Read the docs</a></div>
+    <div class="acts"><a class="btn" href="#install">Install Streetloom</a><a class="quiet" href="docs/introduction.html">Read the docs</a></div>
   </div>
   <div class="skies" role="group" aria-label="Weather of the film">
     <p>One drive, repeated exactly. Only the weather changes.</p>
-    <div><button type="button" data-sky="clear" aria-pressed="true">Clear</button><button type="button" data-sky="sunset" aria-pressed="false">Dusk</button><button type="button" data-sky="rain" aria-pressed="false">Rain</button><button type="button" data-sky="night_rain" aria-pressed="false">Night rain</button><button type="button" class="hold" aria-pressed="false">Pause</button></div>
+    <div><button type="button" data-sky="clear" aria-pressed="true">Clear</button><button type="button" data-sky="sunset" aria-pressed="false">Dusk</button><button type="button" data-sky="rain" aria-pressed="false">Rain</button><button type="button" data-sky="night_rain" aria-pressed="false">Night rain</button></div>
   </div>
 </section>
 
 <main id="main">
+<section class="sheet" aria-labelledby="sheet-title">
+  <h2 id="sheet-title">Your program drives. The simulator answers.</h2>
+  <p>Say how far to steer and how hard to accelerate. Back comes what the sensors of a real test car would have recorded at that moment, with an exact label on every pixel.</p>
+</section>
+
 <section class="layers" id="sensors" aria-labelledby="layers-title">
   <div class="stick">
-    <canvas id="bands" role="img" aria-label="The same moment of a drive as a colour picture, distances, classes, boxes, motion and surface directions"></canvas>
-    <video id="stack" muted loop playsinline preload="none" poster="assets/video/layers_small.jpg" hidden></video>
+    <canvas id="strata" role="img" aria-label="The same moment of a drive as a colour picture, distances, classes, boxes, a LiDAR scan on the picture, the scan in space, and cubes"></canvas>
+    <video id="stack" muted loop playsinline preload="none" poster="assets/video/strata.webp" hidden></video>
     <div class="caption">
-      <div class="say now"><h2 id="layers-title">Every pixel knows what it is</h2><p>Six pictures of the same instant. Labels come from the simulator itself, so nobody has to draw them. Scroll to take them apart.</p></div>
+      <div class="say now"><h2 id="layers-title">Every pixel knows what it is</h2><p>Seven pictures of the same instant. Labels come from the simulator itself, so nobody has to draw them. Scroll to take them apart.</p></div>
       <div class="say"><h2>Colour</h2><p>Bounced light, traced reflections, wet roads, lens flaws. Give it the lens, exposure and noise of the camera you really have.</p></div>
       <div class="say"><h2>Distance</h2><p>Metres to every pixel, out to the horizon, to train or check a depth network.</p></div>
       <div class="say"><h2>Classes</h2><p>What each pixel belongs to: road, lane marking, car, tree. Which car or tree it is comes beside it.</p></div>
       <div class="say"><h2>Boxes</h2><p>Every car, rider and person in 2D and 3D, with distance, speed and how much of them is hidden.</p></div>
-      <div class="say"><h2>Motion</h2><p>Where each pixel goes next. The car that films stands still, the street runs outwards.</p></div>
-      <div class="say"><h2>Surfaces</h2><p>The direction each surface faces, down to the bark of the trees.</p></div>
+      <div class="say"><h2>LiDAR</h2><p>128 beams sweep the street and land on the picture to the pixel. Near is orange, far is blue.</p></div>
+      <div class="say"><h2>Point cloud</h2><p>The same sweep in space, seen from above the car. Every point carries its class and the object it hit.</p></div>
+      <div class="say"><h2>Voxels</h2><p>The street in cubes of 20 centimetres, each with its class, for networks that learn what space is taken.</p></div>
     </div>
-    <div class="pick" role="group" aria-label="Layer"><button type="button" aria-current="true">All six</button><button type="button">Colour</button><button type="button">Distance</button><button type="button">Classes</button><button type="button">Boxes</button><button type="button">Motion</button><button type="button">Surfaces</button></div>
+    <div class="pick" role="group" aria-label="Layer"><button type="button" aria-current="true">All seven</button><button type="button">Colour</button><button type="button">Distance</button><button type="button">Classes</button><button type="button">Boxes</button><button type="button">LiDAR</button><button type="button">Point cloud</button><button type="button">Voxels</button></div>
   </div>
 </section>
 
 <section class="cloud" aria-labelledby="cloud-title">
   <div class="cloud-text">
-    <h2 id="cloud-title">The same street, by laser</h2>
-    <p>Twelve LiDAR sweeps from the drive above, 128,723 points. Take hold of it and turn it round.</p>
-    <p>Beam layouts of real sensors are built in, and so are the complete sensor sets of nine research cars, from nuScenes to Waymo. <a href="docs/rigs.html">See the sensor sets</a></p>
-    <div class="tint" role="group" aria-label="Colour the points by"><button type="button" aria-pressed="true" data-by="0">Class</button><button type="button" aria-pressed="false" data-by="1">Height</button><button type="button" aria-pressed="false" data-by="2">Returned light</button></div>
+    <h2 id="cloud-title">Step into the drive</h2>
+    <p>Ten seconds of a street, taken out of the simulator in three dimensions. The laser on the car finds it point by point. Take hold of it and look around.</p>
+    <p><a href="docs/rigs.html">Carry the sensors of a real research car</a></p>
+    <div class="tint" role="group" aria-label="Show the street as"><button type="button" aria-pressed="true">Laser</button><button type="button" aria-pressed="false">Colour</button><button type="button" aria-pressed="false">Classes</button><button type="button" aria-pressed="false">Voxels</button></div>
   </div>
-  <canvas id="points" tabindex="0" role="img" aria-label="A street with parked cars and trees as a cloud of LiDAR points. Drag or use the arrow keys to turn it."></canvas>
+  <canvas id="street" tabindex="0" role="img" aria-label="A car driving down a street with trees, a bus and other cars, in three dimensions. Drag or use the arrow keys to look around."></canvas>
+</section>
+
+<section class="atlas" id="maps" aria-labelledby="atlas-title">
+  <div class="board">
+    <canvas id="atlas" role="img" aria-label="A junction in Karlsruhe as a stack of five maps: OpenStreetMap, lanes, paint and signs, a laser survey and the finished city with traffic"></canvas>
+    <div class="tell">
+      <div class="part now"><h2 id="atlas-title">A real junction, and every map of it</h2><p>This is Baumeisterstraße in Karlsruhe. The streets came from OpenStreetMap. Everything above them is written by Streetloom, and every layer agrees to the centimetre.</p></div>
+      <div class="part"><h3>It starts with a few lines</h3><p>Street names, points and how they join. An OpenStreetMap file is enough to get a city you can drive in.</p></div>
+      <div class="part"><h3>Lanes that know where they lead</h3><p>Centre lines, widths and directions. The bright ways through the junction have a green light at this very moment, and each white block is a car obeying it.</p></div>
+      <div class="part"><h3>Paint, crossings, signs and lights</h3><p>Every line with its type, colour and dashes. Every crossing with the lanes it cuts, every light with the lanes it rules.</p></div>
+      <div class="part"><h3>A laser survey with the answer attached</h3><p>Four drives with a LiDAR, joined into the kind of point cloud HD maps are drawn from. The finished map is there too, so you can measure how good yours is.</p></div>
+      <div class="part"><h3>The street itself</h3><p>Built on the same lines, with the same cars at the same moment. The roads are real. The houses are made up.</p></div>
+    </div>
+    <div class="rungs" role="group" aria-label="Map layers"><button type="button" aria-current="true">All five</button><button type="button">OpenStreetMap</button><button type="button">Lanes</button><button type="button">Paint and signs</button><button type="button">Laser survey</button><button type="button">City</button></div>
+    <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
+  </div>
+</section>
+
+<section class="seat" id="labels" aria-labelledby="seat-title">
+  <div class="lookat" id="lookat" style="--x:46%">
+    <img src="assets/img/label_colour.webp" width="2560" height="1440" alt="A junction in the simulated city: a bus crosses, a blue car waits on the right" loading="lazy">
+    <img class="over" id="over" src="assets/img/label_map.webp" width="2560" height="1440" alt="The same moment with the HD map laid over it" loading="lazy">
+    <input type="range" min="0" max="100" value="46" step="0.5" aria-label="How much of the label to show">
+  </div>
+  <div class="which" role="group" aria-label="Label"><button type="button" aria-pressed="true" data-img="label_map" data-alt="the HD map laid over it">HD map</button><button type="button" aria-pressed="false" data-img="label_lanes" data-alt="lane lines">Lane lines</button><button type="button" aria-pressed="false" data-img="label_marks" data-alt="road paint coloured by type">Road paint</button><button type="button" aria-pressed="false" data-img="label_drivable" data-alt="the drivable area">Drivable area</button><button type="button" aria-pressed="false" data-img="label_panoptic" data-alt="panoptic classes">Panoptic</button></div>
+  <div class="beneath"><h2 id="seat-title">The same map from the driver’s seat</h2><p>People draw these by hand for weeks. Here they come with every frame. Drag the edge to compare.</p><p>Bring your own roads as Lanelet2, OpenDRIVE or OpenStreetMap, and <a href="docs/hd-maps.html">take any map back out</a>.</p></div>
+</section>
+
+<section class="formats" aria-labelledby="formats-title">
+  <h2 id="formats-title">One van, thirty ways to write it down</h2>
+  <div class="written">
+    <figure class="van"><img src="assets/img/van.webp" width="1680" height="1260" alt="A white van parked at the kerb of a sunny city street" loading="lazy"><svg viewBox="0 0 840 630" aria-hidden="true"><path class="flat" d="M438 256h239v192h-239Z"/><path class="deep" d="M468.5 253.0L698.8 253.0L698.8 457.8L468.5 457.8ZM432.9 266.6L608.0 266.6L608.0 422.4L432.9 422.4ZM468.5 253.0L432.9 266.6M468.5 457.8L432.9 422.4M698.8 253.0L608.0 266.6M698.8 457.8L608.0 422.4"/></svg></figure>
+    <div class="slip"><p class="aim">Saved in the layout your training code already reads. <a href="docs/labels.html">All thirty</a></p><div class="names" role="group" aria-label="Format"><button type="button" aria-pressed="true">COCO</button><button type="button" aria-pressed="false">YOLO</button><button type="button" aria-pressed="false">KITTI</button><button type="button" aria-pressed="false">nuScenes</button><button type="button" aria-pressed="false">OpenLABEL</button><button type="button" aria-pressed="false">Pascal VOC</button></div><p class="path" id="slip-path"></p><pre id="slip" tabindex="0" aria-live="off"></pre></div>
+  </div>
 </section>
 
 <section class="whatif" id="what-if" aria-labelledby="if-title">
-  <div class="intro"><h2 id="if-title">Stop time, then try all the ways it could go</h2>
-  <p>A car comes towards you on your side of the road. Streetloom keeps that moment and lives it four times over, with the same traffic down to the last turn of a wheel.</p></div>
+  <div class="aside"><h2 id="if-title">Stop time, then try all the ways it could go</h2><p>The silver car swerves into your lane and stamps on its brakes. Streetloom keeps that moment and lives it four times over, with the same traffic down to the last turn of a wheel.</p><p>Put your own planner among them, or let the <a href="docs/find-failures.html">failure search</a> find the moments in which it crashes.</p></div>
   <figure class="futures">
-    <video data-play muted loop playsinline preload="none" src="assets/video/what_if.mp4" poster="assets/video/what_if.jpg" width="1920" height="1080" aria-label="Four films of the same moment side by side. Only the braking car is not hit head-on."></video>
-    <figcaption><span><b>Brake</b> Stops, no contact</span><span><b>Change lane</b> Hit after 3.1 s</span><span><b>Keep going</b> Hit after 3.0 s</span><span><b>Built-in driver</b> Hit after 2.7 s</span></figcaption>
+    <video data-play muted loop playsinline preload="none" data-film="ways" poster="assets/video/ways.webp" width="1920" height="1080" aria-label="Four films of the same moment. Braking at once and changing lane end well. Braking late and keeping on end in the car ahead."></video>
+    <figcaption><span class="fine"><b>Brake at once</b> Stops 3.7 m short</span><span><b>Brake 0.7 s later</b> Hits it</span><span class="fine"><b>Change lane</b> Gets past</span><span><b>Keep going</b> Hits it</span></figcaption>
   </figure>
-  <div class="under">
-{{code python}}
-ways = env.what_if({
-    "brake": (-1, 0),
-    "change lane": [(.1, .12)] * 8 + [(.1, -.12)] * 8,
-    "my planner": lambda obs: planner(obs),
-}, seconds=3)
-
-for way in ways:
-    print(way.name, way.crashed, way.closest)
-{{/code}}
-  <div><p>Put your own planner among the options and see where it stands. Or let the <a href="docs/find-failures.html">failure search</a> look for the situations in which it crashes, and hand you each one to replay.</p><p><a href="docs/what-if.html">How branching works</a></p></div></div>
 </section>
 
 <section class="scenes" aria-labelledby="scenes-title">
-  <div class="intro"><h2 id="scenes-title">The days you hope never to record</h2><p>Eighteen situations are ready to call by name, each different with every seed. Write the nineteenth in a few lines of Python.</p></div>
-  <div class="reel" tabindex="0" role="group" aria-label="Situations, scroll sideways">
-    <figure><video data-play muted loop playsinline preload="none" src="assets/video/wrong_side.mp4" poster="assets/video/wrong_side.jpg"></video><figcaption><code>wrong_side</code>Somebody overtakes where they should not</figcaption></figure>
-    <figure><video data-play muted loop playsinline preload="none" src="assets/video/cut_in.mp4" poster="assets/video/cut_in.jpg"></video><figcaption><code>cut_in</code>A car pulls in close ahead on a wet road</figcaption></figure>
-    <figure><video data-play muted loop playsinline preload="none" src="assets/video/traffic_jam.mp4" poster="assets/video/traffic_jam.jpg"></video><figcaption><code>traffic_jam</code>Stop and go through the old town at night</figcaption></figure>
-    <figure><video data-play muted loop playsinline preload="none" src="assets/video/cyclist_falls.mp4" poster="assets/video/cyclist_falls.jpg"></video><figcaption><code>cyclist_falls</code>The rider ahead is about to come off</figcaption></figure>
-    <figure><video data-play muted loop playsinline preload="none" src="assets/video/sudden_stop.mp4" poster="assets/video/sudden_stop.jpg"></video><figcaption><code>sudden_stop</code>Brake lights on a dirt road</figcaption></figure>
-    <figure><video data-play muted loop playsinline preload="none" src="assets/video/person_steps_out.mp4" poster="assets/video/person_steps_out.jpg"></video><figcaption><code>person_steps_out</code>Rain, an oncoming bus and a pedestrian</figcaption></figure>
-    <a class="more" href="docs/scenarios.html">All eighteen situations</a>
+  <div class="over-film"><h2 id="scenes-title">The days you hope never to record</h2><p>Call one of eighteen situations by name. Watch it from the car, then stop time at the worst instant and walk around it.</p></div>
+  <div class="case">
+    <div class="view"><video muted playsinline preload="none" data-case="wrong_side" data-film="moment_wrong_side" poster="assets/video/moment_wrong_side.webp" width="1600" height="900" class=now></video><video muted playsinline preload="none" data-case="t_boned" data-film="moment_t_boned" poster="assets/video/moment_t_boned.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="child_runs_out" data-film="moment_child_runs_out" poster="assets/video/moment_child_runs_out.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="cyclist_falls" data-film="moment_cyclist_falls" poster="assets/video/moment_cyclist_falls.webp" width="1600" height="900"></video><video muted playsinline preload="none" data-case="pile_up" data-film="moment_pile_up" poster="assets/video/moment_pile_up.webp" width="1600" height="900"></video></div>
+    <div class="log">
+      <p class="now-at"><span><b id="kmh">0</b> km/h</span><span><b id="near">0</b> m to the nearest road user</span></p>
+      <canvas id="trace" role="slider" tabindex="0" aria-label="Moment in the recording" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+    </div>
+    <div class="calls" role="group" aria-label="Situations"><button type="button" data-case="wrong_side" aria-pressed="true"><b>Somebody overtakes where they should not</b></button><button type="button" data-case="t_boned" aria-pressed="false"><b>A car runs the junction at night</b></button><button type="button" data-case="child_runs_out" aria-pressed="false"><b>A child runs out from behind a van</b></button><button type="button" data-case="cyclist_falls" aria-pressed="false"><b>The rider ahead comes off</b></button><button type="button" data-case="pile_up" aria-pressed="false"><b>Three cars stop too late in the rain</b></button></div>
   </div>
+  <div class="dice"><video data-play data-film="seeds" muted loop playsinline preload="none" poster="assets/video/seeds.webp" width="2560" height="1080" aria-label="Twelve dashcam films side by side, each with a car on the wrong side of the road, in different streets and weather"></video>
+  <div><h3>Same call, another day</h3><p>Street, weather, traffic and the car that comes at you change with one number, and the same number always brings the same day back. <a href="docs/scenarios.html">All eighteen situations</a></p></div></div>
 </section>
 
 <section class="build" id="build" aria-labelledby="build-title">
-  <div class="build-list">
-    <h2 id="build-title">What would you do with a city that never says no?</h2>
-    <ul>
-      <li><a href="docs/reinforcement-learning.html" data-img="assets/img/surround.webp"><b>Train a driver in 64 cities at once</b><span>Worlds run side by side in one process, tensors stay on the graphics card.</span></a></li>
-      <li><a href="docs/maps.html" data-img="assets/img/bev.webp"><b>Drive through your own neighbourhood</b><span>Import any place from OpenStreetMap, or your company's OpenDRIVE map.</span></a></li>
-      <li><a href="docs/rigs.html" data-img="assets/img/lidar.webp"><b>Try a sensor layout before you buy it</b><span>Cameras, fisheyes, LiDAR and radar anywhere on the car.</span></a></li>
-      <li><a href="docs/datasets.html" data-img="assets/img/boxes_2d_3d.webp"><b>Make the dataset you could not collect</b><span>COCO, YOLO, KITTI, nuScenes, and questions with answers for vision-language models.</span></a></li>
-      <li><a href="docs/models.html" data-img="assets/img/yolo_rain.webp"><b>Watch your detector struggle in the rain</b><span>Run ONNX, TensorRT, OpenVINO or PyTorch networks on the live pictures.</span></a></li>
-      <li><a href="docs/mcp.html" data-img="assets/img/mcp_bus.webp"><b>Let an AI assistant take the wheel</b><span>Fourteen MCP tools to start a world, drive, look and try things.</span></a></li>
-      <li><a href="docs/neural-rendering.html" data-img="assets/img/neural.webp"><b>Repaint the city with a neural network</b><span>Three networks ready to use, or bring your own.</span></a></li>
-      <li><a href="docs/plugins.html" data-img="assets/img/voxels.webp"><b>Add the thing that is missing</b><span>Scenarios, rewards, sensors, maps and networks plug in by name.</span></a></li>
-    </ul>
-  </div>
-  <div class="build-pic" aria-hidden="true"><img src="assets/img/surround.webp" alt="" width="1200" height="750"></div>
+  <div class="there" aria-hidden="true"><img src="assets/img/surround.webp" alt="" loading="lazy" class=now><img src="assets/img/label_map.webp" alt="" loading="lazy"><img src="assets/img/lidar.webp" alt="" loading="lazy"><img src="assets/img/yolo_rain.webp" alt="" loading="lazy"><img src="assets/img/boxes_2d_3d.webp" alt="" loading="lazy"><img src="assets/img/mcp_bus.webp" alt="" loading="lazy"></div>
+  <div class="todo"><h2 id="build-title">Where to take it</h2>
+  <ul><li class=now><a href="docs/reinforcement-learning.html">Train a driver in 64 cities at once</a></li><li><a href="docs/maps.html">Drive through your own neighbourhood</a></li><li><a href="docs/rigs.html">Try a sensor layout before you buy it</a></li><li><a href="docs/models.html">Watch your detector struggle in the rain</a></li><li><a href="docs/datasets.html">Make the dataset you could not collect</a></li><li><a href="docs/mcp.html">Let an AI assistant take the wheel</a></li></ul></div>
 </section>
 
 <section class="ways-in" aria-labelledby="ways-title">
-  <h2 id="ways-title">Five ways in, one simulator behind them</h2>
-  <div class="ways"><div role="tablist" aria-label="Ways to connect">
-    <button role="tab" type="button" id="w0" aria-controls="p0" aria-selected="true">Python</button><button role="tab" type="button" id="w1" aria-controls="p1" aria-selected="false" tabindex="-1">AI assistants</button><button role="tab" type="button" id="w2" aria-controls="p2" aria-selected="false" tabindex="-1">Config file</button><button role="tab" type="button" id="w3" aria-controls="p3" aria-selected="false" tabindex="-1">Another machine</button><button role="tab" type="button" id="w4" aria-controls="p4" aria-selected="false" tabindex="-1">Plugins</button></div>
-  <div role="tabpanel" id="p0" aria-labelledby="w0">
 {{code python}}
 import streetloom
 
@@ -134,60 +147,14 @@ for _ in range(1000):
     actions = policy(obs["rgb"])                       # a tensor on the graphics card
     obs, reward, done, cut, info = env.step(actions)
 {{/code}}
-  <p>The interface of Gymnasium, for one world or many. <a href="docs/python.html">Python guide</a></p></div>
-  <div role="tabpanel" id="p1" aria-labelledby="w1" hidden>
-{{code bash}}
-claude mcp add streetloom -- streetloom mcp
-{{/code}}
-  <p>Then ask: "Put a stopped bus 40 metres ahead in the rain and drive on. What does the camera see?" Time stands still while the assistant thinks. <a href="docs/mcp.html">Set up MCP</a></p></div>
-  <div role="tabpanel" id="p2" aria-labelledby="w2" hidden>
-{{code toml}}
-[env]
-map = "region"
-weather = "random"
-scenario = ["cut_in", "child_runs_out", "pile_up"]
-rig = "nuscenes"
-
-[dataset]
-folder = "out"
-formats = ["nuscenes", "coco"]
-frames = 500
-{{/code}}
-  <p>A whole run in a file you can keep, compare and share. <a href="docs/configuration.html">Configuration files</a></p></div>
-  <div role="tabpanel" id="p3" aria-labelledby="w3" hidden>
-{{code python}}
-# on the machine with the graphics card:  streetloom serve --host 0.0.0.0 --token my-secret
-env = streetloom.connect("gpu-box:7077", token="my-secret", map="region")
-obs = env.reset(seed=0)
-{{/code}}
-  <p>The same calls as with a local one. The protocol is JSON and raw arrays, so a client in another language is short. <a href="docs/remote.html">Remote simulator</a></p></div>
-  <div role="tabpanel" id="p4" aria-labelledby="w4" hidden>
-{{code python}}
-from streetloom import plugins
-
-@plugins.scenario
-def van_and_child(world, rng):
-    van = world.car(ahead=30, speed=0, kind="van")
-    child = world.person(world.point(33, -3), who="child")
-    world.when(lambda w: van.ahead < 18, lambda: child.walk(2.5, world.point(20, 6)))
-{{/code}}
-  <p>From then on <code>van_and_child</code> works in Python, in config files, on the server and for assistants. <a href="docs/plugins.html">Write a plugin</a></p></div>
-  </div>
+  <div><h2 id="ways-title">Six lines to a moving car</h2><p>The same city answers to an <a href="docs/mcp.html">AI assistant</a>, to a <a href="docs/configuration.html">file you can share</a> and to a <a href="docs/remote.html">program on another machine</a>.</p></div>
 </section>
 
 <section class="speed" aria-labelledby="speed-title">
-  <div><h2 id="speed-title">Leaves room for your network</h2>
-  <p>Milliseconds for one step with 60 vehicles and 60 pedestrians, four outputs for each camera, and the video memory of the process. Measured with version {{VERSION}} on the RTX 4060 of a laptop.</p>
-  <p>It is a rendered world and networks notice. <a href="docs/limits.html">What is simplified or missing</a> is written down, so that you can judge a result.</p></div>
-  <table><thead><tr><th>Setting</th><th>Time</th><th>Memory</th></tr></thead><tbody>
-  <tr><td>One camera, 1280 x 720</td><td>12.6 ms</td><td>729 MiB</td></tr>
-  <tr><td>Six cameras, 1280 x 720</td><td>65.7 ms</td><td>866 MiB</td></tr>
-  <tr><td>Six cameras with simpler light</td><td>38.0 ms</td><td>826 MiB</td></tr>
-  <tr><td>Six cameras and a LiDAR</td><td>66.7 ms</td><td>869 MiB</td></tr>
-  <tr><td>16 cities, 320 x 180</td><td>33.8 ms</td><td>736 MiB</td></tr>
-  <tr><td>64 cities, 128 x 72, no shadows</td><td>27.8 ms</td><td>606 MiB</td></tr>
-  <tr><td>256 cities, numbers without pictures</td><td>19.8 ms</td><td>none</td></tr>
-  </tbody></table>
+  <p class="figure"><b>66</b> ms</p>
+  <div><h2 id="speed-title">Six cameras, one laptop</h2>
+  <p>One step of a street with 60 vehicles and 60 people, seen in six pictures of 1280 by 720 with their labels. Almost nine tenths of the graphics memory stay free for your network. <a href="docs/platforms.html#measured-speeds">Other cards</a></p>
+  <p>It is a rendered world and networks notice. <a href="docs/limits.html">What is simplified or missing</a> is written down.</p></div>
 </section>
 
 <section class="install" id="install" aria-labelledby="install-title">
@@ -204,5 +171,8 @@ streetloom render street.jpg --map region
 {{/code}}
 </section>
 </main>
-<footer><a class="logo" href="#top"><img src="assets/mark-white.svg" width="34" height="34" alt="">Streetloom</a><nav aria-label="More"><a href="docs/introduction.html">Documentation</a><a href="docs/changelog.html">What is new in {{VERSION}}</a><a href="docs/limits.html">Limits</a><a href="docs/license.html">Licence</a><a href="llms.txt">llms.txt</a><a href="{{REPO}}">GitHub</a></nav></footer>
+<footer>
+  <div><a class="logo" href="#top"><img src="assets/mark-white.svg" width="30" height="30" alt="">Streetloom</a><p>Open source under the MIT licence.</p></div>
+  <nav aria-label="More"><a href="docs/quickstart.html">Quickstart</a><a href="docs/changelog.html">New in {{VERSION}}</a><a href="docs/limits.html">Limits</a><a href="docs/license.html">Licence</a><a href="{{REPO}}">GitHub</a></nav>
+</footer>
 </body></html>

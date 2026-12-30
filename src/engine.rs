@@ -14,9 +14,11 @@ pub fn surround() -> Vec<Camera> { [(1.2, 0.0, 0.0, 70.0), (0.9, 0.5, 55.0, 70.0
 
 struct Eyes { gpu: *mut Gpu, r: Option<Renderer<'static>> }
 impl Drop for Eyes { fn drop(&mut self) { self.r = None; unsafe { drop(Box::from_raw(self.gpu)) } } }
+/// Something with a box: its middle in the frame of the own car (forward, left, up), length, width and height, heading and speed.
+#[derive(Clone, Copy, Debug)] pub struct Thing { pub id: u32, pub class: u32, pub mid: [f32; 3], pub size: [f32; 3], pub yaw: f32, pub speed: f32 }
 /// A moment of one world: everything that decides what happens next, and where everybody was one step before.
 pub struct Moment { world: World, weather: Weather, last: Vec<scene::Instance>, fresh: bool, /** Its last picture: whether that was before its start, of which world, and when. */ seen: (bool, usize, u64) }
-pub struct Engine { moments: std::collections::HashMap<u32, Moment>, named: u32, /** Pictures taken so far, of all worlds at once. */ looks: u64, /** `watch` in the last picture, and the step it was taken. */ watched: Option<([f64; 3], f64, f64, u32)>, lines: std::sync::OnceLock<Vec<crate::net::Line>>, pub cfg: Config, pub sim: Sim, pub scene: Scene, pub weather: Vec<Weather>, eyes: Option<Eyes>, pub stats: Stats, pub pack: Option<Pack>, /** Everybody at the start of the last step, and which worlds have not moved since they started. */ last: Vec<scene::Instance>, fresh: Vec<bool>, /** Worlds whose last picture was before their start. */ unseen: Vec<bool>, /** The traffic lights on the arms of posts, by mesh. */ on_arm: HashMap<u32, Solid>, solids: Vec<Option<Solid>>, poses: Vec<Pose>, /** Where the first camera of the first world is, if not on the ego: position, then yaw and pitch in radians. For watching. */ pub watch: Option<([f64; 3], f64, f64)> }
+pub struct Engine { /** Meshes of road signs, and what they say. */ signs: Vec<(u32, String)>, moments: std::collections::HashMap<u32, Moment>, named: u32, /** Pictures taken so far, of all worlds at once. */ looks: u64, /** `watch` in the last picture, and the step it was taken. */ watched: Option<([f64; 3], f64, f64, u32)>, lines: std::sync::OnceLock<Vec<crate::net::Line>>, pub cfg: Config, pub sim: Sim, pub scene: Scene, pub weather: Vec<Weather>, eyes: Option<Eyes>, pub stats: Stats, pub pack: Option<Pack>, /** Everybody at the start of the last step, and which worlds have not moved since they started. */ last: Vec<scene::Instance>, fresh: Vec<bool>, /** Worlds whose last picture was before their start. */ unseen: Vec<bool>, /** The traffic lights on the arms of posts, by mesh. */ on_arm: HashMap<u32, Solid>, solids: Vec<Option<Solid>>, poses: Vec<Pose>, /** Where the first camera of the first world is, if not on the ego: position, then yaw and pitch in radians. For watching. */ pub watch: Option<([f64; 3], f64, f64)> }
 unsafe impl Send for Engine {}
 
 /// What a car cannot drive through, besides parked cars: buildings with their shop fronts, lamp posts, trunks, street furniture and the posts of traffic lights.
@@ -47,7 +49,7 @@ pub fn cast(p: &Pack) -> R<Cast> {
 impl Engine {
     pub fn new(mut cfg: Config) -> R<Engine> {
         if cfg.worlds == 0 || cfg.side < 4 || cfg.side > 64 || !(1..=2).contains(&cfg.ss) || !(cfg.dt > 0.0 && cfg.dt <= 0.2) { return Err("need worlds >= 1, 4 <= side <= 64, ss 1 or 2, 0 < dt <= 0.2".into()) }
-        let mut pack = Pack::open(&cfg.pack)?; pack.new_cars()?; pack.road_layers(); pack.add_detail()?; city::facade_parts(&mut pack)?; city::fronts(&mut pack)?; trees::fuller(&mut pack)?; figures(&mut pack)?; let (mut scene, mut net) = match &cfg.map { None => (city::build(&pack, cfg.side, cfg.map_seed)?, Net::grid(cfg.side)), Some(f) => { let bad = |e: Box<dyn std::error::Error>| format!("{}: {e}", f.display()); let m = std::fs::read_to_string(f).map_err(|e| bad(e.into())).and_then(|t| xodr::read(&t).map_err(bad))?; for w in &m.warnings { eprintln!("{}: skipped {w}", f.display()) } let net = Net::from_map(&m).map_err(bad)?; let s = roadside::build(&mut pack, &m, &net, cfg.map_seed)?; cfg.side = net.side; (s, net) } }; net.land = scene.land.take(); net.ferries = std::mem::take(&mut scene.ferries); let more = solids(&pack, &scene, &net); scene.obstacles.extend(more); let mut sim = Sim::new(net, Cast { cyclists: cfg.cyclists, ..cast(&pack)? }, &scene.obstacles, cfg.worlds as usize, cfg.cars, cfg.people, cfg.dt); sim.tyres = cfg.tyres; let weather = vec![Weather::preset(0); cfg.worlds as usize];
+        let mut pack = Pack::open(&cfg.pack)?; pack.new_cars()?; pack.road_layers(); pack.add_detail()?; city::facade_parts(&mut pack)?; city::fronts(&mut pack)?; trees::fuller(&mut pack)?; trees::hedges(&mut pack)?; figures(&mut pack)?; let (mut scene, mut net) = match &cfg.map { None => (city::build(&pack, cfg.side, cfg.map_seed)?, Net::grid(cfg.side)), Some(f) => { let bad = |e: Box<dyn std::error::Error>| format!("{}: {e}", f.display()); let m = std::fs::read_to_string(f).map_err(|e| bad(e.into())).and_then(|t| xodr::read(&t).map_err(bad))?; for w in &m.warnings { eprintln!("{}: skipped {w}", f.display()) } let net = Net::from_map(&m).map_err(bad)?; let s = roadside::build(&mut pack, &m, &net, cfg.map_seed)?; cfg.side = net.side; (s, net) } }; net.land = scene.land.take(); net.ferries = std::mem::take(&mut scene.ferries); let more = solids(&pack, &scene, &net); scene.obstacles.extend(more); let mut sim = Sim::new(net, Cast { cyclists: cfg.cyclists, ..cast(&pack)? }, &scene.obstacles, cfg.worlds as usize, cfg.cars, cfg.people, cfg.dt); sim.tyres = cfg.tyres; let weather = vec![Weather::preset(0); cfg.worlds as usize];
         let mut eyes = None; let mut solids: Vec<Option<Solid>> = vec![]; let mut on_arm: HashMap<u32, Solid> = HashMap::new();
         let scans = !cfg.rangers.is_empty() || cfg.voxels.is_some(); if !cfg.cameras.is_empty() || scans {
             if cfg.cameras.is_empty() { cfg.cameras.push(Camera { pos: [0.0, 0.0, 1.8], fov: 60.0, ..Default::default() }); (cfg.w, cfg.h, cfg.ss, cfg.outputs) = (16, 16, 1, 0) } // LiDAR or radar only
@@ -59,7 +61,7 @@ impl Engine {
             let mut r = Renderer::new(g, c, &pack, &scene)?; if scans || sun_rays { r.add_lidar(&cfg.rangers, cfg.voxels, cfg.dt, &pack, &scene)? } e.r = Some(r); eyes = Some(e);
         }
         let motion = eyes.as_ref().and_then(|e| e.r.as_ref()).is_some_and(|r| r.cfg.motion); let last = vec![scene::Instance::default(); if motion { sim.slots() * sim.worlds.len() } else { 0 }]; let fresh = vec![true; sim.worlds.len()];
-        Ok(Engine { moments: Default::default(), named: 0, looks: 0, lines: Default::default(), cfg, sim, scene, weather, eyes, stats: Stats::default(), pack: Some(pack), last, unseen: fresh.clone(), fresh, solids, on_arm, poses: vec![], watch: None, watched: None })
+        Ok(Engine { signs: crate::chart::signs(&pack), moments: Default::default(), named: 0, looks: 0, lines: Default::default(), cfg, sim, scene, weather, eyes, stats: Stats::default(), pack: Some(pack), last, unseen: fresh.clone(), fresh, solids, on_arm, poses: vec![], watch: None, watched: None })
     }
     pub fn gpu(&self) -> Option<&Gpu> { self.eyes.as_ref().map(|e| unsafe { &*e.gpu }) }
     pub fn renderer(&self) -> Option<&Renderer<'static>> { self.eyes.as_ref().and_then(|e| e.r.as_ref()) }
@@ -72,7 +74,7 @@ impl Engine {
     }
     /// Drops the CPU copy of the asset pack once nothing needs it.
     pub fn forget_pack(&mut self) { self.pack = None }
-    pub fn reset(&mut self, world: usize, seed: u64, weather: Option<usize>) { self.sim.reset(world, seed); self.fresh[world] = true; self.unseen[world] = true; self.weather[world] = Weather::preset(weather.unwrap_or_else(|| Rng::new(seed ^ 0xC10D).below(Weather::NAMES.len()))) }
+    pub fn reset(&mut self, world: usize, seed: u64, weather: Option<usize>) { self.sim.reset(world, seed); self.fresh[world] = true; self.unseen[world] = true; self.weather[world] = Weather { worn: self.weather[world].worn, ..Weather::preset(weather.unwrap_or_else(|| Rng::new(seed ^ 0xC10D).below(Weather::NAMES.len()))) } }
     pub fn step(&mut self, actions: Option<&[f32]>) { for (w, k) in self.sim.worlds.iter_mut().zip(&self.weather) { w.grip = tyres::road_grip(k.wet as f64, k.rain as f64) } if !self.last.is_empty() { self.sim.write(self.scene.objects, &mut self.last); self.fresh.fill(false) } self.sim.step(actions) }
     /// Keeps the present of a world under a number, for `put_back`.
     pub fn keep(&mut self, world: usize) -> R<u32> {
@@ -102,6 +104,24 @@ impl Engine {
             if run.len() > 1 { out.push((l.kind as u32, l.id, run)) } }
         Ok(out)
     }
+    /// Everything that gets a box within `radius` metres of the own car of a world, seen or not, as of the last picture. Needs `outputs` with 128.
+    pub fn things(&self, world: usize, radius: f64) -> R<Vec<Thing>> {
+        let r = self.renderer().filter(|_| !self.solids.is_empty()).ok_or("boxes were not asked for")?; let g = &self.sim.worlds.get(world).ok_or("no such world")?.ego; let (n, size) = (self.sim.slots(), self.sim.town.size); let f = frame(g.yaw, g.tilt().0, g.tilt().1);
+        let mut actors = vec![0f64; n * crate::sim::ACTOR]; self.sim.actors(world, 0, &mut actors); let mut out = vec![]; let now = &r.dynamic()[world * n..][..n]; let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for (k, o) in now.iter().enumerate().chain(r.cfg.marked.iter().map(|m| (usize::MAX, &self.scene.instances[*m as usize]))) {
+            if k == 0 || o.rows[2][2] == 0.0 && o.rows[2][0] == 0.0 && o.rows[2][1] == 0.0 { continue } let m = if k < n { o.mesh & 0xfff } else { o.mesh }; let Some(s) = self.on_arm.get(&m).copied().filter(|_| k < n).or(self.solids[m as usize]) else { continue };
+            let base: [f64; 3] = std::array::from_fn(|a| if a < 2 { wrap((o.tile >> (16 * a) & 0xffff) as f64 * TILE + o.rows[a][3] as f64 - [g.x, g.y][a], size) } else { o.rows[2][3] as f64 - g.z }); if base[0].hypot(base[1]) > radius { continue }
+            let at = |l: [f64; 3]| -> [f64; 3] { std::array::from_fn(|a| (0..3).map(|q| o.rows[a][q] as f64 * l[q]).sum::<f64>() + base[a]) }; let mid = at(std::array::from_fn(|a| (s.lo[a] + s.hi[a]) as f64 * 0.5)); let x: [f64; 3] = std::array::from_fn(|a| o.rows[a][0] as f64);
+            let long = |q: usize| (0..3).map(|a| (o.rows[a][q] as f64).powi(2)).sum::<f64>().sqrt(); let up = o.rows[2][2] as f64 / long(2); let pick = |i: usize, a: usize| if i >> a & 1 == 0 { s.lo[a] as f64 } else { s.hi[a] as f64 };
+            // Who lies on the ground gets an upright box round the lying body, as in `boxes`.
+            let size = if up > 0.8 { std::array::from_fn(|q| long(q) * (s.hi[q] - s.lo[q]) as f64) } else { let l = x[0].hypot(x[1]).max(1e-9); [[x[0] / l, x[1] / l, 0.0], [-x[1] / l, x[0] / l, 0.0], [0.0, 0.0, 1.0]].map(|d| { let v: [f64; 8] = std::array::from_fn(|i| dot(at([pick(i, 0), pick(i, 1), pick(i, 2)]), d)); v.iter().fold(f64::MIN, |a, b| a.max(*b)) - v.iter().fold(f64::MAX, |a, b| a.min(*b)) }) };
+            out.push(Thing { id: o.object_id, class: s.class, mid: f.map(|a| dot(mid, a) as f32), size: size.map(|v| v as f32), yaw: dot(x, f[1]).atan2(dot(x, f[0])) as f32, speed: if k < n { actors[k * crate::sim::ACTOR + 8] as f32 } else { 0.0 } }) }
+        Ok(out)
+    }
+    /// Where the first camera of the first world was in the last picture.
+    pub fn eye(&self) -> Option<&Pose> { self.poses.first() }
+    /// The whole map as JSON, see `chart`.
+    pub fn chart(&self) -> String { crate::chart::json(&self.sim, &self.scene, &self.signs) }
     pub fn observe(&mut self, readback: bool) -> R<()> {
         let Some(r) = self.eyes.as_ref().and_then(|e| e.r.as_ref()) else { return Ok(()) }; self.looks += 1; let c = &r.cfg; let dynamic = r.dynamic(); self.sim.write(self.scene.objects, dynamic); let before = r.before(); if r.cfg.motion { self.before(dynamic, before) } let size = self.sim.town.size; let turn = |a: f64| a.rem_euclid(size).min(size - 1e-6);
         let lights = r.moving(); let cams = c.cams as usize; let mut poses = Vec::with_capacity(cams * self.weather.len());

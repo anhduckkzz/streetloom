@@ -14,8 +14,26 @@ import streetloom
 
 behind = streetloom.make(cameras=[dict(x=-7.6, z=2.9, pitch=-7, fov=68)], own_car=True, device="cpu")
 behind.reset(seed=0)["rgb"].shape       # (1, 1, 720, 1280, 3)
+```
+
+`fly_to` takes the first camera of the first world off the car and puts it anywhere. `look` takes the picture again without moving time, so you can stop at an instant and walk around it:
+
+```python
+import math
+
+car = behind.world(0).ego
+for turn in range(0, 360, 60):
+    a = math.radians(turn)
+    behind.fly_to((car.x + 9 * math.cos(a), car.y + 9 * math.sin(a), car.z + 3), at=(car.x, car.y, car.z + 1))
+    picture = behind.look()["rgb"][0, 0]
+
+behind.fly_to((car.x, car.y, 120), pitch=-90)      # or straight down from 120 m
+behind.step()
+behind.fly_to()                                    # back on the car
 behind.close()
 ```
+
+The camera stays where you put it while the traffic drives on. Pictures and their labels are right from anywhere. What is given in the car's frame, such as `objects` and `boxes`, still is. Recordings for [replay](recording) do not keep these moves.
 
 ## Your own
 

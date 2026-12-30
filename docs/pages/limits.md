@@ -25,6 +25,15 @@ description: What is simplified or missing, so that you can judge what a result 
 - Fisheye pictures are resampled from ordinary projections.
 - Pictures are taken at one instant. There is no rolling shutter.
 
+## Labels and maps
+
+- Riders, people and cars move as rigid bodies in the scene flow labels. Pictures of `flow` have the true motion.
+- `kitti_flow` has no right picture.
+- A Lanelet2 border has one type of line, also where the paint changes along it.
+- OpenCRG surfaces are written and read, not driven on.
+- OpenSCENARIO: no DSL, no clothoid or NURBS trajectories, no controllers of others. `skipped` lists what a file asked for in vain.
+- Where worn paint is gone completely, a faint trace stays, as on many real roads.
+
 ## Sensors
 
 - Events are computed once per step.

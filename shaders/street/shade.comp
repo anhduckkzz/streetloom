@@ -198,6 +198,9 @@ uint reach_mask;
 #if defined(PHOTO) || defined(TRACED)
 #include "photo.glsl"
 #endif
+// Paint that traffic has worn off: how much of it is left at a place, and the road that shows instead. `gone`: 0 as new, 1 only traces.
+float left_over(vec2 at, float gone) { float n = vnoise(at * 1.3) * .40 + vnoise(at * 7.0) * .33 + vnoise(at * 31.0) * .27, t = mix(-.1, .80, gone); return smoothstep(t - .10, t + .10, n) * (1.0 - .55 * gone); }
+vec3 bare(vec2 at) { return vec3(.128, .125, .120) * (.72 + .30 * vnoise(at * 29.0) + .26 * vnoise(at * 97.0)); }
 // What has happened to a road since it was laid: x worn, y litter at the kerb, z mended with smooth asphalt, w sealed with tar. `at`: place in the city; `px`: size of a pixel there.
 float rand(uint k) { return float(hash(k) >> 8) / 16777216.0; }
 vec4 history(Globals g, vec2 at, float px) {
@@ -236,6 +239,7 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
         px_here = max(length(qx - h.q), length(qy - h.q)) * .5; past = history(g, lp.xy + vec2(h.o.tile & 0xffffu, h.o.tile >> 16) * TILE, px_here); past.y *= .15 + .85 * smoothstep(.3, .7, vnoise(uv * 9.0));
         if (h.z < 90.0) { vec2 u = uv * LAYER, ux = dx * LAYER, uy = dy * LAYER; for (uint k = 0u; k < 3u; k++) if (past[k] > 0.0) { al.rgb = mix(al.rgb, textureGrad(sampler2D(tex[nonuniformEXT(m.t3 + 3u * k)], smp), u, ux, uy).rgb * mat3(.545, .565, .54, 1.2, 1.2, 1.2, .6, .6, .6)[k], past[k]); arm = mix(arm, textureGrad(sampler2D(tex[nonuniformEXT(m.t3 + 3u * k - 1u)], smp), u, ux, uy).rgb, past[k]); } }
     }
+    if (m.cls == 8u && !moves && (no.y > .3 || two && dot(fn, view) * dot(n, fn) < 0.0)) { al.rgb = vec3(.34, .345, .35) / max(m.tint.rgb, vec3(.05)); arm = vec3(1, .5 / max(m.rough, .1), 0); }   // road signs face along -y; their backs are bare metal
     vec3 base = al.rgb * m.tint.rgb; vec3 ng = n; bool leafy = two && (m.cls == 9u || m.cls == 10u);
     if (m.normal != NONE && dot(T, T) > 1e-12 && dot(B, B) > 1e-12) { vec2 t = textureGrad(sampler2D(tex[nonuniformEXT(m.normal)], smp), uv, dx, dy).xy * 2.0 - 1.0; if (h.z < 90.0) for (uint k = 0u; k < 3u; k++) if (past[k] > 0.0) t = mix(t, textureGrad(sampler2D(tex[nonuniformEXT(m.t3 + 3u * k + 1u)], smp), uv * LAYER, dx * LAYER, dy * LAYER).xy * 2.0 - 1.0, past[k]); t *= 1.0 - .8 * past.w; T = normalize(T - n * dot(n, T)); B = normalize(B - n * dot(n, B)); n = normalize(T * t.x * m.nscale + B * t.y * m.nscale + n * sqrt(max(1.0 - dot(t, t), 0.05))); }
     if (m.cls == 23u) {                                                                       // open water: two layers of ripples that drift against each other, calmer with distance
@@ -244,7 +248,7 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
         n = normalize(vec3(-d, 1.0)); arm.g = mix(3.0, 1.0, near); }
     uint oh = hash(moves ? h.o.seed & 1023u : h.o.seed); bool vehicle = m.cls >= 14u && m.cls <= 16u; vec2 abs_xy = lp.xy + vec2(h.o.tile & 0xffffu, h.o.tile >> 16) * TILE; vec2 q2 = mod(abs_xy, 1024.0);
     if ((m.flags & M_PAINT) != 0 && m.tint.r == m.tint.g && (m.flags & M_TINT) != 0 || (m.flags & (M_PAINT | M_TINT)) == M_PAINT && g.side == 0) base = PAINT[oh & 7u]; else if ((m.flags & (M_TINT | M_PAINT)) == M_TINT) base = PLASTER[oh & 7u] * clamp(dot(base, vec3(.3, .6, .1)) / 0.21, 0.4, 1.7);
-    if ((m.flags & M_MACRO) != 0) { base *= 0.72 + 0.34 * vnoise(q2 * 0.23) + 0.22 * vnoise(q2 * 1.7); if (m.cls == 24u) base = mix(vec3(.09), base, clamp(vnoise(q2 * 9.0) * 1.3 + 0.35, 0.0, 1.0)); }
+    if ((m.flags & M_MACRO) != 0) { base *= 0.72 + 0.34 * vnoise(q2 * 0.23) + 0.22 * vnoise(q2 * 1.7); if (m.cls == 24u) { base = mix(vec3(.09), base, clamp(vnoise(q2 * 9.0) * 1.3 + 0.35, 0.0, 1.0)); if (w.ext.y > 0.0) base = mix(bare(q2), base, left_over(q2, w.ext.y)); } }
     if (leafy) {
         float tree = float(oh&255u)/255.;
         float cluster = vnoise(q2*.68+lp.z*.57);
@@ -253,7 +257,7 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
     } else if ((m.cls == 12u || m.cls == 13u) && m.albedo != NONE) { uint k = hash(oh + (m.lamp >= 64u ? m.lamp - 64u : h.t.material) * 7u); base = dyed(m, k) * clamp(dot(al.rgb, vec3(.3, .6, .1)) * 4.0, 0.45, 1.6); }
     float rough = clamp(arm.g * m.rough, 0.045, 1.0), metal = clamp(arm.b * m.metal, 0.0, 1.0); if ((m.flags & M_PAINT) != 0 && (0xaeu >> (oh & 7u) & 1u) != 0) metal = 0.35; uvec4 cell = uvec4(0); if (night > 0.0 || moves || takes_decals(g, h, m.cls)) cell = cell_at(g, h.o.tile, lp);
     if (takes_decals(g, h, m.cls)) for (uint i = 0; i < min(cell.y, 24u); i++) { Decal d; vec3 q; if (!on_decal(g, h, lp, g.items.v[cell.x + i], d, q) || (d.marking != 0 && m.cls != 1u)) continue; Material dm = g.materials.v[d.material];
-        vec2 ax, ay; decal_grad(d, h, qx, qy, ax, ay); vec4 c = textureGrad(sampler2D(tex[nonuniformEXT(dm.albedo)], smp), vec2(q.x + 0.5, 0.5 - q.y), ax, ay); if (d.marking == 0 && m.cls == 1u) c.a *= 0.55; base = mix(base, c.rgb * dm.tint.rgb, c.a); rough = mix(rough, dm.rough, c.a); }
+        vec2 ax, ay; decal_grad(d, h, qx, qy, ax, ay); vec4 c = textureGrad(sampler2D(tex[nonuniformEXT(dm.albedo)], smp), vec2(q.x + 0.5, 0.5 - q.y), ax, ay); if (d.marking == 0 && m.cls == 1u) c.a *= 0.55; else if (d.marking != 0 && w.ext.y > 0.0) c.a *= left_over(q2, w.ext.y); base = mix(base, c.rgb * dm.tint.rgb, c.a); rough = mix(rough, dm.rough, c.a); }
     float lensPower = 1.;
     if (vehicle && !turns(h.t)) {
         vec3 local = (lp - vec3(h.o.r0.w,h.o.r1.w,h.o.r2.w)) * transpose(mat3(h.o.r0.xyz,h.o.r1.xyz,h.o.r2.xyz));
@@ -432,6 +436,8 @@ vec3 seen(Globals g, View w, Hit h, vec3 ray, vec3 rdx, vec3 rdy) {
 #else
     float far = h.z;
 #endif
+    // From high above: the air is thinner up there, and straight down no side of the sky colours it more than the others.
+    float drop = h.ok ? max(-dir.z * far - 12.0, 0.0) / 40.0 : 0.0; if (drop > 0.0) { fog *= (1.0 - exp(-drop)) / drop; float down = smoothstep(0.35, 0.9, -dir.z); if (down > 0.0) { vec3 all = vec3(0.0); for (int i = 0; i < 4; i++) { float a = 0.4 + 1.5707963 * float(i); all += 0.25 * sky(g, w, normalize(vec3(cos(a), sin(a), 0.06)), 5.0); } haze = mix(haze, all, down); } }
     if (h.ok) { vec3 c = surface(g, w, h, rdx, rdy);
 #ifdef PHOTO
         soft_by *= exp(-far * fog);

@@ -74,12 +74,12 @@ impl Street {
 // ---------- GPU structures (shaders/street/common.glsl) ----------
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct View { pub v: scene::View, pub ext: [f32; 4], pub ext2: [f32; 4] }
 /// What one world looks like: sky preset, wetness and rain in [0, 1], fog density per metre, artificial light in [0, 1].
-#[derive(Clone, Copy, Debug, PartialEq)] pub struct Weather { pub sky: u32, pub wet: f32, pub rain: f32, pub fog: f32, pub night: f32 }
+#[derive(Clone, Copy, Debug, PartialEq)] pub struct Weather { pub sky: u32, pub wet: f32, pub rain: f32, pub fog: f32, pub night: f32, /** How much of the paint on the road is gone, in [0, 1]. It is no weather, but belongs to a world just the same. */ pub worn: f32 }
 impl Weather {
     pub const NAMES: [&'static str; 10] = ["clear", "morning", "cloudy", "sunset", "mist", "night", "rain", "night_rain", "after_rain", "storm"];
     /// Which preset this is, if one.
     pub fn name(&self) -> Option<usize> { (0..Weather::NAMES.len()).find(|i| Weather::preset(*i) == *self) }
-    pub fn preset(i: usize) -> Weather { let w = |sky, wet, rain, fog, night| Weather { sky, wet, rain, fog, night }; [w(0, 0.0, 0.0, 0.0, 0.0), w(1, 0.0, 0.0, 0.0003, 0.0), w(2, 0.0, 0.0, 0.0006, 0.0), w(3, 0.0, 0.0, 0.0008, 0.35), w(4, 0.15, 0.0, 0.011, 0.2), w(5, 0.0, 0.0, 0.0004, 1.0), w(2, 0.85, 0.6, 0.003, 0.0), w(5, 1.0, 0.7, 0.003, 1.0), w(1, 0.9, 0.0, 0.0006, 0.0), w(2, 1.0, 1.0, 0.009, 0.25)][i % 10] }
+    pub fn preset(i: usize) -> Weather { let w = |sky, wet, rain, fog, night| Weather { sky, wet, rain, fog, night, worn: 0.0 }; [w(0, 0.0, 0.0, 0.0, 0.0), w(1, 0.0, 0.0, 0.0003, 0.0), w(2, 0.0, 0.0, 0.0006, 0.0), w(3, 0.0, 0.0, 0.0008, 0.35), w(4, 0.15, 0.0, 0.011, 0.2), w(5, 0.0, 0.0, 0.0004, 1.0), w(2, 0.85, 0.6, 0.003, 0.0), w(5, 1.0, 0.7, 0.003, 1.0), w(1, 0.9, 0.0, 0.0006, 0.0), w(2, 1.0, 1.0, 0.009, 0.25)][i % 10] }
 }
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)]
 struct Globals {
@@ -201,7 +201,7 @@ impl<'g> Renderer<'g> {
         let (out, read) = (out, mk(U::TRANSFER_DST, &cached)?); let read_args = g.buffer((n + nshadow) as u64 * ARGS, U::TRANSFER_DST, &cached)?;
         let (ca, da, iu) = (vk::ImageAspectFlags::COLOR, vk::ImageAspectFlags::DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT);
         let targets = vec![g.image(atlas[0], atlas[1], vk::Format::R32_UINT, vk::ImageUsageFlags::COLOR_ATTACHMENT, ca)?, g.image(atlas[0], atlas[1], vk::Format::D32_SFLOAT, iu, da)?, g.image(4, 4, vk::Format::D32_SFLOAT, iu, da)?, g.image(atlas[0].div_ceil(2), atlas[1].div_ceil(2), vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::STORAGE, ca)?];
-        let sampler = d.create_sampler(&vk::SamplerCreateInfo::default().mag_filter(vk::Filter::LINEAR).min_filter(vk::Filter::LINEAR).mipmap_mode(vk::SamplerMipmapMode::LINEAR).anisotropy_enable(true).max_anisotropy(8.0).max_lod(16.0), None)?;
+        let sampler = d.create_sampler(&vk::SamplerCreateInfo::default().mag_filter(vk::Filter::LINEAR).min_filter(vk::Filter::LINEAR).mipmap_mode(vk::SamplerMipmapMode::LINEAR).anisotropy_enable(true).max_anisotropy(16.0).max_lod(16.0), None)?;
 
         // Descriptors: 0 sampler, 1 textures, 2 visibility, 3 depth, 4 shadow, 5 AO (write), 6 AO (read). Buffers go by address.
         use vk::DescriptorType as T; let stages = vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::FRAGMENT; let nt = pack.textures.len() as u32;
@@ -379,6 +379,10 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
     pub fn rgb(&self) -> &[u8] { self.read[0].slice(self.read[0].size as usize) }
     pub fn depth(&self) -> &[f32] { self.read[1].slice(self.read[1].size as usize / 4) }
     pub fn semantic(&self) -> &[u8] { self.read[2].slice(self.read[2].size as usize) }
+    /// Right, down and away from the camera; 127 is 1.
+    pub fn normal(&self) -> &[i8] { self.read[4].slice(self.read[4].size as usize) }
+    /// Pixels moved right and down.
+    pub fn flow(&self) -> &[f32] { self.read[5].slice(self.read[5].size as usize / 4) }
     pub fn instance(&self) -> &[u32] { self.read[3].slice(self.read[3].size as usize / 4) }
 
     /// Headlights and other moving lights, MOVING per world.
@@ -393,7 +397,7 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
     /// Camera views (in the order of `plan`), where each camera is (world by world, may be empty) and, around each world's first camera, one set of sun cascades shared by its cameras.
     pub fn set_cameras(&self, v: &[scene::View], weather: &[Weather], time: &[f32], poses: &[Pose]) { self.night.set(weather.iter().any(|w| w.night > 0.0));
         let c = &self.cfg; let out = self.views(); let sky = |w: usize| (weather[w].sky as usize).min(self.suns.len() - 1);
-        for (i, v) in v.iter().enumerate() { let mut v = *v; let s = self.plan.slots[i]; let g = &self.plan.groups[s.group as usize]; let at = (i as u32 - g.first) % g.block; v.rect = [at % g.cols * g.w, at / g.cols * g.h, g.w, g.h].map(|r| (r * c.ss) as f32); let w = s.world as usize; let k = weather[w]; out[i] = View { v, ext: [0.0, 0.0, sky(w) as f32, k.wet], ext2: [k.fog, k.rain, k.night, time[w]] } }
+        for (i, v) in v.iter().enumerate() { let mut v = *v; let s = self.plan.slots[i]; let g = &self.plan.groups[s.group as usize]; let at = (i as u32 - g.first) % g.block; v.rect = [at % g.cols * g.w, at / g.cols * g.h, g.w, g.h].map(|r| (r * c.ss) as f32); let w = s.world as usize; let k = weather[w]; out[i] = View { v, ext: [0.0, k.worn, sky(w) as f32, k.wet], ext2: [k.fog, k.rain, k.night, time[w]] } }
         for ((i, s), e) in self.plan.slots.iter().enumerate().zip(self.eyes()) { *e = self.eye(s, i, v, poses) }
         self.sunny.set(self.nshadow > 0 && (0..c.worlds as usize).any(|w| self.suns[sky(w)].1)); if self.nshadow == 0 { return }
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; let res = c.shadow_res;

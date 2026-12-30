@@ -12,7 +12,7 @@ import numpy as np
 from . import Env
 
 MAGIC = b"lightsim recording 1\n"; CHECK = 50; NOBODY = 0xFFFF
-SEES = ("cameras", "width", "height", "antialias", "lidar", "radar", "voxels", "neural", "device", "shadows", "shadow_resolution", "sun_shadows", "ambient_occlusion", "indirect_light", "look", "view_distance", "lod_pixels", "pack", "validate", "vram_budget", "full_textures", "outputs", "auto_reset", "max_steps", "weather", "quality", "passes")
+SEES = ("cameras", "width", "height", "antialias", "lidar", "radar", "voxels", "neural", "device", "shadows", "shadow_resolution", "sun_shadows", "ambient_occlusion", "indirect_light", "look", "view_distance", "lod_pixels", "pack", "validate", "vram_budget", "full_textures", "outputs", "auto_reset", "max_steps", "weather", "worn_paint", "quality", "passes")
 def _digest(path): return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 class Tape:
@@ -23,6 +23,7 @@ class Tape:
         w = self.f.write
         if kind == "R": w(b"R" + struct.pack("<IQi", *a))
         elif kind == "W": w(b"W" + struct.pack("<I", a[0]) + a[1].tobytes())
+        elif kind == "G": w(b"G" + struct.pack("<If", *a))
         elif kind == "O": w(b"O" + struct.pack("<IIII", a[0], a[1], a[2], len(a[3])) + a[3].tobytes())
         elif kind == "K": w(b"K" + struct.pack("<II", *a)); self.kept.add(a[1])
         elif kind == "B":
@@ -49,7 +50,7 @@ class Replay:
         head = json.loads(self.f.readline()); made = head["made"]; bad = [k for k in see if k not in SEES + ("map",)]; self.images, self.poses = images, poses
         if bad: raise ValueError(f"{bad[0]!r} is part of the drive and cannot be changed")
         if poses and not head["poses"]: raise ValueError("this recording has no poses; record with poses=True")
-        self.weather = see.pop("weather", None); made.update(see)
+        self.weather = see.pop("weather", None); self.worn = see.get("worn_paint"); made.update(see)
         if made["map"] and _digest(made["map"]) != head["map_sha256"]: raise ValueError(f"{made['map']} is not the map this was recorded on")
         self.env = Env(**{**dict(cameras=None, device="cpu", auto_reset=False), **made}); self.worlds = self.env.worlds
         if self.weather: self.env._weather_ids(self.weather)
@@ -64,6 +65,10 @@ class Replay:
                 w, seed, weather = self._read("<IQi")
                 if e._cuda: e._cuda.wait()
                 e._ok(lib.ls_reset(h, w, seed, e._weather_ids(self.weather)[w] if self.weather else weather)); e.steps[w] = 0; pending = True
+                if self.worn is not None: e._ok(lib.ls_worn(h, w, e._worn(seed)))
+            elif t == b"G":
+                w, v = self._read("<If"); pending = True
+                if self.worn is None: e._ok(lib.ls_worn(h, w, v))
             elif t == b"W":
                 (w,) = self._read("<I"); v = np.frombuffer(self.f.read(20), np.float32).copy()
                 if not self.weather: e._ok(lib.ls_weather(h, w, v.ctypes.data))

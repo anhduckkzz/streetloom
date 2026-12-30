@@ -68,9 +68,16 @@ def test_the_same_drive_from_afar(server):
         for i in range(60):
             assert all(np.array_equal(x[n], y[n]) for n in x) and set(x) == set(y); (x, *p), (y, *q) = a.step(act if i % 2 else None), b.step(act if i % 2 else None)
             assert all(np.array_equal(u, v) for u, v in zip(p[:3], q[:3])) and (p[3]["flags"] == q[3]["flags"]).all()
+        b.set_paint(.5, 1); assert b.worn(1) == .5 and b.worn(0) == 0 and b.map.raw == a.map.raw
         c, d = a.world(1).car(ahead=25, speed=5), b.world(1).car(ahead=25, speed=5); assert c.x == d.x and c.number == d.number; fired = []; b.world(1).when(lambda w: d.ahead > 0, lambda: fired.append(1)); b.step(only=("ego",)); assert fired
         l, m = a.lanes(1, 50), b.lanes(1, 50); assert len(l) == len(m)
         a.step(); l, m = a.lanes(1, 50), b.lanes(1, 50); assert [i["kind"] for i in l] == [i["kind"] for i in m] and np.array_equal(l[0]["points"], m[0]["points"]); assert set(b.reset(seed=1, only=["ego"])) == {"ego"}
+    a.close()
+def test_a_camera_leaves_the_car_from_afar(server):
+    k = dict(K, cameras=[dict(x=1.4)], width=320, height=180, outputs=("rgb", "depth")); a = streetloom.make(device="cpu", **k)
+    with streetloom.connect(f"127.0.0.1:{server.port}", token="secret", **k) as b:
+        home = np.array(a.reset(seed=5)["depth"]); b.reset(seed=5); e = a.world(0).ego; [v.fly_to((e.x, e.y, e.z + 40), pitch=-70) for v in (a, b)]; x, y = a.look(), b.look()
+        assert all(np.array_equal(x[n], y[n]) for n in x) and not np.array_equal(x["depth"], home); [v.fly_to() for v in (a, b)]; assert np.array_equal(b.look()["depth"], home)
     a.close()
 def test_who_may_not_come_in(server):
     at = f"127.0.0.1:{server.port}"
@@ -102,7 +109,7 @@ def test_mcp(tmp_path):
     env = {**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(streetloom.__file__)), "STREETLOOM_DATA": str(tmp_path)}
     async def go():
         async with stdio_client(StdioServerParameters(command=sys.executable, args=["-m", "streetloom", "mcp"], env=env)) as (r, w), ClientSession(r, w) as c:
-            await c.initialize(); have = {t.name for t in (await c.list_tools()).tools}; assert {"start", "drive", "look", "describe", "place", "command", "make_dataset", "find_frames", "options", "set_weather", "stop", "what_if", "remember", "go_back"} == have
+            await c.initialize(); have = {t.name for t in (await c.list_tools()).tools}; assert {"start", "drive", "look", "describe", "place", "command", "make_dataset", "find_frames", "options", "set_weather", "stop", "what_if", "remember", "go_back", "check_labels", "export_map", "wear_road_paint"} == have
             async def call(tool, /, **k): v = await c.call_tool(tool, k); return v, (v.content[0].text if v.content and v.content[0].type == "text" else None)
             v, t = await call("drive"); assert getattr(v, "isError", getattr(v, "is_error", False)) and "call start first" in t
             v, t = await call("start", map="region", seed=2, width=320, height=180, vehicles=10, pedestrians=5); assert json.loads(t)["car"]["speed"] >= 0, t
@@ -112,5 +119,8 @@ def test_mcp(tmp_path):
             await call("drive", seconds=1); v, t = await call("go_back", name="here"); assert t == before; v, t = await call("go_back", name="there"); assert "no moment" in t
             for kind in ("rgb", "semantic", "map"): v, _ = await call("look", kind=kind); assert v.content[0].type == "image" and len(v.content[0].data) > 2000
             v, t = await call("make_dataset", name="d", frames=3); assert json.loads(t)["frames"] == 3; v, t = await call("find_frames", name="d", classes=["car"]); assert "found" in t
+            v, t = await call("check_labels", name="d", labels="d"); assert json.loads(t)["classes"]["all"]["recall"] == 1 and not json.loads(t)["mistakes"], t
+            v, t = await call("make_dataset", name="h", frames=1, case="worn_lines"); assert json.loads(t)["frames"] == 1, t
+            await call("start", map="hills", width=320, height=180, vehicles=2, pedestrians=1); assert (await call("wear_road_paint", worn=.8))[1] == "done"; v, t = await call("export_map", name="m", format="opendrive"); assert os.path.getsize(t) > 1e5
             v, t = await call("find_frames", name="../../x"); assert "inside" in t
     asyncio.run(go())

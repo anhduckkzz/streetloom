@@ -1,6 +1,6 @@
 [package]
 name = "streetloom"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 description = "Driving simulator that needs little video memory, for reinforcement learning, planning and perception"
 license = "MIT"

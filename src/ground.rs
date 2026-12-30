@@ -1,6 +1,6 @@
 //! Surfaces of an OpenDRIVE map as meshes: lanes, pavements with kerbs, markings, crosswalks, and the land between the roads.
 //! They join the asset pack in memory, so cameras, shadows and LiDAR treat them like any other mesh.
-use crate::{city::Scene, gpu::R, net::{lift, paved, stations, Net, Rule}, works::Zones, xodr::Build, pack::{Lod, Mesh, Meshlet, Pack, Vertex}, scene::{Instance, TILE}, xodr::{Map, Mark, Road}};
+use crate::{chart::{self, Mark as Mark2, MarkKind}, city::Scene, gpu::R, net::{lift, paved, stations, Net, Rule}, works::Zones, xodr::Build, pack::{Lod, Mesh, Meshlet, Pack, Vertex}, scene::{Instance, TILE}, xodr::{Map, Mark, Road}};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub type P = [f64; 3];
@@ -82,7 +82,7 @@ fn clip(p: Vec<[f64; 2]>, k: f64, keep_above: bool) -> Vec<[f64; 2]> { let insid
 
 pub fn roads(m: &Map, net: &Net, look: &Look, out: &mut Scene) -> Builder {
     let mut b = Builder::default(); let mut ids: HashMap<(String, u8), u32> = HashMap::new(); let mut id = |key: String, what: u8| *ids.entry((key, what)).or_insert_with(|| { out.objects += 1; out.objects - 1 });
-    let mut decks = vec![];
+    let mut decks = vec![]; let mut out_marks: Vec<Mark2> = vec![];
     for r in &m.roads {
         let s = Strip { r, at: stations(r, 6.0), o: net.origin }; let key = r.junction.as_ref().map_or(format!("r{}", r.id), |j| format!("j{j}")); let n = s.at.len() - 1;
         let plain = key; for i in 0..n { let high = r.work(0.5 * (s.at[i] + s.at[i + 1])) == Some(Build::Bridge); let key = if high { format!("{plain} deck") } else { plain.clone() }; let k = s.section(i); let q = &r.sections[k]; let (a, e) = (s.s(i, k), s.s(i + 1, k));
@@ -98,9 +98,12 @@ pub fn roads(m: &Map, net: &Net, look: &Look, out: &mut Scene) -> Builder {
                 if raised { for (at, i, o, h, back) in [(a, ia, oa, ha, true), (e, ie, oe, he, false)] { if at > 1e-3 && at < r.len - 1e-3 { continue } let ok = id(key.clone(), 2); let l = r.line(at)[2]; let d = if back { -1.0 } else { 1.0 }; b.poly(look.kerb, ok, &[s.p(at, i, -0.05), s.p(at, i, h[0]), s.p(at, o, h[1]), s.p(at, o, -0.05)], [d * l.cos(), d * l.sin(), 0.0]) } } } }
         let key = plain; // Lane markings.
         for (k, q) in r.sections.iter().enumerate() { let lanes = q.sides.iter().flatten().map(|l| l.id).chain([0]); for lid in lanes { let v = q.marks(lid); for (i, m) in v.iter().enumerate() { let (s0, s1) = ((q.s + m.s).max(q.s), v.get(i + 1).map_or(q.end, |n| q.s + n.s).min(q.end)); let mesh = if m.color == "yellow" { look.yellow } else { look.white }; let up = lift(r, k, lid, s0)[1]; if up > 0.01 { continue }
-            for l in lines(m, lid) { let t = |x: f64| r.border(k, lid, x) + l[0]; let o = id(format!("{key} mark {k} {lid}"), 4); if l[2] <= 0.0 || l[3] <= 0.0 { s.line(&mut b, mesh, o, s0, s1, &t, l[1]) } else { let mut x = s0 + 0.5 * l[3]; while x < s1 { s.line(&mut b, mesh, o, x, (x + l[2]).min(s1), &t, l[1]); x += l[2] + l[3] } } } } } }
+            let mut all = lines(m, lid); if lid != 0 && m.lines.is_empty() && !q.lane(lid + lid.signum()).is_some_and(|l| paved(&l.kind)) { for l in &mut all { l[0] -= lid.signum() as f64 * (0.5 * l[1] + 0.1) } } // beside a kerb or the edge of the road the line lies on the asphalt
+            if !all.is_empty() && s1 - s0 > 0.05 { let mut v = all.clone(); v.sort_by(|a, b| b[0].total_cmp(&a[0])); let gap = |l: &[f64; 4]| l[2] > 0.0 && l[3] > 0.0; let kind = if m.kind == "botts dots" { "dots" } else { chart::style(gap(&v[0]), v.get(1).map(&gap)) }; let mid = 0.5 * (v[0][0] + v[v.len() - 1][0]); let dash = v.iter().find(|l| gap(l)).map_or([0.0; 2], |l| [l[2], l[3]]);
+                let mut cuts = vec![s0]; cuts.extend(s.at.iter().copied().filter(|x| *x > s0 + 0.01 && *x < s1 - 0.01)); cuts.push(s1); out_marks.push(Mark2 { kind: MarkKind::Line, style: kind, yellow: m.color == "yellow", width: v[0][1], dash, at: cuts.iter().map(|x| s.p(x.min(q.end - 1e-7), r.border(k, lid, x.min(q.end - 1e-7)) + mid, 0.0)).collect(), s: cuts.iter().map(|x| x - s0).collect() }) }
+            for l in all { let t = |x: f64| r.border(k, lid, x) + l[0]; let o = id(format!("{key} mark {k} {lid}"), 4); if l[2] <= 0.0 || l[3] <= 0.0 { s.line(&mut b, mesh, o, s0, s1, &t, l[1]) } else { let mut x = s0 + 0.5 * l[3]; while x < s1 { s.line(&mut b, mesh, o, x, (x + l[2]).min(s1), &t, l[1]); x += l[2] + l[3] } } } } } }
         // Crosswalks: stripes along the road, cut to the outline.
-        for (n, c) in r.objects.iter().enumerate() { if c.kind != "crosswalk" || c.outline.len() < 3 { continue } let o = id(format!("{key} crosswalk {n}"), 5); let (lo, hi) = c.outline.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1]))); let count = ((hi - lo) / 1.1).round().max(1.0); let step = (hi - lo) / count;
+        for (n, c) in r.objects.iter().enumerate() { if c.kind != "crosswalk" || c.outline.len() < 3 { continue } let o = id(format!("{key} crosswalk {n}"), 5); let (lo, hi) = c.outline.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1]))); out_marks.push(Mark2 { kind: MarkKind::Crosswalk, style: "zebra", yellow: false, width: 0.5, dash: [0.5, 0.6], at: c.outline.iter().map(|p| s.p(p[0].clamp(0.0, r.len), p[1], 0.0)).collect(), s: vec![] }); let count = ((hi - lo) / 1.1).round().max(1.0); let step = (hi - lo) / count;
             for j in 0..count as usize { let t = lo + (j as f64 + 0.5) * step; let p = clip(clip(c.outline.clone(), t - 0.25, true), t + 0.25, false); let (a, e) = p.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0]))); if p.len() >= 3 { s.line(&mut b, look.white, o, a.max(0.0), e.min(r.len), &|_| t, 0.5) } } }
     }
     // The middle of a junction: like the ways through it.
@@ -109,8 +112,9 @@ pub fn roads(m: &Map, net: &Net, look: &Look, out: &mut Scene) -> Builder {
     for (j, [a, e]) in &net.rims { let (o, mesh) = within(*j); let low = |p: &P| [p[0], p[1], p[2] - 0.7]; b.poly(mesh, o, &[*a, *e, low(e), low(a)], [e[1] - a[1], a[0] - e[0], 0.0]) }
     // Stop lines, dashed where one only has to give way.
     for (i, p) in net.paths.iter().enumerate() { if p.junction.is_some() { continue } let Some(w) = p.next.iter().map(|w| &net.paths[*w as usize]).find(|w| w.junction.is_some() && (w.light.is_some() || w.rule != Rule::Free)) else { continue }; let o = id(format!("stop {i}"), 6); let dashed = w.light.is_none() && w.rule == Rule::Yield; let half = 0.5 * p.width - 0.1; let n = if dashed { (p.width / 0.9) as usize } else { 1 };
+        let c = |s: f64, t: f64| { let q = p.pose(s); let (x, y) = (q.x - q.yaw.sin() * t, q.y + q.yaw.cos() * t); [x, y, net.floor(x, y, q.z).map_or(q.z + t * q.bank, |g| g.0)] }; let (f, g) = (p.stop + 0.3, p.stop + 0.65); out_marks.push(Mark2 { kind: MarkKind::Stop, style: if dashed { "dashed" } else { "solid" }, yellow: false, width: 0.35, dash: [0.0; 2], at: vec![c(f, -half), c(f, half), c(g, half), c(g, -half)], s: vec![] });
         for k in 0..n { let (a, e) = if dashed { let d = 2.0 * half / n as f64; (-half + (k as f64 + 0.2) * d, -half + (k as f64 + 0.8) * d) } else { (-half, half) }; let c = |s: f64, t: f64| { let q = p.pose(s); let (x, y) = (q.x - q.yaw.sin() * t, q.y + q.yaw.cos() * t); [x, y, net.floor(x, y, q.z).map_or(q.z + t * q.bank, |g| g.0) + PAINT] }; let (f, g) = (p.stop + 0.3, p.stop + 0.65); b.poly(look.white, o, &[c(f, a), c(f, e), c(g, e), c(g, a)], UP) } }
-    b.decks.extend(decks); b
+    out.marks.append(&mut out_marks); b.decks.extend(decks); b
 }
 
 /// The land: level with the roads close to them, gentle hills farther away, and below every road that crosses it.

@@ -51,6 +51,10 @@ Where a road ends and the car gets there, `truncated` is true and `info["flags"]
 
 A map of a real place gives you its road network with invented houses. That is enough to test planning and traffic in a known street layout. It is not a copy of how the place looks.
 
+## The map as data
+
+`env.map` holds lanes, connections, paint, crossings, lights and signs, and saves them as Lanelet2, OpenDRIVE or GeoJSON. Lanelet2 files can be driven, too. See [HD maps](hd-maps).
+
 ## Coordinates
 
 Observations are in the frame of the car. For places on the map, use a world:

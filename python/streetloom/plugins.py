@@ -97,8 +97,8 @@ def get(kind, name):
     raise ValueError(unknown(kind, name, names(kind)))
 def catalog():
     """Everything that can be given by name, for menus and for programs that choose by themselves."""
-    from . import IMAGES, LIDARS, RADARS, WEATHER; from .dataset import FORMATS; from .scenario import KINDS as CARS
-    return {**{k: list(names(k)) for k in KINDS}, "map": ["city", *names("map")], "weather": [*WEATHER, "random"], "lidar": list(LIDARS), "radar": list(RADARS), "outputs": list(IMAGES), "cameras": ["surround", "front"], "dataset_formats": list(FORMATS), "vehicles": list(CARS)}
+    from . import IMAGES, LIDARS, RADARS, WEATHER; from .dataset import FORMATS; from .scenario import KINDS as CARS; from .hard import CASES
+    return {**{k: list(names(k)) for k in KINDS}, "map": ["city", *names("map")], "weather": [*WEATHER, "random"], "lidar": list(LIDARS), "radar": list(RADARS), "outputs": list(IMAGES), "cameras": ["surround", "front"], "dataset_formats": list(FORMATS), "hard_cases": list(CASES), "vehicles": list(CARS)}
 def unknown(what, name, choices):
     """A message for a name that does not exist."""
     near = difflib.get_close_matches(str(name), list(map(str, choices)), 1); return f"unknown {what} {name!r}" + (f"; did you mean {near[0]!r}?" if near else "") + f" Choose from {', '.join(map(str, choices))}" if near else f"unknown {what} {name!r}; choose from {', '.join(map(str, choices))}"

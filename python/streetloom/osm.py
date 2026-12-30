@@ -872,9 +872,14 @@ def convert(source, target, left_hand=False, service=False, bounds=None, tracks=
 
 @contextlib.contextmanager
 def opened(path):
-    """The path of an OpenDRIVE file for any map: OpenStreetMap files are converted to one that lasts as long as the block."""
+    """The path of an OpenDRIVE file for any map: OpenStreetMap and Lanelet2 files are converted to one that lasts as long as the block."""
+    path = os.fspath(path) if path else path
     if not path or os.path.splitext(os.fspath(path))[1].lower() not in (".osm", ".json"): yield path; return
-    with tempfile.TemporaryDirectory() as d: t = os.path.join(d, "map.xodr"); convert(path, t); yield t
+    with tempfile.TemporaryDirectory() as d: 
+        t = os.path.join(d, "map.xodr"); from .standards import is_lanelet2, read_lanelet2
+        if path.lower().endswith(".osm") and is_lanelet2(path): read_lanelet2(path).save(t)
+        else: convert(path, t)
+        yield t
 
 def main(argv=None):
     import argparse

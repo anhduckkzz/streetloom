@@ -12,3 +12,6 @@ __pycache__
 /docs/site
 /build
 /runs
+
+# Films for wide screens: only on the published site, the page falls back to the smaller ones
+/docs/assets/video/*_wide.mp4

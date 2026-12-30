@@ -1,6 +1,46 @@
 title: Changelog
 description: What changed between versions.
 
+## 2.1.0
+
+Labels, HD maps and standards. Programs written for 2.0.0 run unchanged, and the city data stays the same.
+
+**Labels**
+
+- Twenty-one new formats for objects, areas, road paint, lanes, signs, lights, tracking, lane topology, optical flow and scene flow. See [Labels](labels).
+- `streetloom.roads`: paint by type, lane lines, lanes and drivable area for the current picture.
+- `streetloom.hard` makes data sets of nothing but hard cases. `worn_paint` wears off road paint. See [Hard cases](hard-cases).
+- `streetloom.quality` and `streetloom check` measure labels that others made. See [Check labels](check-labels).
+
+**Maps and standards**
+
+- `env.map`: the HD map as data. It saves as Lanelet2, OpenDRIVE and GeoJSON, and Lanelet2 maps can be driven. See [HD maps](hd-maps).
+- `streetloom.pointmap` surveys a map by LiDAR, as `.las`, `.pcd` or `.ply` and as pictures from above.
+- Drives without pictures as Waymo Motion, Argoverse 2, OpenSCENARIO, OSI and OpenLABEL. See [Recorded drives](motion).
+- OpenSCENARIO files can be played, OpenCRG surfaces read and written. See [Standards](standards).
+
+**Live window**
+
+- Instances, panoptic classes, motion and surfaces as pictures, 3D boxes, a lane map, and the LiDAR as a point cloud to turn round.
+- The picture is drawn with the pixels of the window, up to 4K. It used to be drawn at 1600 x 900 and enlarged, which looked blurred in full screen.
+- Less motion blur, and a little sharpening as in the processor of a camera.
+
+**Pictures**
+
+- `env.fly_to` puts a camera anywhere in the city, and `env.look` takes a picture without moving time. See [Cameras](cameras#from-outside).
+- Hedges have leaves. They used to be blocks.
+- Seen from high above, the haze is even and no longer thicker on the side of the sun.
+- Surfaces seen at a flat angle, such as the road ahead, keep more detail: textures are filtered with 16 samples along the road instead of 8.
+
+**Command line and assistants**
+
+- New commands `map`, `motion` and `check`, and `--case` and `--worn-paint` for `dataset make`. New MCP tools `check_labels`, `export_map` and `wear_road_paint`.
+
+**Fixed**
+
+- White lines at the edge of a road lay half under the kerb. They now lie on the asphalt.
+- The back of a traffic sign showed its text mirrored. It is bare metal now.
+
 ## 2.0.0
 
 The city looks different: light, streets, trees, people and cars were all redone. Programs written for 0.2.0 run unchanged, but the same seed gives another drive. Run `streetloom download city` once more; it fetches only the 214 MB that are new.

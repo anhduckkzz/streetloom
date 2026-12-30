@@ -16,18 +16,24 @@ A scene is what one world does from one start to the next. Whole scenes go to `v
   mmdet3d   the same, and nuscenes/nuscenes_infos_<split>.pkl, which MMDetection3D reads directly (info_version 1.1)
   video     videos/*.mp4, one for each scene and camera (needs PyAV or OpenCV)
   vqa       vqa/<split>.jsonl: questions and answers about each front picture, in the layout of LLaVA, and with "video" what happens in each scene
+  voc  cityscapes  coco_panoptic  bdd100k  mapillary                       objects and areas in pictures
+  mot  kitti_tracking                                                      objects that keep their number (bdd100k does as well)
+  kitti_road  tusimple  culane  llamas                                     roads and lanes (bdd100k: lane marks and drivable area)
+  gtsdb  gtsrb  tt100k  mtsd  bosch_lights  lisa_lights                    signs and lights
+  openlane  scene_flow  kitti_flow  openlabel                              lane topology (OpenLane-V2), motion of points and pixels, ASAM OpenLABEL
   maps      depth (16 bit PNG, 1/256 m as in KITTI, 0 = nothing or beyond 255 m), semantic (class numbers), instance (R + 256 G + 65536 B)
+Each of these lies in a folder of its name, arranged and numbered as the original; more about them in streetloom.labels. Drives without pictures for motion forecasting: streetloom.motion. Only hard cases: streetloom.hard. Checking labels: streetloom.quality.
 frames.jsonl and scenes.jsonl are always written: everything known about each frame, with cameras, places of the car, objects and events.
 
 How much of an object can be seen (`visibility`) is an estimate: its visible pixels, against what such an object usually fills of its outer rectangle.
 """
-import argparse, hashlib, json, math, os, sys
+import argparse, hashlib, json, math, os, shutil, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from . import WEATHER, cameras as _cam
+from . import WEATHER, cameras as _cam, hard, labels as _labels
 from .scenario import ADULTS, FALLEN, KINDS as _CARS, WRECK
 
-FORMATS = ("coco", "yolo", "yolo_seg", "kitti", "nuscenes", "mmdet3d", "video", "vqa", "maps"); OUTPUTS = ("rgb", "depth", "semantic", "instance", "boxes")
+FORMATS = ("coco", "yolo", "yolo_seg", "kitti", "nuscenes", "mmdet3d", "video", "vqa", "maps", *_labels.WRITERS); OUTPUTS = ("rgb", "depth", "semantic", "instance", "boxes")
 CLASSES = {7: "traffic light", 8: "traffic sign", 12: "person", 13: "rider", 14: "car", 15: "truck", 16: "bus", 19: "bicycle"}  # numbers of `semantic` that get boxes
 EVENTS = ("hit_vehicle", "hit_person", "hit_static", "off_road", "red_light", "off_route", "trip_end"); LIGHTS = ("none", "green", "yellow", "red")
 _FILL = {7: .85, 8: .8, 12: .5, 13: .5, 14: .72, 15: .8, 16: .85, 19: .45}
@@ -102,25 +108,27 @@ class _Video:
 
 class Dataset:
     """Writes what `env` sees into `folder`. `every`: only each so-many-th step. `val`: share of the scenes kept for validation. `min_pixels`: objects of which less can be seen get no label, nor do those
-    farther than `max_distance`. `image`: "jpg" or "png". `classes`: numbers of `semantic` to label, all of CLASSES unless given. `lanes`: metres round the car within which the lane map goes into frames.jsonl.
+    farther than `max_distance`. `keep`: a function of the row that goes into frames.jsonl; frames for which it says no are not written (see streetloom.hard). `image`: "jpg" or "png". `classes`: numbers of `semantic` to label, all of CLASSES unless given. `lanes`: metres round the car within which the lane map goes into frames.jsonl.
     `name` goes in front of all file names. A folder that already holds a dataset is refused."""
-    def __init__(self, folder, env, formats=("coco",), every=10, val=.2, min_pixels=30, max_distance=150., image="jpg", quality=95, classes=None, lanes=None, name="", questions=6):
-        formats = (formats,) if isinstance(formats, str) else tuple(formats); bad = [f for f in formats if f not in FORMATS]
-        if bad: raise ValueError(f"unknown format {bad[0]!r}; choose from {FORMATS}")
+    def __init__(self, folder, env, formats=("coco",), every=10, val=.2, min_pixels=30, max_distance=150., image="jpg", quality=95, classes=None, lanes=None, name="", questions=6, convention=None, map_radius=90., keep=None):
+        formats = (formats,) if isinstance(formats, str) else tuple(formats); known = tuple(dict.fromkeys((*FORMATS, *_labels.WRITERS))); bad = [f for f in formats if f not in known]
+        if bad: raise ValueError(f"unknown format {bad[0]!r}; choose from {known}")
         if "mmdet3d" in formats and "nuscenes" not in formats: formats += ("nuscenes",)
         if "yolo" in formats and "yolo_seg" in formats: raise ValueError("yolo and yolo_seg use the same files: choose one")
         if image not in ("jpg", "png"): raise ValueError("image is 'jpg' or 'png'")
-        need = {"rgb", "boxes"} | ({"depth", "semantic", "instance"} if "maps" in formats else set()) | ({"instance", "semantic"} if {"coco", "yolo_seg"} & set(formats) else set()); lack = sorted(need - set(env._made["outputs"] if not isinstance(env._made["outputs"], str) else [env._made["outputs"]]))
+        need = {"rgb", "boxes"} | ({"depth", "semantic", "instance"} if "maps" in formats else set()) | ({"instance", "semantic"} if {"coco", "yolo_seg"} & set(formats) else set()) | {o for f in formats if f in _labels.WRITERS for o in _labels.WRITERS[f].needs}; lack = sorted(need - set(env._made["outputs"] if not isinstance(env._made["outputs"], str) else [env._made["outputs"]]))
         if lack or not env.camera_list: raise ValueError(f"these formats need cameras and outputs={tuple(sorted(need))}; missing: {', '.join(lack) or 'cameras'}")
-        if "kitti" in formats and any(c["kind"] not in (0, 4) or any(c["k"]) for c in env.camera_list): raise ValueError("the format of KITTI has no place for lens distortion: use pinhole cameras")
+        flat = [f for f in formats if f == "kitti" or getattr(_labels.WRITERS.get(f), "pinhole", False)]
+        if flat and any(c["kind"] not in (0, 4) or any(c["k"]) for c in env.camera_list): raise ValueError(f"the format of {flat[0]} has no place for lens distortion: use pinhole cameras")
         if "yolo_seg" in formats:
             try: import cv2  # noqa: F401
             except ImportError: raise ImportError("yolo_seg needs OpenCV (pip install opencv-python)") from None
         if os.path.exists(os.path.join(folder, "frames.jsonl")): raise FileExistsError(f"{folder} already holds a dataset")
-        self.folder, self.env, self.formats, self.every, self.val, self.min_pixels, self.far, self.image, self.quality, self.name, self.questions, self.reach = folder, env, formats, int(every), float(val), min_pixels, max_distance, image, quality, name, questions, lanes
+        self.folder, self.env, self.formats, self.every, self.val, self.min_pixels, self.far, self.image, self.quality, self.name, self.questions, self.reach = folder, env, formats, int(every), float(val), min_pixels, max_distance, image, quality, name, questions, lanes; self.keep, self.written = keep, 0; self.convention, self.map_radius, self._links = dict(convention or {}), float(map_radius), []; odd = set(self.convention) - {"line", "hidden"}
+        if odd or self.convention.get("line", "middle") not in ("middle", "inner", "outer"): raise ValueError("convention is a dict with line='middle', 'inner' or 'outer' and hidden=True or False")
         self.classes = {k: CLASSES[k] for k in sorted(classes or CLASSES)}; self.number = {k: i for i, k in enumerate(self.classes)}; self.frames = 0; self._n = 0; self._scene = [None] * env.worlds; self._count = 0; self._coco = {}; self._nusc = {}; self._infos = {}; self._kitti = {"train": [], "val": []}; self._files = {}
         labels = [c["label"] or f"cam{i}" for i, c in enumerate(env.camera_list)]; self.labels = [f"{l}_{i}" if labels.count(l) > 1 else l for i, l in enumerate(labels)]; self._pool = ThreadPoolExecutor(4); self._jobs = []; self._sets = {s: 0 for s in ("train", "val")}
-        self._R = [_cam.axes(c).T for c in env.camera_list]; self._K = [[[c["focal"][0], 0, c["center"][0]], [0, c["focal"][1], c["center"][1]], [0, 0, 1]] for c in env.camera_list]; os.makedirs(folder, exist_ok=True); self._out("frames.jsonl", ""); self._out("scenes.jsonl", "")
+        self._R = [_cam.axes(c).T for c in env.camera_list]; self._K = [[[c["focal"][0], 0, c["center"][0]], [0, c["focal"][1], c["center"][1]], [0, 0, 1]] for c in env.camera_list]; os.makedirs(folder, exist_ok=True); self._out("frames.jsonl", ""); self._out("scenes.jsonl", ""); self._writers = [_labels.WRITERS[f](self) for f in formats if f in _labels.WRITERS]
     # ---- files
     def _path(self, *p): f = os.path.join(self.folder, *p); os.makedirs(os.path.dirname(f), exist_ok=True); return f
     def _out(self, name, text):
@@ -148,12 +156,13 @@ class Dataset:
         if s and s["key"] == key: return s
         if s: self._end(s)
         k = self._count; self._count += 1; split = "val" if self.val > 0 and math.floor((k + 1) * self.val + 1e-9) > math.floor(k * self.val + 1e-9) else "train"; self._sets[split] += 1; sky = int(e.world(w)._read_about()[6]); u = getattr(e.scenario, "name", None) or getattr(e.scenario, "__name__", None) if e.scenario else None
-        s = self._scene[w] = dict(name=f"{self.name}s{k:05d}", key=key, world=w, split=split, seed=(int(key[0]) + (key[1] - 1) * 7_368_787) % 2 ** 63, weather=WEATHER[sky] if sky >= 0 else "own", scenario=getattr(e.world(w), "story", None) or u, events=[], now=set(), new=[], frames=0, last=float(e.steps[w] * e.dt), videos={}, at=None, tracks={}, samples=[]); return s
+        s = self._scene[w] = dict(name=f"{self.name}s{k:05d}", index=k, key=key, world=w, split=split, seed=(int(key[0]) + (key[1] - 1) * 7_368_787) % 2 ** 63, weather=WEATHER[sky] if sky >= 0 else "own", scenario=getattr(e.world(w), "story", None) or u, events=[], now=set(), new=[], frames=0, last=float(e.steps[w] * e.dt), videos={}, at=None, tracks={}, samples=[]); return s
     def _end(self, s):
         for v in s["videos"].values(): v.close()
         if not s["frames"] and not s["events"]: return
         row = {k: s[k] for k in ("name", "split", "weather", "scenario", "seed", "world", "events", "frames")}; row["seconds"] = round(s["last"], 3); self._out("scenes.jsonl", json.dumps(row) + "\n")
         if "nuscenes" in self.formats and s["samples"]: self._nusc_scene(s)
+        for x in self._writers: x.scene(s)
         if {"vqa", "video"} <= set(self.formats) and s["videos"]:
             self._out(f"vqa/{s['split']}_video.jsonl", json.dumps(dict(id=s["name"], video=f"videos/{s['name']}_{self.labels[0]}.mp4", category="events", conversations=[{"from": "human", "value": "<video>\nWhat happens to the car that carries the camera, and when?"}, {"from": "gpt", "value": _story(s["events"])}])) + "\n")
     def save(self, obs):
@@ -163,17 +172,26 @@ class Dataset:
     def _frame(self, w, obs, s):
         e = self.env; world = e.world(w); world._stale = True; g = world.ego; size = world.size; at = np.array([g.x, g.y, g.z])
         if s["at"] is not None: at[:2] = s["at"][:2] + (at[:2] - s["at"][:2] + size / 2) % size - size / 2   # the city repeats, a scene does not jump
-        s["at"] = at; R = turned(g.yaw, g.slope, g.bank); ego = _host(obs["ego"][w]); name = f"{s['name']}_f{s['frames']:05d}"; time = round(float(e.steps[w] * e.dt), 3); origin = np.array([*world.origin, 0.]); cams = []; pictures = []
+        s["at"] = at; R = turned(g.yaw, g.slope, g.bank); ego = _host(obs["ego"][w]); name = f"{s['name']}_f{s['frames']:05d}"; time = round(float(e.steps[w] * e.dt), 3); origin = np.array([*world.origin, 0.]); cams = []; pictures = []; seen = []; shot = _labels.Frame(self, world, s, at - origin, R, time); shot.obs = obs; shot.row_ego = dict(speed=round(g.speed, 3), yaw=round(g.yaw, 5), yaw_rate=round(float(ego[12]), 4)); clock = world.time
         for c, k in enumerate(e.camera_list):
             pic = lambda n: _host(obs[n][c][w] if isinstance(obs[n], list) else obs[n][w, c])
-            rgb = np.array(pic("rgb")); W, H = k["width"], k["height"]; file = f"images/{s['split']}/{name}_{self.labels[c]}.{self.image}"; self._picture(file, rgb); things = []; who = world.actors; first = e.first_actor
+            rgb = np.array(pic("rgb")); W, H = k["width"], k["height"]; file = f"images/{s['split']}/{name}_{self.labels[c]}.{self.image}"; things = []; who = world.actors; first = e.first_actor
             ids, sem = (np.array(pic(n)) if n in obs else None for n in ("instance", "semantic"))
             for b in _host(obs["boxes"][w, c]).astype(float):
                 kind = int(b[1])
                 if kind not in self.classes or b[6] < self.min_pixels or b[19] > self.far: continue
                 full = [max(b[7], 0.), max(b[8], 0.), min(b[9], W), min(b[10], H)]; space = max((full[2] - full[0]) * (full[3] - full[1]), 1.)
                 things.append(dict(id=int(b[0]), cls=self.classes[kind], box=_r(b[2:6], 1), full=_r(full, 1), pixels=int(b[6]), visibility=round(min(1., b[6] / (_FILL[kind] * space)), 2), center=_r(b[11:14]), size=_r(b[14:17]), yaw=round(b[17], 4), speed=round(b[18], 2), distance=round(b[19], 2)))
+                if kind in (7, 8):
+                    t = things[-1]; what = e.map.shows(t["id"], g.yaw + math.atan2(t["center"][1] - k["y"], t["center"][0] - k["x"]), clock)
+                    if what: t["color" if kind == 7 else "type"] = what
                 if kind in (12, 19): self._more(things, who, int(b[0]) - first, kind, ids, sem)
+            cams.append(dict(label=self.labels[c], file=file, width=W, height=H, lens=k["lens"], K=self._K[c], distortion=k["k"], place=[k["x"], k["y"], k["z"]], rotation=np.round(self._R[c], 7).tolist(), objects=things)); pictures.append(rgb); seen.append((file, rgb, W, H, things, ids, sem))
+        row = dict(frame=name, scene=s["name"], split=s["split"], time=time, world=w, weather=s["weather"], scenario=s["scenario"], ego=dict(place=_r(at - origin), yaw=round(g.yaw, 5), slope=round(g.slope, 5), bank=round(g.bank, 5), speed=round(g.speed, 3), acceleration=round(g.acceleration, 3), steer=round(float(ego[5]), 4), speed_limit=round(float(ego[8]), 2), light=LIGHTS[int(ego[9])] if 0 <= ego[9] < 4 else "none", stop_distance=round(float(ego[10]), 2)), events=s["new"], worn_paint=round(e.worn(w), 3), cameras=cams); row["cases"] = hard.cases(row)
+        if self.keep and not self.keep(row): return
+        self.written += 1
+        for c, (file, rgb, W, H, things, ids, sem) in enumerate(seen):
+            pic = lambda n: _host(obs[n][c][w] if isinstance(obs[n], list) else obs[n][w, c]); self._picture(file, rgb)
             if "video" in self.formats:
                 if c not in s["videos"]: s["videos"][c] = _Video(self._path("videos", f"{s['name']}_{self.labels[c]}.mp4"), W, H, 1 / (e.dt * self.every))
                 s["videos"][c].add(rgb)
@@ -184,14 +202,16 @@ class Dataset:
             if "maps" in self.formats:
                 d = pic("depth"); self._picture(f"depth/{s['split']}/{name}_{self.labels[c]}.png", np.where(d < 65535 / 256, np.nan_to_num(d) * 256, 0).round().astype(np.uint16)); self._picture(f"semantic/{s['split']}/{name}_{self.labels[c]}.png", sem)
                 self._picture(f"instance/{s['split']}/{name}_{self.labels[c]}.png", np.stack([ids >> 8 * q & 255 for q in range(3)], -1).astype(np.uint8))
-            cams.append(dict(label=self.labels[c], file=file, width=W, height=H, lens=k["lens"], K=self._K[c], distortion=k["k"], place=[k["x"], k["y"], k["z"]], rotation=np.round(self._R[c], 7).tolist(), objects=things)); pictures.append(rgb)
-        row = dict(frame=name, scene=s["name"], split=s["split"], time=time, world=w, weather=s["weather"], scenario=s["scenario"], ego=dict(place=_r(at - origin), yaw=round(g.yaw, 5), slope=round(g.slope, 5), bank=round(g.bank, 5), speed=round(g.speed, 3), acceleration=round(g.acceleration, 3), steer=round(float(ego[5]), 4), speed_limit=round(float(ego[8]), 2), light=LIGHTS[int(ego[9])] if 0 <= ego[9] < 4 else "none", stop_distance=round(float(ego[10]), 2)), events=s["new"], cameras=cams)
+            if self._writers:
+                p = _labels.Pic(self, shot, c, obs, rgb, things, ids, sem, f"{name}_{self.labels[c]}", file); shot.pictures.append(p)
+                for x in self._writers: x.picture(p)
         if self.reach: row["lanes"] = [dict(kind=l["kind"], lane=l["lane"], points=np.round(l["points"], 2).tolist()) for l in e.lanes(w, self.reach)]
         if e.lidars:
             points, tags = obs["lidar"], obs["lidar_tag"]; many = isinstance(points, list); row["lidar"] = []
             for i, l in enumerate(e.lidars):
                 p, t = (_host((a[i] if many else a)[w]) for a in (points, tags)); hit = p[:, :3].any(1); file = f"lidar/{name}_{l.get('label') or i}.bin"; self._path(*file.split("/")); np.concatenate([p[hit], t[hit, :1].astype(np.float32)], 1).astype(np.float32).tofile(os.path.join(self.folder, file)); row["lidar"].append(dict(file=file, columns=["x", "y", "z", "intensity", "class"], place=[l["x"], l["y"], l["z"]]))
-        self._out("frames.jsonl", json.dumps(row) + "\n")
+        self._out("frames.jsonl", json.dumps(row) + "\n"); shot.row = row
+        for x in self._writers: x.frame(shot)
         if "nuscenes" in self.formats: s["samples"].append(self._nusc_sample(row, R, at - origin, pictures, obs, w))
         if "vqa" in self.formats:
             seed = np.random.default_rng([s["seed"] % 2 ** 32, s["frames"]]); front = min(range(len(cams)), key=lambda i: abs(math.remainder(e.camera_list[i]["yaw"], 360)))
@@ -229,18 +249,23 @@ class Dataset:
                 v = p.reshape(-1)
             rows.append(" ".join([str(names.index(t["cls"])), *(f"{x:.6f}" for x in v)]))
         with open(self._path("labels", *file.split("/")[1:]).rsplit(".", 1)[0] + ".txt", "w", newline="\n") as f: f.write("\n".join(rows) + ("\n" if rows else ""))
-    def _to_kitti(self, s, rgb, W, H, things, c, obs, w):
-        n = sum(map(len, self._kitti.values())); name = f"{n:06d}"; self._kitti[s["split"]].append(name); k = self.env.camera_list[c]; R = self._R[c]; base = "kitti/training/"; place = np.array([k["x"], k["y"], k["z"]]); rows = []; self._picture(base + f"image_2/{name}.png", rgb); turn = math.radians(k["yaw"])
+    def _kitti_rows(self, things, c):
+        """Objects of a picture as lines of KITTI, each with its object."""
+        k = self.env.camera_list[c]; R = self._R[c]; place = np.array([k["x"], k["y"], k["z"]]); turn = math.radians(k["yaw"])
         for t in things:
             kind = _KITTI.get(next(q for q, v in self.classes.items() if v == t["cls"]))
             if not kind: continue
             p = (np.array(t["center"]) - [0, 0, t["size"][2] / 2] - place) @ R; ry = math.remainder(-(t["yaw"] - turn) - math.pi / 2, 2 * math.pi); alpha = math.remainder(ry - math.atan2(p[0], p[2]), 2 * math.pi); whole = self._whole(t, c); inside = max(t["full"][2] - t["full"][0], 0) * max(t["full"][3] - t["full"][1], 0)
             cut = 1. if whole is None else max(0., 1 - inside / max((whole[2] - whole[0]) * (whole[3] - whole[1]), 1.)); hidden = 0 if t["visibility"] >= .8 else 1 if t["visibility"] >= .4 else 2; l, b, h = t["size"]
-            rows.append(f"{kind} {cut:.2f} {hidden} {alpha:.2f} {t['full'][0]:.2f} {t['full'][1]:.2f} {t['full'][2]:.2f} {t['full'][3]:.2f} {h:.2f} {b:.2f} {l:.2f} {p[0]:.2f} {p[1]:.2f} {p[2]:.2f} {ry:.2f}")
+            yield t, f"{kind} {cut:.2f} {hidden} {alpha:.2f} {t['full'][0]:.2f} {t['full'][1]:.2f} {t['full'][2]:.2f} {t['full'][3]:.2f} {h:.2f} {b:.2f} {l:.2f} {p[0]:.2f} {p[1]:.2f} {p[2]:.2f} {ry:.2f}"
+    def _kitti_calib(self, c):
+        k = self.env.camera_list[c]; R = self._R[c]; place = np.array([k["x"], k["y"], k["z"]]); P = " ".join(f"{v:.12e}" for v in np.concatenate([np.array(self._K[c], float), np.zeros((3, 1))], 1).reshape(-1)); lidar = self.env.lidars[0] if self.env.lidars else None; top = np.array([lidar["x"], lidar["y"], lidar["z"]]) if lidar else place; T = np.concatenate([R.T, (R.T @ (top - place))[:, None]], 1)
+        return "".join(f"P{i}: {P}\n" for i in range(4)) + "R0_rect: " + " ".join(f"{v:.12e}" for v in np.eye(3).reshape(-1)) + "\nTr_velo_to_cam: " + " ".join(f"{v:.12e}" for v in T.reshape(-1)) + "\nTr_imu_to_velo: " + " ".join(f"{v:.12e}" for v in np.concatenate([np.eye(3), -top[:, None]], 1).reshape(-1)) + "\n"
+    def _to_kitti(self, s, rgb, W, H, things, c, obs, w):
+        n = sum(map(len, self._kitti.values())); name = f"{n:06d}"; self._kitti[s["split"]].append(name); rows = [r for _, r in self._kitti_rows(things, c)]; self._picture(f"kitti/training/image_2/{name}.png", rgb)
         with open(self._path("kitti", "training", "label_2", name + ".txt"), "w", newline="\n") as f: f.write("\n".join(rows) + ("\n" if rows else ""))
-        P = " ".join(f"{v:.12e}" for v in np.concatenate([np.array(self._K[c], float), np.zeros((3, 1))], 1).reshape(-1)); lidar = self.env.lidars[0] if self.env.lidars else None; top = np.array([lidar["x"], lidar["y"], lidar["z"]]) if lidar else place; T = np.concatenate([R.T, (R.T @ (top - place))[:, None]], 1)
-        with open(self._path("kitti", "training", "calib", name + ".txt"), "w", newline="\n") as f: f.write("".join(f"P{i}: {P}\n" for i in range(4)) + "R0_rect: " + " ".join(f"{v:.12e}" for v in np.eye(3).reshape(-1)) + "\nTr_velo_to_cam: " + " ".join(f"{v:.12e}" for v in T.reshape(-1)) + "\nTr_imu_to_velo: " + " ".join(f"{v:.12e}" for v in np.concatenate([np.eye(3), -top[:, None]], 1).reshape(-1)) + "\n")
-        if lidar: p = obs["lidar"]; p = _host((p[0] if isinstance(p, list) else p)[w]); p = p[p[:, :3].any(1)]; p.astype(np.float32).tofile(self._path("kitti", "training", "velodyne", name + ".bin"))
+        with open(self._path("kitti", "training", "calib", name + ".txt"), "w", newline="\n") as f: f.write(self._kitti_calib(c))
+        if self.env.lidars: p = obs["lidar"]; p = _host((p[0] if isinstance(p, list) else p)[w]); p = p[p[:, :3].any(1)]; p.astype(np.float32).tofile(self._path("kitti", "training", "velodyne", name + ".bin"))
     def _whole(self, t, c):
         """The rectangle of the whole box, also beyond the picture. None: it reaches behind the camera."""
         k = self.env.camera_list[c]; q = _cam.corners(np.array([0] * 11 + t["center"] + t["size"] + [t["yaw"]])); p = (q - [k["x"], k["y"], k["z"]]) @ self._R[c]
@@ -323,7 +348,12 @@ class Dataset:
             for s in self._scene:
                 if s: self._end(s)
             self._scene = [None] * self.env.worlds
+            for x in self._writers: x.finish()
             for j in self._jobs: j.result()
+            for a, b in self._links:
+                a, b = os.path.join(self.folder, *a.split("/")), self._path(*b.split("/"))
+                try: os.link(a, b)
+                except OSError: shutil.copyfile(a, b)
             self._finish()
         finally:
             self._pool.shutdown(); self._pool = None
@@ -383,7 +413,7 @@ class Frames:
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m streetloom.dataset", description="Makes datasets, and searches in them."); s = p.add_subparsers(dest="do", required=True); m = s.add_parser("make"); f = s.add_parser("find")
     for q in (m, f): q.add_argument("folder")
-    m.add_argument("--frames", type=int, default=100, help="how many frames each world gives"); m.add_argument("--formats", default="coco,yolo"); m.add_argument("--every", type=int, default=10); m.add_argument("--scene", type=int, default=20, help="frames until a scene ends"); m.add_argument("--worlds", type=int, default=1); m.add_argument("--cameras", default="front"); m.add_argument("--rig"); m.add_argument("--size", default="1280x720"); m.add_argument("--lidar"); m.add_argument("--weather", default="random"); m.add_argument("--map"); m.add_argument("--scenario", help="a name from streetloom.scenario, or all"); m.add_argument("--seed", type=int, default=0); m.add_argument("--val", type=float, default=.2); m.add_argument("--vehicles", type=int, default=60); m.add_argument("--pedestrians", type=int, default=60); m.add_argument("--go-on", action="store_true", help="scenes go on after a collision")
+    m.add_argument("--frames", type=int, default=100, help="how many frames each world gives"); m.add_argument("--formats", default="coco,yolo"); m.add_argument("--every", type=int, default=10); m.add_argument("--scene", type=int, default=20, help="frames until a scene ends"); m.add_argument("--worlds", type=int, default=1); m.add_argument("--cameras", default="front"); m.add_argument("--rig"); m.add_argument("--size", default="1280x720"); m.add_argument("--lidar"); m.add_argument("--weather", default="random"); m.add_argument("--map"); m.add_argument("--scenario", help="a name from streetloom.scenario, or all"); m.add_argument("--seed", type=int, default=0); m.add_argument("--val", type=float, default=.2); m.add_argument("--vehicles", type=int, default=60); m.add_argument("--pedestrians", type=int, default=60); m.add_argument("--worn-paint", type=float, default=0., help="how much of the paint on the road is gone, 0 to 1"); m.add_argument("--case", help="only frames that are hard in this way, see streetloom names hard_cases; --frames counts them"); m.add_argument("--go-on", action="store_true", help="scenes go on after a collision")
     f.add_argument("--class", dest="classes", action="append"); f.add_argument("--nearer", type=float); f.add_argument("--farther", type=float); f.add_argument("--at-least", type=int, default=1); f.add_argument("--weather", action="append"); f.add_argument("--event", action="append"); f.add_argument("--scenario", action="append"); f.add_argument("--split"); f.add_argument("--light")
     a = p.parse_args(argv)
     if a.do == "find":
@@ -392,8 +422,11 @@ def main(argv=None):
         print(f"{len(r)} frames", file=sys.stderr); return
     from . import make, scenario; formats = tuple(a.formats.split(",")); w, h = map(int, a.size.split("x")); k = dict(rig=a.rig) if a.rig else dict(cameras=a.cameras, width=w, height=h)
     if a.lidar: k["lidar"] = True if a.lidar == "yes" else a.lidar
+    if a.case:
+        if a.scenario or a.worlds > 1 or a.go_on: p.error("--case chooses the scenario itself, and drives one world")
+        k.update({n: v for n, v in dict(map=a.map, worn_paint=a.worn_paint).items() if v}); k.update({} if a.weather == "random" else dict(weather=a.weather)); print(f"{hard.generate(a.folder, a.case, a.frames, formats, seed=a.seed, dataset=dict(val=a.val), **k)} frames", file=sys.stderr); return
     story = scenario.pick() if a.scenario == "all" else getattr(scenario, a.scenario) if a.scenario else None
-    env = make(worlds=a.worlds, device="cpu", outputs=OUTPUTS, weather=a.weather, map=a.map, scenario=story, vehicles=a.vehicles, pedestrians=a.pedestrians, max_steps=a.scene * a.every, auto_reset=not a.go_on, **k)
+    env = make(worlds=a.worlds, device="cpu", outputs=OUTPUTS, weather=a.weather, map=a.map, scenario=story, vehicles=a.vehicles, pedestrians=a.pedestrians, max_steps=a.scene * a.every, auto_reset=not a.go_on, worn_paint=a.worn_paint, **k)
     with env, Dataset(a.folder, env, formats, every=a.every, val=a.val) as d:
         env.reset(seed=a.seed)
         for i in range(a.frames * a.every):

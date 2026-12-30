@@ -146,6 +146,10 @@ class Server:
         if op == "step":
             obs, reward, end, cut, info = env.step(arrays.get("actions"), images=bool(head.get("images", True))); return {}, [*_flat(obs, only), ("_reward", reward), ("_terminated", end), ("_truncated", cut), ("_flags", info["flags"]), ("_steps", info["steps"]), ("_ego", info["ego_before_reset"])]
         if op == "weather": env.set_weather(*head["values"], world=head.get("world")); return {}, ()
+        if op == "fly": env.fly_to(head.get("place"), head.get("at"), float(head.get("yaw", 0.)), float(head.get("pitch", 0.))); return {}, ()
+        if op == "look": return {}, list(_flat(env.look(), only))
+        if op == "paint": env.set_paint(float(head["worn"]), head.get("world")) if head.get("worn") is not None else None; return dict(worn=env.worn(w)), ()
+        if op == "map": return {}, [("json", np.frombuffer(json.dumps(env.map.raw).encode(), np.uint8))]
         if op == "order": return dict(actor=env.order(w, int(head["what"]), int(head["actor"]), *head["numbers"])), ()
         if op == "actors": x = env.world(w); return {}, [("rows", x.actors), ("about", x._read_about())]
         if op == "lanes": l = env.lanes(w, float(head.get("radius", 80.))); return dict(lines=[[x["kind"], x["lane"]] for x in l]), [(str(i), x["points"]) for i, x in enumerate(l)]
@@ -225,6 +229,14 @@ class RemoteEnv(Branching):
         a, v = self._ask("what_if", [(str(i), o) for i, (_, o) in enumerate(options) if o is not None], names=[n for n, _ in options], seconds=seconds, world=world, images=images)
         return [Outcome(**o, path=v[f"path.{i}"], pictures=list(v.get(f"pictures.{i}", ()))) for i, o in enumerate(a["outcomes"])]
     def set_weather(self, sky="clear", wet=0., rain=0., fog=0., night=0., world=None): self._ask("weather", values=[sky, wet, rain, fog, night], world=world)
+    def fly_to(self, place=None, at=None, yaw=0., pitch=0.): f = lambda v: None if v is None else [float(x) for x in v]; self._ask("fly", place=f(place), at=f(at), yaw=float(yaw), pitch=float(pitch))
+    def look(self): return _nested(self._ask("look", only=self.only)[1])
+    def set_paint(self, worn, world=None): self._ask("paint", worn=float(worn), world=world)
+    def worn(self, world=0): return self._ask("paint", world=world)[0]["worn"]
+    @property
+    def map(self):
+        if getattr(self, "_map", None) is None: from .hdmap import Map; self._map = Map(np.asarray(self._ask("map")[1]["json"]).tobytes())
+        return self._map
     def order(self, world, what, actor=0, *numbers): return self._ask("order", world=world, what=int(what), actor=int(actor), numbers=[None if n is None else float(n) for n in numbers])[0]["actor"]
     def _actors(self, world, rows, about): v = self._ask("actors", world=world)[1]; rows[:] = v["rows"]; about[:] = v["about"]
     def world(self, i=0):

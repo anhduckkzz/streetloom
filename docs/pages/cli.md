@@ -12,6 +12,9 @@ streetloom render crash.mp4 --scenario pile_up --seconds 12     # needs streetlo
 streetloom render depth.png --output depth --map hills
 streetloom search --policy my_driver:policy --out failures      # what makes a driver crash
 streetloom convert district.osm district.xodr                   # OpenStreetMap to OpenDRIVE
+streetloom map city city.osm                                    # the HD map as Lanelet2
+streetloom motion drives --format waymo --worlds 32             # drives for motion forecasting
+streetloom check out their_labels.json                          # how good labels are
 streetloom export natural natural.engine --half                 # a network for TensorRT
 streetloom init run.toml && streetloom run run.toml --set env.weather=rain
 ```

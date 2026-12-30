@@ -3,7 +3,7 @@ description: Stop at a moment, go on from it in several ways, and compare how ea
 
 A drive usually happens once. Here you can keep the present of a world, with its traffic, lights, weather and whatever a scenario has planned, and continue from it as often as you like.
 
-![One moment, continued in four ways. A car comes towards us in our lane, and only braking avoids it.](what_if.webp)
+![One moment, continued in four ways. The silver car swerves in and brakes. Braking at once or changing lane avoids it, braking 0.7 s later does not.](what_if.webp)
 
 ## Compare ways to go on
 

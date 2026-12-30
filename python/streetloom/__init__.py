@@ -35,7 +35,7 @@ from . import control, rigs, voxel
 from .control import draw_lanes, edges, lane_plan
 from .rigs import RIGS, rig
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 WEATHER = ("clear", "morning", "cloudy", "sunset", "mist", "night", "rain", "night_rain", "after_rain", "storm")
 EGO = ("x", "y", "yaw", "speed", "acceleration", "steer", "lateral", "heading_error", "speed_limit", "light", "stop_distance", "progress", "yaw_rate", "side_speed", "grip")  # light: 0 none, 1 green, 2 yellow, 3 red
 ROUTE, OBJECTS = 20, (32, 8)  # shapes in one world: points of the route, objects
@@ -85,7 +85,8 @@ class _Info(C.Structure): _fields_ = [("uuid", C.c_ubyte * 16), ("name", C.c_cha
 def _library():
     from .assets import library
     l = C.CDLL(library()); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 4; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None
-    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
+    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_watch=[C.c_void_p], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
+    l.ls_map.restype = C.c_longlong
     return l
 
 def make(rig=None, rig_scale=1., **k):
@@ -111,6 +112,7 @@ class Env(Branching):
       drop (share lost at random), material (intensity and losses depend on surface and angle; reach: distance at which a surface that reflects 10 % still returns every other pulse),
       air (rain and fog weaken returns and make false ones), sweep (one turn takes the whole step, so what moves is distorted).
     `radar`: None, True, a name from RADARS, a dict (points per step, fov, tall, range, noise, drop, material, reach, x, y, z, yaw, pitch, roll) or a list; cone: [(degrees off the axis, metres), ...] for one that sees less far to the sides. `weather`: a name, a list, or "random" (drawn again at every reset).
+    `worn_paint`: how much of the paint on the road is gone, 0 to 1, or a pair of which every start draws a value in between. Labels are the same.
     `voxels`: None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. True is -40 to 40, -40 to 40, -1 to 5.4 and .4.
       A cube counts as filled when a surface runs through it, so closed things are hollow; the car itself is left out. Needs a GPU with ray tracing.
     `neural`: None, a name ("natural", "cityscapes", "vistas"), a file of weights, a function or a dict (weights, amount, steady, half): also gives the pictures repainted by a neural network, see streetloom.neural.
@@ -126,7 +128,7 @@ class Env(Branching):
     `reward`: a name ("default", "progress", "comfort") or a function called as reward(ego, flags) after every step.
     `sensors`: observations of your own: names ("bev", "imu", those of plugins) or a dict {name: function(env, obs)}, see streetloom.plugins.
     `outputs`: which images to make. Leaving some out saves video memory; without "rgb" and "events" it also saves most of the time. Of IMAGES; the first four unless given."""
-    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None, quality="fast", passes=128, look=None, cyclists=.07, own_car=False):
+    def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None, quality="fast", passes=128, look=None, cyclists=.07, own_car=False, worn_paint=0.):
         from .assets import find_map; map = find_map(map)
         self._made = {k: v for k, v in locals().items() if k not in ("self", "reward", "scenario", "neural", "sensors", "find_map")}
         from . import plugins; self.scenario = plugins._scenario(scenario); reward = plugins._reward(reward); self._sensors = plugins._sensors(sensors); self._samples = {}; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
@@ -138,7 +140,7 @@ class Env(Branching):
         if neural and not (cams and "rgb" in outputs): raise ValueError("neural needs cameras and the output 'rgb'")
         from .neural import Painter; self._painter = Painter(**(neural if isinstance(neural, dict) else dict(weights=neural))) if neural else None
         if self._painter and self._painter.steady and "flow" not in outputs: raise ValueError("steady needs the output 'flow'")
-        self.worlds, self.cameras, self.width, self.height, self.max_steps, self.auto_reset, self.dt = worlds, len(cams), width, height, max_steps, auto_reset, dt; self.max_boxes = max_boxes; self.camera_list = [_cameras.settle(k if look is None or k.get("look") else {"look": look, **k}, width, height) for k in cams]; self.weather = weather; self._reward = reward; self._weather_ids(weather)
+        self.worlds, self.cameras, self.width, self.height, self.max_steps, self.auto_reset, self.dt = worlds, len(cams), width, height, max_steps, auto_reset, dt; self.max_boxes = max_boxes; self.camera_list = [_cameras.settle(k if look is None or k.get("look") else {"look": look, **k}, width, height) for k in cams]; self.weather, self.worn_paint, self._paint = weather, worn_paint, {}; self._reward = reward; self._weather_ids(weather)
         self.lidars, self.radars = _rangers(lidar, _LIDAR, LIDARS, "lidar"), _rangers(radar, _RADAR, RADARS, "radar"); rays = self.lidars + self.radars; grid = self._grid(voxels); seen = bool(cams or rays or voxels); cuda = device == "cuda" and seen
         if quality not in QUALITIES: raise ValueError(f"quality must be one of {QUALITIES}")
         if not 1 <= int(passes) <= 4096: raise ValueError("passes must be from 1 to 4096")
@@ -193,10 +195,30 @@ class Env(Branching):
         """Free mix instead of a preset. `sky`: clear, morning, cloudy, sunset, mist or night; `fog`: density per metre. Lasts until the next reset."""
         v = np.array([("clear", "morning", "cloudy", "sunset", "mist", "night").index(sky), wet, rain, fog, night], np.float32)
         for w in range(self.worlds) if world is None else [world]: self._ok(self._lib.ls_weather(self._h, w, v.ctypes.data)); self._note("W", w, v)
+    def worn(self, world=0): """How much of the paint on the road is gone in this world."""; return self._paint.get(world, 0.)
+    def _worn(self, seed): lo, hi = self.worn_paint if isinstance(self.worn_paint, (tuple, list)) else (self.worn_paint,) * 2; return float(lo + (hi - lo) * np.random.default_rng([seed, 7]).random())
+    def set_paint(self, worn=0., world=None):
+        """How much of the paint on the road traffic has worn off: 0 as new, 1 only traces. The labels stay as they are."""
+        if not 0 <= worn <= 1: raise ValueError("worn paint goes from 0 to 1")
+        for w in range(self.worlds) if world is None else [world]: self._paint[w] = float(worn); self._ok(self._lib.ls_worn(self._h, w, float(worn))); self._note("G", w, float(worn))
+    def fly_to(self, place=None, at=None, yaw=0., pitch=0.):
+        """Takes the first camera of the first world off the car and puts it at `place` (x, y, z in metres, as in `env.world(0).ego`), looking at the point `at` or in the direction `yaw` and `pitch` (degrees, up is positive).
+        It stays there until the next call; without a place it goes back on the car. Lens and size stay as they are. Pictures and their labels are right from anywhere; what is given in the car's frame, such as objects and boxes, still is."""
+        if place is None: return self._ok(self._lib.ls_watch(self._h, None))
+        p = np.asarray(place, np.float64)
+        if p.shape != (3,) or not np.isfinite(p).all(): raise ValueError("place must be x, y and z")
+        if not self.camera_list: raise ValueError("there is no camera to move")
+        if at is None: turn = np.radians([yaw, pitch])
+        else: d = np.asarray(at, np.float64) - p; turn = np.array([np.arctan2(d[1], d[0]), np.arctan2(d[2], np.hypot(d[0], d[1]))])
+        self._ok(self._lib.ls_watch(self._h, np.array([*p, *turn], np.float64).ctypes.data))
+    def look(self):
+        """Takes the pictures of the present again, without moving time: after `fly_to` or a change of the weather."""
+        return self._look()
     def _restart(self, worlds):
         ids = self._weather_ids(self.weather)
         for w in worlds:
             w = int(w); seed = (int(self._seeds[w]) + int(self.episode[w]) * 7_368_787) % 2 ** 63; self._ok(self._lib.ls_reset(self._h, w, seed, ids[w])); self.steps[w] = 0; self.episode[w] += 1; self._note("R", w, seed, ids[w])
+            if self.worn_paint != 0.: self.set_paint(self._worn(seed), w)
             if self._painter: self._painter.forget(w)
             if w in self._worlds: self._worlds[w]._begin()
             if self.scenario: self.scenario(self.world(w), np.random.default_rng(seed))
@@ -205,9 +227,9 @@ class Env(Branching):
     def _keep(self, world):
         k = self._lib.ls_keep(self._h, world)
         if k < 0: raise RuntimeError(self._lib.ls_error().decode())
-        self._note("K", world, k); return k
+        self._note("K", world, k); self._paint["kept", k] = self.worn(world); return k
     def _put_back(self, number, world):
-        self._ok(self._lib.ls_put_back(self._h, number, world)); self._note("B", number, world)
+        self._ok(self._lib.ls_put_back(self._h, number, world)); self._paint[world] = self._paint.get(("kept", number), 0.); self._note("B", number, world)
         if self._painter: self._painter.forget(world)
     def _drop(self, number):
         if self._h: self._lib.ls_forget(self._h, number)
@@ -278,6 +300,14 @@ class Env(Branching):
             if n <= rows: break
             rows = n
         v = v[:n]; cuts = np.flatnonzero(np.diff(v[:, 0])) + 1; return [dict(kind=KINDS[int(p[0, 1])], lane=int(p[0, 2]), points=p[:, 3:].astype(np.float32)) for p in np.split(v, cuts) if len(p)]
+    @property
+    def map(self):
+        """The whole map as data: lanes and how they connect, markings, crossings, lights and signs. See `streetloom.hdmap.Map`."""
+        if getattr(self, "_map", None) is None:
+            from .hdmap import Map; n = self._lib.ls_map(self._h, None, 0); b = C.create_string_buffer(max(n, 1))
+            if n < 0 or self._lib.ls_map(self._h, b, n) != n: raise RuntimeError(self._lib.ls_error().decode())
+            self._map = Map(b.raw[:n])
+        return self._map
     def close(self):
         if getattr(self, "_h", None):
             self.stop_recording()
@@ -290,7 +320,7 @@ class Env(Branching):
 
 def __getattr__(name):
     if name in ("Dataset", "dataset"): import importlib; m = importlib.import_module(".dataset", __name__); return m if name == "dataset" else m.Dataset
-    if name in ("plugins", "assets", "config", "neural", "scenario", "osm", "replay", "remote", "cli", "branching", "search", "models", "torch_data"): import importlib; return importlib.import_module("." + name, __name__)
+    if name in ("plugins", "assets", "config", "neural", "scenario", "osm", "hdmap", "roads", "labels", "standards", "motion", "openlabel", "openscenario", "opencrg", "quality", "hard", "pointmap", "replay", "remote", "cli", "branching", "search", "models", "torch_data"): import importlib; return importlib.import_module("." + name, __name__)
     if name == "connect": from .remote import connect; return connect
     if name == "Replay": from .replay import Replay; return Replay
     raise AttributeError(f"module 'streetloom' has no attribute {name!r}")

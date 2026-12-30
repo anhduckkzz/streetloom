@@ -113,7 +113,7 @@ def build(session=None):
     @tool
     def options() -> dict:
         """The names to choose from: maps, weather, scenarios, sensor rigs, vehicles, dataset formats."""
-        from .plugins import catalog; c = catalog(); return {k: c[k] for k in ("map", "weather", "scenario", "rig", "vehicles", "dataset_formats", "cameras")}
+        from .plugins import catalog; c = catalog(); from .hard import CASES; return {**{k: c[k] for k in ("map", "weather", "scenario", "rig", "vehicles", "dataset_formats", "cameras")}, "hard_cases": {k: v.about for k, v in CASES.items()}}
     @tool
     def start(map: str = "city", weather: str = "clear", scenario: str = "", seed: int = 0, cameras: str = "front", rig: str = "", vehicles: int = 60, pedestrians: int = 60, width: int = 960, height: int = 540) -> dict:
         """Starts a new world and ends the one before. `scenario`: a surprise or accident to set up, "" for ordinary traffic. `cameras`: front or surround (6 cameras); `rig`: the sensors of a known dataset instead."""
@@ -156,18 +156,34 @@ def build(session=None):
         """Tells a vehicle or person (id or name) what to do. Vehicles: brake (value: m/s²), go, speed (value: at most m/s), lane_left, lane_right, drive_to (ahead, left), ignore_red, fall (cyclists). People: walk (value: m/s, ahead and left: where to), stop, fall."""
         with s.lock: return s.command(who, action, value, ahead, left)
     @tool
-    def make_dataset(name: str, frames: int = 50, formats: list[str] = ["coco"], map: str = "city", weather: str = "random", scenario: str = "", seed: int = 0) -> dict:
-        """Drives by itself and writes a labelled dataset on this computer. Ends the running world. At most 2000 frames."""
-        from . import config
+    def make_dataset(name: str, frames: int = 50, formats: list[str] = ["coco"], map: str = "city", weather: str = "random", scenario: str = "", seed: int = 0, case: str = "") -> dict:
+        """Drives by itself and writes a labelled dataset on this computer. Ends the running world. At most 2000 frames. `case`: only frames that are hard in this way, such as hidden_person, worn_lines, night, far_light, crowd (see `options`, hard_cases); it then chooses the weather and scenario."""
+        from . import config, hard
         if not 1 <= frames <= 2000: raise ValueError("1 to 2000 frames")
         with s.lock:
-            p = s.path(name); s.stop(); env = dict(map=map, weather=weather, cameras="front"); env.update(dict(scenario=scenario) if scenario else {})
+            p = s.path(name); s.stop()
+            if case: return dict(folder=p, frames=hard.generate(p, case, frames, tuple(formats), seed=seed, map=map, width=1280, height=720))
+            env = dict(map=map, weather=weather, cameras="front"); env.update(dict(scenario=scenario) if scenario else {})
             r = config.run(config.load(dict(env=env, run=dict(seed=seed), dataset=dict(folder=p, formats=formats, frames=frames))), say=None); return dict(folder=p, frames=frames, **{k: round(v, 1) for k, v in r.items()})
     @tool
     def find_frames(name: str, classes: list[str] | None = None, nearer: float | None = None, weather: str | None = None, event: str | None = None, scenario: str | None = None, most: int = 20) -> dict:
         """Searches a dataset made with make_dataset, for example classes=["person"], nearer=15."""
         from .dataset import Frames
         r = Frames(s.path(name)).find(classes, nearer, weather=weather, event=event, scenario=scenario); return dict(found=len(r), files=[x["cameras"][0]["file"] for x in r[:max(most, 0)]])
+    @tool
+    def check_labels(name: str, labels: str, least_overlap: float = 0.5) -> dict:
+        """Compares labels that somebody else made for the pictures of a dataset with the truth. `labels`: name of a folder or file beside the dataset, as COCO, YOLO, Pascal VOC or OpenLABEL. Gives recall, precision and overlap for each class, and the worst mistakes."""
+        from . import quality; r = quality.compare(s.path(name), s.path(labels), least_overlap); return dict(classes={k: {a: None if isinstance(b, float) and b != b else b for a, b in v.items()} for k, v in r.classes.items()}, mistakes=[{k: v for k, v in e.items() if v is not None} for e in r.errors[:20]], pictures=r.pictures)
+    @tool
+    def export_map(name: str, format: str = "lanelet2") -> str:
+        """Writes the HD map of the running world on this computer: lanelet2, opendrive, geojson or json. Returns the file."""
+        end = dict(lanelet2=".osm", opendrive=".xodr", geojson=".geojson", json=".json").get(format)
+        if not end: raise ValueError("format is lanelet2, opendrive, geojson or json")
+        with s.lock: p = s.path(name) + end; os.makedirs(os.path.dirname(p), exist_ok=True); return s.need().map.save(p)
+    @tool
+    def wear_road_paint(worn: float) -> str:
+        """How much of the paint on the road is gone: 0 new, 1 nothing left."""
+        with s.lock: s.need().set_paint(worn); s.obs = s.env._look(); return "done"
     @tool
     def stop() -> str:
         """Ends the running world and frees the GPU."""

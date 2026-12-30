@@ -24,7 +24,7 @@ struct Light { vec3 pos; float radius; vec3 dir; float cone; vec3 color; uint ti
 struct Instance { vec4 r0, r1, r2; uint tile, mesh, seed, object_id; };                       // 64 B
 struct View {                                                                                 // 256 B
     mat4 vp; vec4 cam; ivec4 cam_tile; vec4 rect; vec4 planes[4]; vec4 fwd, ray_x, ray_y;     // cam.w: pixels per unit slope
-    vec4 ext;                                                                                 // x: 1 = orthographic, y: light depth, z: sky, w: wetness
+    vec4 ext;                                                                                 // x: 1 = orthographic, y: light depth, for cameras how much road paint is gone, z: sky, w: wetness
     vec4 ext2;                                                                                // fog per metre, rain, night, time
 };
 struct Eye {                                                                                  // 272 B, what a view belongs to: a camera, its lens and its film

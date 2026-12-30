@@ -4,12 +4,12 @@ use std::time::{Duration, Instant};
 use streetloom::street::Weather;
 
 /// What the user can choose. `Open`: one of the menus of the bar.
-#[derive(Clone, Copy, PartialEq, Debug)] pub enum Act { Open(usize), View(usize), Rig(usize), Image(usize), Weather(usize), Lens, Pilot, Restart, Keys, Full }
+#[derive(Clone, Copy, PartialEq, Debug)] pub enum Act { Open(usize), View(usize), Rig(usize), Image(usize), Weather(usize), Lens, Boxes, Lanes, Pilot, Restart, Keys, Full }
 /// What is chosen now. `rig`: one more than its number, 0 for none.
-pub struct Now { pub speed: f64, pub back: bool, pub manual: bool, pub fps: f64, pub view: Option<usize>, pub rig: usize, pub image: usize, pub lens: bool, pub weather: usize, pub note: Option<String> }
+pub struct Now { pub speed: f64, pub back: bool, pub manual: bool, pub fps: f64, pub view: Option<usize>, pub rig: usize, pub image: usize, pub lens: bool, pub boxes: bool, pub lanes: bool, pub weather: usize, pub note: Option<String> }
 
-pub const VIEWS: [(&str, &str); 6] = [("Chase", "1"), ("Driver", "2"), ("Above", "3"), ("Free flight", "4"), ("Six cameras", "5"), ("Voxels", "7")];
-pub const IMAGES: [&str; 3] = ["Colour", "Depth", "Classes"];
+pub const VIEWS: [(&str, &str); 7] = [("Chase", "1"), ("Driver", "2"), ("Above", "3"), ("Free flight", "4"), ("Six cameras", "5"), ("Voxels", "7"), ("Point cloud", "8")];
+pub const IMAGES: [&str; 7] = ["Colour", "Depth", "Classes", "Instances", "Panoptic", "Motion", "Surfaces"];
 /// Only what no menu says.
 const KEYS: [(&str, &str); 9] = [("W A S D", "Drive, also with the arrows"), ("Hold S", "Reverse, once at rest"), ("E  Q  Shift", "Free flight: up, down, faster"), ("Drag", "Look around"), ("Wheel", "Distance"), ("N", "Day or night"), ("H", "Show or hide this list"), ("Esc", "Close a menu, or quit"), (".xodr file", "Drop it here to drive on that map")];
 const DARK: u32 = 0x12151a; const WHITE: u32 = 0xf4f6f8; const DIM: u32 = 0xa4adb8; const BLUE: u32 = 0x5cb0ff;
@@ -61,7 +61,7 @@ impl Menu {
             let rows: Vec<(String, &str, bool, Act)> = match k {
                 0 => VIEWS.iter().enumerate().map(|(i, v)| (v.0.to_string(), v.1, n.view == Some(i), Act::View(i))).collect(),
                 1 => rigs::NAMES.iter().enumerate().map(|(i, v)| (v.1.to_string(), if i == 0 { "6" } else { "" }, n.rig == i + 1, Act::Rig(i + 1))).collect(),
-                2 => IMAGES.iter().enumerate().map(|(i, v)| (v.to_string(), if i == 0 { "V" } else { "" }, n.image == i, Act::Image(i))).chain([("Lens effects".into(), "L", n.lens, Act::Lens)]).collect(),
+                2 => IMAGES.iter().enumerate().map(|(i, v)| (v.to_string(), if i == 0 { "V" } else { "" }, n.image == i, Act::Image(i))).chain([("3D boxes".into(), "B", n.boxes, Act::Boxes), ("Lane map".into(), "M", n.lanes, Act::Lanes), ("Lens effects".into(), "L", n.lens, Act::Lens)]).collect(),
                 _ => (0..Weather::NAMES.len()).map(|i| (weather(i), if i == 0 { "T" } else { "" }, n.weather == i, Act::Weather(i))).collect() };
             let step = l + l / 4; let deep = (((room - gap) / step).max(1) as usize).min(rows.len()); let w = rows.iter().map(|r| win.measure(&r.0, r.2)).max().unwrap_or(0) + 3 * pad + l; let cols = rows.len().div_ceil(deep) as i32;
             let a = Area { x: from.min(wide - gap - w * cols).max(0), y: b.y - gap - deep as i32 * step - gap, w: w * cols, h: deep as i32 * step + gap }; self.panel(win, a, None);

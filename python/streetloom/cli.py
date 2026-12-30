@@ -120,11 +120,25 @@ def export(a):
 def convert(a):
     from . import osm
     return osm.main([a.source, a.target, *(f for f, on in (("--left-hand", a.left_hand), ("--service", a.service), ("--tracks", a.tracks)) if on), *(["--bounds", *map(str, a.bounds)] if a.bounds else [])])
+def map_(a):
+    """A map of ours, or a Lanelet2 or OpenDRIVE file, in another format."""
+    from .hdmap import Map
+    if a.source.lower().endswith(".json"): m = Map.load(a.source)
+    else:
+        from . import make
+        with make(map=None if a.source == "city" else a.source, cameras=None, device="cpu", vehicles=0, pedestrians=0) as env: m = env.map
+    print(m, "->", m.save(a.target))
+def motion(a):
+    from . import make, motion as mo, scenario
+    story = scenario.pick() if a.scenario == "all" else getattr(scenario, a.scenario) if a.scenario else None
+    with make(worlds=a.worlds, cameras=None, device="cpu", map=a.map, scenario=story, vehicles=a.vehicles, pedestrians=a.pedestrians) as env: d = mo.record(env, a.seconds, seed=a.seed)
+    print(f"{mo.save(d, a.folder, a.format, stride=a.stride)} scenarios in {a.folder}")
 def serve(a): from . import remote; remote.serve(a.host, a.port, a.token, a.most)
 def mcp(a): from . import mcp_server; mcp_server.main(a.http, a.port)
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["check"]: from . import quality; return quality.main(argv[1:])
     if argv[:1] == ["dataset"]: from . import dataset; return dataset.main(argv[1:])      # has its own commands: make, find
     from . import __version__
     p = argparse.ArgumentParser(prog="streetloom", description="A driving simulator made for programs that learn. Documentation: https://github.com/anhduckkzz/streetloom"); p.add_argument("--version", action="version", version=f"streetloom {__version__}"); s = p.add_subparsers(dest="do", required=True, metavar="command")
@@ -136,9 +150,12 @@ def main(argv=None):
     q = add(run, "drive, and write a dataset, as a configuration file says"); q.add_argument("file"); q.add_argument("--set", action="append", metavar="PART.NAME=VALUE", help="change a setting, such as env.weather=rain")
     q = add(render, "make a picture (.png, .jpg) or a video (.mp4)"); q.add_argument("out"); q.add_argument("--map"); q.add_argument("--weather", default="clear"); q.add_argument("--scenario"); q.add_argument("--cameras", default="front", choices=("front", "surround")); q.add_argument("--rig"); q.add_argument("--size", type=_size, default=(1280, 720)); q.add_argument("--output", default="rgb", choices=("rgb", "depth", "semantic", "instance", "normal", "edges")); q.add_argument("--neural", help="repaint with this network"); q.add_argument("--seed", type=int, default=0); q.add_argument("--after", type=float, default=3., help="seconds to drive first"); q.add_argument("--seconds", type=float, default=10., help="length of a video"); q.add_argument("--vehicles", type=int, default=60); q.add_argument("--pedestrians", type=int, default=60)
     q = add(search, "find the situations in which a driver crashes"); q.add_argument("--policy", metavar="MODULE:FUNCTION", help="called with the observations, returns (worlds, 2) throttle and steering; without it the built-in driver is tried"); q.add_argument("--scenarios", nargs="+", default=["surprises"], help="surprises, accidents, all, or names"); q.add_argument("--tries", type=int, default=500); q.add_argument("--seconds", type=float, default=12., help="length of a try"); q.add_argument("--worlds", type=int, default=32, help="tries at the same time"); q.add_argument("--weather", default="clear", help="a name or random"); q.add_argument("--map"); q.add_argument("--cameras", choices=("front", "surround"), help="pictures for the policy; without it the policy gets numbers only"); q.add_argument("--rig"); q.add_argument("--size", type=_size, default=(640, 360)); q.add_argument("--seed", type=int, default=0); q.add_argument("--keep", type=int, default=12, help="how many failures to report"); q.add_argument("--videos", type=int, default=3); q.add_argument("--out", default="failures")
+    q = add(map_, "write a map as Lanelet2 (.osm), OpenDRIVE (.xodr), .geojson or .json", "map"); q.add_argument("source", help="city, the name of a map, or a file: .xodr, .osm (Lanelet2), .json"); q.add_argument("target")
+    q = add(motion, "record drives for motion forecasting, or as OpenSCENARIO, OSI or OpenLABEL"); q.add_argument("folder"); q.add_argument("--format", default="waymo", choices=("waymo", "argoverse2", "openscenario", "osi", "openlabel")); q.add_argument("--seconds", type=float, default=60.); q.add_argument("--stride", type=float, help="seconds from the start of one scenario to the next"); q.add_argument("--worlds", type=int, default=8); q.add_argument("--map"); q.add_argument("--scenario", help="a name, or all"); q.add_argument("--vehicles", type=int, default=60); q.add_argument("--pedestrians", type=int, default=60); q.add_argument("--seed", type=int, default=0)
     q = add(replay, "film a failure that search has found"); q.add_argument("report"); q.add_argument("number", type=int); q.add_argument("out"); q.add_argument("--policy", metavar="MODULE:FUNCTION"); q.add_argument("--size", type=_size, default=(960, 540))
     q = add(export, "write a network for neural rendering, or an .onnx file, as .onnx, .engine (TensorRT), .xml (OpenVINO), .ts or .pt2"); q.add_argument("source", help="natural, cityscapes, vistas, a file of weights, or an .onnx file"); q.add_argument("target"); q.add_argument("--size", type=_size, default=(1280, 720)); q.add_argument("--half", action="store_true", help="16 bit numbers, for GPUs")
     q = add(convert, "turn an OpenStreetMap file into an OpenDRIVE map"); q.add_argument("source"); q.add_argument("target"); q.add_argument("--left-hand", action="store_true"); q.add_argument("--service", action="store_true"); q.add_argument("--tracks", action="store_true"); q.add_argument("--bounds", type=float, nargs=4, metavar=("SOUTH", "WEST", "NORTH", "EAST"))
+    s.add_parser("check", help="compare labels that others made with the truth (streetloom check --help)")
     s.add_parser("dataset", help="make a dataset, or search in one (streetloom dataset make --help)")
     q = add(serve, "let programs on other machines drive (see streetloom.connect)"); q.add_argument("--host", default="127.0.0.1"); q.add_argument("--port", type=int, default=7077); q.add_argument("--token", help="or in the environment variable STREETLOOM_TOKEN"); q.add_argument("--most", type=int, default=4, help="how many may be connected at once")
     q = add(mcp, "serve the simulator to AI assistants over the Model Context Protocol"); q.add_argument("--http", action="store_true", help="over HTTP on this machine instead of standard input and output"); q.add_argument("--port", type=int, default=7078)

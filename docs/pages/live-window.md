@@ -9,7 +9,9 @@ streetloom.exe --map region.xodr
 streetloom.exe 1280x720
 ```
 
-Drop an OpenDRIVE file on the window to drive on it. A smaller size helps slower graphics cards. The city data is expected in `assets` beside the folder of the program.
+Drop an OpenDRIVE file on the window to drive on it. The city data is expected in `assets` beside the folder of the program.
+
+The picture has exactly as many pixels as the window, up to 4K, so it stays sharp in full screen (F11) and on large monitors. If the graphics card cannot keep up, the window draws fewer pixels until it runs smoothly, and tries again when its size changes. With a size on the command line, such as `1280x720`, the picture keeps that size and is only enlarged.
 
 The built-in driver drives until you take the wheel. Move the mouse to see the bar at the bottom: it has menus for the view, the sensors, what is shown and the weather. It hides when the mouse rests.
 
@@ -18,10 +20,13 @@ The built-in driver drives until you take the wheel. Move the mouse to see the b
 | W A S D, arrows | drive |
 | Hold S at rest | reverse |
 | P | give the car back to the built-in driver |
-| 6, 7 | sensor rigs, voxels |
+| V | the next image: colour, depth, classes, instances, panoptic, motion, surfaces |
+| B, M | 3D boxes, lane map |
+| 6, 7, 8 | sensor rigs, voxels, point cloud of the LiDAR. Drag to turn the last two |
 | N, L | day or night, effects of the lens |
 | Drag, wheel | look around, distance |
 | H | the list of all keys |
+| F11 | full screen |
 | Esc | close |
 
 On Linux and in notebooks use `streetloom render` for pictures and videos.

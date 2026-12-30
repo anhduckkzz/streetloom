@@ -99,3 +99,14 @@ def test_own_car_is_seen_from_behind():
     def cars(**k):
         with streetloom.make(cameras=[dict(x=-7.6, z=2.9, pitch=-7, fov=68)], width=320, height=180, device="cpu", vehicles=0, pedestrians=0, outputs=("rgb", "semantic"), **k) as e: return (np.array(e.reset(seed=1)["semantic"][0, 0])[90:, 100:220] == 14).mean()
     assert cars() < .05 and cars(own_car=True) > .25
+
+def test_a_camera_can_leave_the_car():
+    env = run([dict(x=1.4, z=1.6, fov=60)], outputs=("rgb", "depth", "semantic"), own_car=True); home = copy(env.look()); e = env.world(0).ego; n = env.steps.copy()
+    env.fly_to((e.x, e.y, e.z + 60), pitch=-90); up = copy(env.look()); assert abs(np.median(up["depth"][0, 0]) - 60) < 3 and up["semantic"][0, 0, 172:188, 314:326].astype(int).min() >= 13       # its own car lies below
+    env.fly_to((e.x - 12 * np.cos(e.yaw), e.y - 12 * np.sin(e.yaw), e.z + 3), at=(e.x, e.y, e.z + .8)); assert (env.look()["semantic"][0, 0, 170:190, 310:330] >= 13).mean() > .9 and (env.steps == n).all()
+    env.fly_to(); back = copy(env.look()); assert all(alike(home[k], back[k]) > .999 for k in home)
+    with pytest.raises(ValueError): env.fly_to((1, 2))
+    env.close()
+def test_moving_a_camera_leaves_the_drive_alone():
+    a, b = (run([dict(x=1.4)], steps=5) for _ in range(2)); e = b.world(0).ego; b.fly_to((e.x, e.y, 50), pitch=-60); [(a.step(images=False), b.step()) for _ in range(20)]; assert (a.world(0).actors == b.world(0).actors).all(); b.fly_to()
+    assert alike(np.array(a.step()[0]["rgb"]), np.array(b.step()[0]["rgb"])) > .98; a.close(); b.close()

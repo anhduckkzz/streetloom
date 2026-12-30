@@ -1,5 +1,5 @@
 //! The city scene: a repeating (toroidal) grid of 128 m tiles with several block types, street furniture, decals and lamps.
-use crate::{gpu::R, pack::Pack, scene::{self, Instance, Rng, ROAD, TILE}, net::Obb};
+use crate::{chart::{Mark, MarkKind}, gpu::R, pack::Pack, scene::{self, Instance, Rng, ROAD, TILE}, net::Obb};
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2 as Q, PI};
@@ -8,7 +8,7 @@ use std::f64::consts::{FRAC_PI_2 as Q, PI};
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct Decal { pub rows: [[f32; 4]; 3], pub tile: u32, pub material: u32, pub marking: u32, pub pad: u32 }
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct Light { pub pos: [f32; 3], pub radius: f32, pub dir: [f32; 3], pub cone: f32, pub color: [f32; 3], pub tile: u32 }
 /// Everything that does not move. `wrap`: the city repeats, so there is no edge to drive off.
-#[derive(Default)] pub struct Scene { pub instances: Vec<Instance>, pub side: usize, pub wrap: bool, pub objects: u32, pub decals: Vec<Decal>, pub lights: Vec<Light>, pub obstacles: Vec<Obb>, /** Courses of ferries. */ pub ferries: Vec<Vec<[f64; 3]>>, /** Of a map: the land between the roads. */ pub land: Option<std::sync::Arc<crate::ground::Land>> }
+#[derive(Default)] pub struct Scene { pub instances: Vec<Instance>, pub side: usize, pub wrap: bool, pub objects: u32, pub decals: Vec<Decal>, pub lights: Vec<Light>, /** What is painted on the road. */ pub marks: Vec<crate::chart::Mark>, pub obstacles: Vec<Obb>, /** Courses of ferries. */ pub ferries: Vec<Vec<[f64; 3]>>, /** Of a map: the land between the roads. */ pub land: Option<std::sync::Arc<crate::ground::Land>> }
 
 const WALK: f64 = 3.6;
 const LEN: f64 = TILE - ROAD;
@@ -44,6 +44,8 @@ impl Tile<'_> {
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; let l = dot(n, n).sqrt();
         let row = |a: [f64; 3], k: f64| [(a[0] * k) as f32, (a[1] * k) as f32, (a[2] * k) as f32, (-dot(a, c) * k) as f32];
         let tile = (self.o[0] / TILE) as u32 | ((self.o[1] / TILE) as u32) << 16; let material = self.pack.material(mesh);
+        if let Some(style) = self.pack.meshes[mesh as usize].name.strip_prefix(b"d_mark_roadlines").and_then(|n| [("012", "left"), ("013", "straight"), ("014", "straight_left")].iter().find(|a| n.starts_with(a.0.as_bytes()))).filter(|_| marking) {
+            let at = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[a, b]| std::array::from_fn(|k| c[k] + a * u[k] + b * v[k] + if k < 2 { self.o[k] } else { 0.0 })); self.out.marks.push(Mark { kind: MarkKind::Arrow, style: style.1, yellow: false, width: 2.0 * dot(u, u).sqrt(), dash: [0.0; 2], at: at.to_vec(), s: vec![] }) }
         self.out.decals.push(Decal { rows: [row(u, 0.5 / dot(u, u)), row(v, 0.5 / dot(v, v)), row(n, 0.5 / (l * depth))], tile, material, marking: marking as u32, pad: 0 });
     }
     fn ground(&mut self, x: f64, y: f64, z: f64, w: f64, l: f64, yaw: f64, mesh: u32, marking: bool) { let (s, c) = yaw.sin_cos(); self.decal([x, y, self.up + z], [s * w * 0.5, -c * w * 0.5, 0.0], [c * l * 0.5, s * l * 0.5, 0.0], 0.12, mesh, marking) }
@@ -275,6 +277,12 @@ pub fn build(p: &Pack, side: usize, seed: u64) -> R<Scene> {
         for s in [ROAD + 2.4, TILE - 2.4] { let o = t.id(); for k in 0..14 { let a = 1.3 + k as f64 * 1.18; t.slab(s, a, -0.02, [3.0, 0.5, 0.025], white, o); t.slab(a, s, -0.02, [0.5, 3.0, 0.025], white, o); } }
         // Stop lines: before the crosswalk, on the lanes that run towards the junction.
         let o = t.id(); for (x, y, s) in [(TILE - 4.7, 5.5, [0.35, 7.0, 0.025]), (ROAD + 4.7, 12.5, [0.35, 7.0, 0.025]), (12.5, TILE - 4.7, [7.0, 0.35, 0.025]), (5.5, ROAD + 4.7, [7.0, 0.35, 0.025])] { t.slab(x, y, -0.02, s, white, o) }
+        // The same as data. Every line runs from the first dash to the last.
+        let (a, e) = (ROAD + 7.5, ROAD + 9.0 + ((TILE - 7.0 - ROAD - 9.0) / 8.0).floor().min(12.0) * 8.0 + 1.5); let at = |x: f64, y: f64| [t.o[0] + x, t.o[1] + y, 0.0]; let mut marks = vec![]; let mut add = |kind, style, yellow, width, dash: [f64; 2], at: Vec<[f64; 3]>| { let far = |p: &[f64; 3]| (p[0] - at[0][0]).hypot(p[1] - at[0][1]) + 0.5 * dash[1]; let s = if kind == MarkKind::Line { at.iter().map(far).collect() } else { vec![] }; marks.push(Mark { kind, style, yellow, width, dash, at, s }) };
+        for l in [2.0, 5.5, 9.0, 12.5, 16.0] { let (style, yellow, dash, a, e) = if l == 9.0 { ("double_solid", true, [0.0; 2], a - 2.5, e + 2.5) } else { ("dashed", false, [3.0, 5.0], a, e) }; let n = ((e - a) / 4.0).ceil() as usize; let s = |k: usize| a + (e - a) * k as f64 / n as f64; add(MarkKind::Line, style, yellow, 0.12, dash, (0..=n).map(|k| at(s(k), l)).collect()); add(MarkKind::Line, style, yellow, 0.12, dash, (0..=n).map(|k| at(l, s(k))).collect()) }
+        for s in [ROAD + 2.4, TILE - 2.4] { let (a, e) = (1.05, 1.3 + 13.0 * 1.18 + 0.25); add(MarkKind::Crosswalk, "zebra", false, 3.0, [0.5, 0.68], vec![at(s - 1.5, a), at(s + 1.5, a), at(s + 1.5, e), at(s - 1.5, e)]); add(MarkKind::Crosswalk, "zebra", false, 3.0, [0.5, 0.68], vec![at(a, s - 1.5), at(e, s - 1.5), at(e, s + 1.5), at(a, s + 1.5)]) }
+        for (x, y, u, v) in [(TILE - 4.7, 5.5, 0.35, 7.0), (ROAD + 4.7, 12.5, 0.35, 7.0), (12.5, TILE - 4.7, 7.0, 0.35), (5.5, ROAD + 4.7, 7.0, 0.35)] { add(MarkKind::Stop, "solid", false, 0.35, [0.0; 2], vec![at(x - u / 2.0, y - v / 2.0), at(x + u / 2.0, y - v / 2.0), at(x + u / 2.0, y + v / 2.0), at(x - u / 2.0, y + v / 2.0)]) }
+        t.out.marks.append(&mut marks);
         // Lane arrows, wear and covers on the road, as decals.
         for back in [11.0, 34.0] { for (inner, x, y, yaw) in [(true, TILE - back, 7.25, 0.0), (false, TILE - back, 3.75, 0.0), (true, ROAD + back, 10.75, PI), (false, ROAD + back, 14.25, PI), (true, 10.75, TILE - back, Q), (false, 14.25, TILE - back, Q), (true, 7.25, ROAD + back, -Q), (false, 3.75, ROAD + back, -Q)] {
             let set = if inner { if left_ahead.is_empty() { &left } else { &left_ahead } } else { &ahead }; if !set.is_empty() { let m = t.pick(set); t.ground(x, y, 0.0, 2.6, 4.6, yaw, m, true) } } }

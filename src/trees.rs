@@ -1,5 +1,5 @@
 //! Fuller trees out of the scanned ones: more leaves, larger crowns, and leaves that are near each other stored together, so that hidden ones are skipped.
-use crate::{gpu::R, pack::{Meshlet, Pack, Vertex}};
+use crate::{gpu::R, pack::{Lod, Mesh, Meshlet, Pack, Vertex}};
 
 /// Leaf cards per cluster; a cluster holds 64 vertices.
 const CARDS: usize = 16;
@@ -55,6 +55,58 @@ pub fn fuller(pack: &mut Pack) -> R<()> {
         pack.meshes[k as usize] = mesh;
     }
     let table = pack.meshes.clone(); pack.replace(0, bytemuck::cast_slice(&table)); pack.replace(1, bytemuck::cast_slice(&lets)); pack.replace(2, bytemuck::cast_slice(&verts)); Ok(())
+}
+
+/// Names of the hedge pieces: a metre of hedge in three shapes, and its rounded end.
+pub const HEDGE: [&str; 4] = ["hedge_0", "hedge_1", "hedge_2", "hedge_end"];
+/// How far the end of a hedge reaches (metres).
+pub const HEDGE_END: f32 = 0.30;
+/// The surface of a hedge piece at `x` metres along it and at `t` from 0 (foot of one side) over the top to 1 (foot of the other), drawn in by `inset`.
+fn clipped(piece: usize, x: f32, t: f32, inset: f32) -> [f32; 3] {
+    let a = std::f32::consts::PI * (1.0 - t); let (s, c) = a.sin_cos(); let square = |v: f32| v.abs().powf(0.42).copysign(v); let k = piece as f32 * 2.1; let tau = std::f32::consts::TAU;
+    // Neighbours meet where nothing bulges.
+    let wave = if piece < 3 { (std::f32::consts::PI * x).sin().powi(2) } else { 0.0 }; let bulge = 0.028 * wave * ((tau * 1.3 * x + 7.0 * t + k).sin() + 0.7 * (tau * 2.6 * x - 11.0 * t + 2.0 * k).sin());
+    let (wide, high) = if piece < 3 { (1.0, 1.0) } else { let r = (1.0 - (x / HEDGE_END).min(1.0).powi(2)).max(0.0).sqrt(); (r, 0.86 + 0.14 * r) };
+    [x, square(c) * (0.33 + bulge - inset) * wide, -0.30 + square(s) * ((1.24 + bulge) * high - inset)]
+}
+/// Grows hedges out of the sprigs of a tree: a dark body with a thick coat of leaves. Without a tree that has plain leaf cards nothing changes.
+pub fn hedges(pack: &mut Pack) -> R<()> {
+    let (Some(tree), Ok(grass)) = (["tree_camphor", "tree_linden"].iter().find_map(|n| pack.mesh(n).ok()), pack.mesh("box_grass_sparse_grass")) else { return Ok(()) };
+    let lod = pack.meshes[tree as usize].lods[1]; let (lets, verts): (&[Meshlet], &[Vertex]) = (bytemuck::cast_slice(pack.section(1)), bytemuck::cast_slice(pack.section(2)));
+    let Some(from) = lets[lod.first as usize..][..lod.count as usize].iter().find(|m| pack.materials()[m.material as usize].flags & 1 != 0 && m.counts & 255 == 4 * CARDS as u32) else { return Ok(()) };
+    // The picture holds four sprigs; a card is the outline of one: where its corners are across and up, and in the picture.
+    let sprigs: Vec<[[f32; 4]; 4]> = verts[from.verts as usize..][..4 * CARDS].chunks_exact(4).map(|c| { let uv: [[f32; 2]; 4] = std::array::from_fn(|i| std::array::from_fn(|a| from.uv[a] + from.uv[a + 2] * c[i].uv[a] as f32 / 65535.0)); let cell: [f32; 2] = std::array::from_fn(|a| (uv.iter().map(|v| v[a]).sum::<f32>() * 0.5).floor()); uv.map(|v| [v[0] * 2.0 - cell[0] - 0.5, cell[1] + 1.0 - v[1] * 2.0, v[0], v[1]]) }).collect();
+    let (mut leaf, mut body) = (pack.materials()[from.material as usize], pack.materials()[pack.material(grass) as usize]); let class = leaf.class; body.class = class; for (t, k) in leaf.tint.iter_mut().zip([0.80, 0.78, 0.66]) { *t *= k } for (t, k) in body.tint.iter_mut().zip([0.13, 0.23, 0.07]) { *t = k }
+    let first = pack.add_materials(&[leaf, body]); let (mut meshes, mut lets, mut verts, mut tris) = (vec![], vec![], Vec::<Vertex>::new(), Vec::<u32>::new());
+    for (piece, name) in HEDGE.iter().enumerate() {
+        let long = if piece < 3 { 1.0 } else { HEDGE_END }; let mut dice = Dice(0x4ed6e + piece as u32); let (lo, ext) = ([-0.2, -0.55, -0.40], [long + 0.4, 1.10, 1.60]); let mid: [f32; 3] = std::array::from_fn(|a| lo[a] + 0.5 * ext[a]); let far = ext.iter().map(|e| e * e).sum::<f32>().sqrt() * 0.5;
+        let mut mesh = Mesh { name: [0; 32], sphere: [mid[0], mid[1], mid[2], far], lo: [lo[0], lo[1], lo[2], 5.0], ext: [ext[0], ext[1], ext[2], 0.0], lods: Default::default() }; mesh.name[..name.len()].copy_from_slice(name.as_bytes());
+        let facing = |x: f32, t: f32, inset: f32| { let e = 0.01; let d = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] { std::array::from_fn(|i| b[i] - a[i]) }; let (u, v) = (d(clipped(piece, x - e, t, inset), clipped(piece, x + e, t, inset)), d(clipped(piece, x, (t - e).max(0.0), inset), clipped(piece, x, (t + e).min(1.0), inset))); unit([v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]].map(|c| -c)) };
+        // Places above the ground, evenly spread around the outline.
+        let ring: Vec<f32> = { let q: Vec<_> = (0..=2000).map(|i| (i as f32 / 2000.0, clipped(0, 0.0, i as f32 / 2000.0, 0.0))).collect(); let mut way = vec![0.0f32]; for w in q.windows(2) { way.push(way[way.len() - 1] + (w[1].1[1] - w[0].1[1]).hypot(w[1].1[2] - w[0].1[2])) } let all = way[2000]; (0..512).map(|i| { let k = way.partition_point(|v| *v < all * i as f32 / 512.0).min(2000); q[k] }).filter(|(_, p)| p[2] > 0.0).map(|(t, _)| t).collect() }; let around = &ring;
+        // Every level keeps the first so many of these, and makes them larger.
+        let full = (960.0 * if piece < 3 { 1.0 } else { 0.42 }) as usize; let spots: Vec<_> = (0..full).map(|_| { let (x, u) = (long * (0.5 + 0.5 * dice.next()), 0.5 + 0.5 * dice.next()); let t = around[((u * around.len() as f32) as usize).min(around.len() - 1)]; (x, t, dice.ball(), dice.next(), sprigs[((dice.next() * 0.5 + 0.5) * CARDS as f32) as usize % CARDS]) }).collect();
+        for (level, (err, share, rows, along)) in [(0.0, 1.0, 14usize, 4usize), (0.012, 0.5, 10, 3), (0.035, 0.22, 8, 2), (0.09, 0.08, 6, 1), (0.25, 0.03, 6, 1)].into_iter().enumerate() {
+            let start = lets.len() as u32; let mut total = 0;
+            let mut store = |out: &[([f32; 3], [f32; 3], [f32; 2])], t: &[[u32; 3]], material: u32| {
+                let (mut a, mut z) = ([f32::MAX; 3], [f32::MIN; 3]); for (q, ..) in out { for i in 0..3 { a[i] = a[i].min(q[i]); z[i] = z[i].max(q[i]) } } let c: [f32; 3] = std::array::from_fn(|i| (a[i] + z[i]) * 0.5); let r = out.iter().map(|(q, ..)| (0..3).map(|i| (q[i] - c[i]).powi(2)).sum::<f32>().sqrt()).fold(0.0, f32::max) * 1.0001 + 1e-4;
+                lets.push(Meshlet { sphere: [c[0], c[1], c[2], r], cone: [0.0, 0.0, 1.0, 1.0], uv: [0.0, 0.0, 1.0, 1.0], verts: verts.len() as u32, tris: tris.len() as u32, counts: out.len() as u32 | (t.len() as u32) << 8, material });
+                verts.extend(out.iter().map(|(p, n, uv)| Vertex { p: std::array::from_fn(|a| ((p[a] - lo[a]) / ext[a] * 65535.0).round().clamp(0.0, 65535.0) as u16), n: packed(*n), uv: uv.map(|v| (v * 65535.0).round().clamp(0.0, 65535.0) as u16), pad: 0 })); tris.extend(t.iter().map(|t| t[0] | t[1] << 8 | t[2] << 16)); total += t.len() as u32 };
+            let along = if piece < 3 { along } else { along.max(2) }; let inset = 0.055; let grid: Vec<_> = (0..=along).flat_map(|i| (0..rows).map(move |j| (long * i as f32 / along as f32, j as f32 / (rows - 1) as f32))).map(|(x, t)| (clipped(piece, x, t, inset), facing(x.min(long * 0.97), t, inset), [x, t])).collect();
+            for i in 0..along { let part = &grid[i * rows..(i + 2) * rows]; let r = rows as u32; let t: Vec<[u32; 3]> = (0..r - 1).flat_map(|j| [[j, j + r, j + r + 1], [j, j + r + 1, j + 1]]).collect(); store(part, &t, first + 1) }
+            let mut cards: Vec<(f32, [([f32; 3], [f32; 3], [f32; 2]); 4])> = spots[..(full as f32 * share) as usize].iter().map(|(x, t, ball, turn, sprig)| {
+                let p = clipped(piece, *x, *t, 0.06); let n = facing(*x, *t, 0.0); let size = 0.20 * (1.0 + 0.25 * turn) * f32::powf(share, -0.42);
+                // Sprigs grow outwards and up, and lie half against the hedge.
+                let up = unit(std::array::from_fn(|a| 0.55 * n[a] + 0.95 * ball[a] + if a == 2 { 0.35 } else { 0.0 })); let face = unit(std::array::from_fn(|a| n[a] + 0.55 * ball[(a + 1) % 3])); let side = unit([up[1] * face[2] - up[2] * face[1], up[2] * face[0] - up[0] * face[2], up[0] * face[1] - up[1] * face[0]]);
+                let shade = unit(std::array::from_fn(|a| n[a] + 0.35 * ball[a] + if a == 2 { 0.15 } else { 0.0 })); let along = if level < 2 { x + 0.2 * t } else { *x };
+                (along, sprig.map(|s| (std::array::from_fn(|a| { let v = p[a] + size * (up[a] * (s[1] - 0.35) + side[a] * s[0]); v.clamp(lo[a], lo[a] + ext[a]) }), shade, [s[2], s[3]])))
+            }).collect(); cards.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for group in cards.chunks(CARDS) { let out: Vec<_> = group.iter().flat_map(|c| c.1).collect(); let t: Vec<[u32; 3]> = (0..group.len() as u32).flat_map(|k| [[4 * k, 4 * k + 1, 4 * k + 3], [4 * k, 4 * k + 3, 4 * k + 2]]).collect(); store(&out, &t, first) }
+            mesh.lods[level] = Lod { first: start, count: lets.len() as u32 - start, err, tris: total };
+        }
+        meshes.push(mesh);
+    }
+    pack.extend(&meshes, &lets, &verts, &tris); Ok(())
 }
 
 #[cfg(test)] mod tests {

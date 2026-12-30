@@ -54,9 +54,13 @@ unsafe extern "system" fn on(h: H, m: u32, w: usize, l: isize) -> isize {
 const STYLE: u32 = 0x10CF_0000;
 /// Height of the letters on a picture that is `ht` pixels high.
 fn letters(ht: usize) -> i32 { (ht as i32 / 56).max(13) }
+/// Memory for a picture, and letters that fit it.
+fn canvas(w: usize, ht: usize) -> Result<(H, H, [H; 2], *mut u32), String> { unsafe {
+    let dc = CreateCompatibleDC(null_mut()); let b = Bitmap { size: 40, w: w as i32, h: -(ht as i32), planes: 1, bits: 32, compression: 0, bytes: 0, x: 0, y: 0, used: 0, important: 0, colour: 0 }; let mut bits = null_mut(); let bmp = CreateDIBSection(dc, &b, 0, &mut bits, null_mut(), 0); if bmp.is_null() { DeleteDC(dc); return Err("not enough memory for the picture".into()) }
+    SelectObject(dc, bmp); let fonts = [400, 600].map(|weight| CreateFontW(-letters(ht), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, wide("Segoe UI").as_ptr())); SetBkMode(dc, 1); Ok((dc, bmp, fonts, bits as *mut u32)) } }
 pub struct Window { h: H, dc: H, bmp: H, /** Normal and bold. */ fonts: [H; 2], bits: *mut u32, pub w: usize, pub ht: usize, full: Option<Placement> }
 impl Window {
-    /// A window for pictures of `w` x `ht` pixels. The window can be resized, the picture is scaled to fit.
+    /// A window for pictures of `w` x `ht` pixels. The picture is scaled to fit; see `room` and `resize`.
     pub fn new(title: &str, w: usize, ht: usize) -> Result<Window, String> { unsafe {
         SetProcessDpiAwarenessContext(-4); let inst = GetModuleHandleW(std::ptr::null()); let name = wide("streetloom");
         let c = Class { size: size_of::<Class>() as u32, style: 3, proc: on, extra: 0, wextra: 0, inst, icon: null_mut(), cursor: LoadCursorW(null_mut(), 32512), brush: null_mut(), menu: std::ptr::null(), name: name.as_ptr(), small: null_mut() }; RegisterClassExW(&c);
@@ -64,8 +68,11 @@ impl Window {
         // As large as the picture if the screen has room for it.
         let mut m = Monitor { size: size_of::<Monitor>() as u32, all: Rect::default(), work: Rect::default(), flags: 0 }; GetMonitorInfoW(MonitorFromWindow(h, 2), &mut m); let mut e = Rect::default(); AdjustWindowRectExForDpi(&mut e, STYLE, 0, 0, GetDpiForWindow(h)); let (fx, fy) = (e.r - e.l, e.b - e.t); let (rw, rh) = (m.work.r - m.work.l, m.work.b - m.work.t);
         let k = (((rw - fx) as f64 * 0.95) / w as f64).min(((rh - fy) as f64 * 0.95) / ht as f64).min(1.0); let (cw, ch) = ((w as f64 * k) as i32 + fx, (ht as f64 * k) as i32 + fy); SetWindowPos(h, null_mut(), m.work.l + (rw - cw) / 2, m.work.t + (rh - ch) / 2, cw, ch, 4); DragAcceptFiles(h, 1); ShowWindow(h, 5);
-        let dc = CreateCompatibleDC(null_mut()); let b = Bitmap { size: 40, w: w as i32, h: -(ht as i32), planes: 1, bits: 32, compression: 0, bytes: 0, x: 0, y: 0, used: 0, important: 0, colour: 0 }; let mut bits = null_mut(); let bmp = CreateDIBSection(dc, &b, 0, &mut bits, null_mut(), 0); if bmp.is_null() { return Err("not enough memory for the picture".into()) }
-        SelectObject(dc, bmp); let fonts = [400, 600].map(|weight| CreateFontW(-letters(ht), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, wide("Segoe UI").as_ptr())); SetBkMode(dc, 1); Ok(Window { h, dc, bmp, fonts, bits: bits as *mut u32, w, ht, full: None }) } }
+let (dc, bmp, fonts, bits) = canvas(w, ht)?; Ok(Window { h, dc, bmp, fonts, bits, w, ht, full: None }) } }
+    /// Room for the picture in the window, in pixels of the screen. Nothing while the window is minimized.
+    pub fn room(&self) -> Option<(usize, usize)> { let mut r = Rect::default(); unsafe { GetClientRect(self.h, &mut r); } (r.r >= 320 && r.b >= 180).then_some((r.r as usize, r.b as usize)) }
+    /// Changes how many pixels the picture has.
+    pub fn resize(&mut self, w: usize, ht: usize) -> Result<(), String> { let (dc, bmp, fonts, bits) = canvas(w, ht)?; unsafe { DeleteDC(self.dc); DeleteObject(self.bmp); for f in self.fonts { DeleteObject(f); } } (self.dc, self.bmp, self.fonts, self.bits, self.w, self.ht) = (dc, bmp, fonts, bits, w, ht); Ok(()) }
     /// Handles what Windows has sent and says what the user did.
     pub fn input<T>(&self, f: impl FnOnce(&mut Input) -> T) -> T { unsafe { let mut m: Msg = std::mem::zeroed(); while PeekMessageW(&mut m, null_mut(), 0, 0, 1) != 0 { TranslateMessage(&m); DispatchMessageW(&m); } }
         IN.with(|i| { let mut i = i.borrow_mut(); let (k, x, y) = self.place(); let there = |p: [i32; 2]| [((p[0] - x) as f64 / k) as i32, ((p[1] - y) as f64 / k) as i32]; i.mouse = there(i.at); i.click = i.click.map(there); let r = f(&mut i); i.hit.clear(); (i.moved, i.click) = (false, None); (i.drag, i.wheel, i.dropped) = ([0; 2], 0, None); r }) }

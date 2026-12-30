@@ -20,7 +20,8 @@ NAV = [("Get started", ["introduction", "installation", "quickstart", "concepts"
        ("Sensors", ["cameras", "lidar-radar", "rigs", "voxels", "neural-rendering", "control-signals"]),
        ("World", ["maps", "traffic", "scenarios", "weather", "driving", "what-if"]),
        ("Drivers", ["reinforcement-learning", "find-failures", "recording", "performance"]),
-       ("Data and models", ["datasets", "models", "pytorch", "mmdetection3d", "model-formats"]),
+       ("Data and labels", ["datasets", "labels", "hard-cases", "check-labels", "hd-maps", "motion", "standards"]),
+       ("Networks", ["models", "pytorch", "mmdetection3d", "model-formats"]),
        ("Reference", ["api", "observations", "settings", "protocol", "live-window", "limits", "changelog", "license"])]
 REPO = "https://github.com/anhduckkzz/streetloom"; SITE = "https://anhduckkzz.github.io/streetloom"
 esc = html.escape
@@ -59,13 +60,22 @@ def auto_settings():
     return f'<div class="table"><table><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 def auto_api():
     import streetloom
-    from streetloom import assets, branching, config, control, cameras, dataset, models, neural, osm, plugins, remote, replay, scenario, torch_data, voxel, rigs
+    from streetloom import assets, branching, config, control, cameras, dataset, models, neural, osm, plugins, remote, replay, scenario, torch_data, voxel, rigs, hard, quality, hdmap, roads, pointmap, motion, openscenario, opencrg, openlabel
     import importlib; finder = importlib.import_module("streetloom.search")
-    parts = [("streetloom", "The environment", [("make", streetloom.make)] + [(f"Env.{n}", getattr(streetloom.Env, n)) for n in ("reset", "step", "set_weather", "world", "lanes", "save", "restore", "branch", "what_if", "record", "stop_recording", "stats", "close")] + [("connect", remote.connect)]),
+    parts = [("streetloom", "The environment", [("make", streetloom.make)] + [(f"Env.{n}", getattr(streetloom.Env, n)) for n in ("reset", "step", "fly_to", "look", "set_weather", "set_paint", "worn", "world", "lanes", "save", "restore", "branch", "what_if", "record", "stop_recording", "stats", "close")] + [("connect", remote.connect)]),
              ("streetloom.scenario", "Worlds and actors", [(f"World.{n}", getattr(scenario.World, n)) for n in ("car", "person", "cars", "people", "point", "slippery", "clear", "when")] + [(f"Actor.{n}", getattr(scenario.Actor, n)) for n in ("hide", "release")] + [(f"Car.{n}", getattr(scenario.Car, n)) for n in ("tune", "brake", "go_on", "change_lane", "set_speed", "drive_to", "put", "fall")] + [(f"Person.{n}", getattr(scenario.Person, n)) for n in ("walk", "fall")] + [(f"Ego.{n}", getattr(scenario.Ego, n)) for n in ("place", "drive_to", "set_speed")] + [("pick", scenario.pick), ("Score", scenario.Score)]),
              ("streetloom.branching", "Moments and outcomes", [("Outcome", branching.Outcome), ("Moment", branching.Moment)]),
              ("streetloom.search", "Finding failures", [("search", finder.search), ("Report", finder.Report)] + [(f"Report.{n}", getattr(finder.Report, n)) for n in ("replay", "before", "video", "save", "load")] + [("Failure", finder.Failure)]),
              ("streetloom.dataset", "Datasets", [("Dataset", dataset.Dataset), ("Dataset.step", dataset.Dataset.step), ("Frames", dataset.Frames), ("Frames.find", dataset.Frames.find)]),
+             ("streetloom.hard", "Hard cases", [("generate", hard.generate), ("cases", hard.cases), ("Case", hard.Case)]),
+             ("streetloom.quality", "Checking labels", [(n, getattr(quality, n)) for n in ("compare", "load", "load_results", "masks", "lanes", "tracks", "maps", "chamfer", "spoil")] + [(f"Report.{n}", getattr(quality.Report, n)) for n in ("passes", "worst", "draw")]),
+             ("streetloom.hdmap", "HD maps", [("Map", hdmap.Map)] + [(f"Map.{n}", getattr(hdmap.Map, n)) for n in ("around", "near", "edges", "lights_of", "color", "shows", "save", "load")] + [("topology", hdmap.topology)]),
+             ("streetloom.roads", "Lanes and paint in pictures", [(n, getattr(roads, n)) for n in ("mark_image", "lane_image", "drivable", "lane_lines", "detect", "see", "own_lane", "reachable")]),
+             ("streetloom.pointmap", "Point cloud maps", [("build", pointmap.build), ("PointMap", pointmap.PointMap)] + [(f"PointMap.{n}", getattr(pointmap.PointMap, n)) for n in ("thin", "save", "top")] + [("Top.save", pointmap.Top.save)]),
+             ("streetloom.motion", "Recorded drives", [("record", motion.record), ("save", motion.save), ("Drive", motion.Drive), ("Track", motion.Track), ("Recorder", motion.Recorder)]),
+             ("streetloom.openscenario", "OpenSCENARIO", [("load", openscenario.load), ("Scenario", openscenario.Scenario)]),
+             ("streetloom.opencrg", "OpenCRG", [("surface", opencrg.surface), ("write", opencrg.write), ("read", opencrg.read), ("Grid", opencrg.Grid), ("Grid.height", opencrg.Grid.height)]),
+             ("streetloom.openlabel", "OpenLABEL", [("read", openlabel.read), ("Labels", openlabel.Labels), ("Labels.boxes", openlabel.Labels.boxes)]),
              ("streetloom.torch_data", "PyTorch", [("Files", torch_data.Files), ("Live", torch_data.Live), ("collate", torch_data.collate)]),
              ("streetloom.models", "Networks from files", [("load", models.load), ("export", models.export), ("pictures", models.pictures)]),
              ("streetloom.plugins", "Plugins", [("register", plugins.register), ("unregister", plugins.unregister), ("load", plugins.load), ("names", plugins.names), ("get", plugins.get), ("catalog", plugins.catalog)]),
@@ -96,7 +106,7 @@ def auto_commands():
     import contextlib, io
     from streetloom import cli
     out = []; os.environ["COLUMNS"] = "92"
-    for c in ("doctor", "download", "names", "init", "run", "render", "convert", "dataset make", "dataset find", "search", "replay", "export", "serve", "mcp"):
+    for c in ("doctor", "download", "names", "init", "run", "render", "convert", "map", "motion", "dataset make", "dataset find", "check", "search", "replay", "export", "serve", "mcp"):
         b = io.StringIO()
         with contextlib.redirect_stdout(b), contextlib.suppress(SystemExit): cli.main([*c.split(), "--help"])
         t = b.getvalue().replace("python -m streetloom.dataset", "streetloom dataset").strip(); out.append(f'<h3 id="{slug(c)}"><code>streetloom {c}</code></h3>{code("text", t)}')
