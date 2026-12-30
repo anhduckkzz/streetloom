@@ -6,6 +6,8 @@ var net=navigator.connection||{},av1=document.createElement("video").canPlayType
 function reel(n){return "assets/video/"+n+(wide?"_wide":"")+".mp4"}
 addEventListener("error",function(e){var v=e.target;if(v.tagName==="VIDEO"&&/_wide/.test(v.src)){wide=false;v.src=v.src.replace("_wide","");v.load();if(!v.paused||v.classList.contains("now"))play(v)}},true);
 function play(v){if(!v.getAttribute("src")&&v.dataset.film)v.src=reel(v.dataset.film);var p=v.play();if(p)p.catch(function(){})}
+/* the artifact viewer blocks downloads from the page itself, so there the files come from the website */
+if(/claude/.test(location.hostname))all(".take").forEach(function(a){a.href="https://anhduckkzz.github.io/streetloom/"+a.getAttribute("href");a.target="_blank";a.rel="noopener"});
 /* the bar at the top turns to paper once the film is behind it */
 var bar=$(".top"),paper=[".sheet",".atlas",".seat",".formats",".whatif",".build",".speed"].map(function(s){return $(s)});
 var night=[".rig",".scenes",".ways-in",".install"].map(function(s){return $(s)});
