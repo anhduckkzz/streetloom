@@ -5,7 +5,7 @@ use ash::vk;
 /// `rounds` times about one million random footprints.
 pub fn run(rounds: u32) -> R<bool> { unsafe {
     use vk::{BufferUsageFlags as U, DescriptorType as T, ImageLayout as L, MemoryPropertyFlags as M};
-    let g = Gpu::new(false, true)?; let d = &g.dev; let ca = vk::ImageAspectFlags::COLOR; let (size, mips) = (2048u32, 12u32); let mk = |s, m| g.image_mips(s, s, m, vk::Format::R32_SFLOAT, vk::ImageUsageFlags::TRANSFER_DST, ca); let (img, small) = (mk(size, mips)?, mk(size >> 3, mips - 3)?);
+    let g = Gpu::new(false)?; let d = &g.dev; let ca = vk::ImageAspectFlags::COLOR; let (size, mips) = (2048u32, 12u32); let mk = |s, m| g.image_mips(s, s, m, vk::Format::R32_SFLOAT, vk::ImageUsageFlags::TRANSFER_DST, ca); let (img, small) = (mk(size, mips)?, mk(size >> 3, mips - 3)?);
     let smp = d.create_sampler(&vk::SamplerCreateInfo::default().mag_filter(vk::Filter::LINEAR).min_filter(vk::Filter::LINEAR).mipmap_mode(vk::SamplerMipmapMode::LINEAR).anisotropy_enable(true).max_anisotropy(16.0).max_lod(16.0), None)?; // as in street.rs
     let out = g.buffer(256, U::STORAGE_BUFFER, &[M::HOST_VISIBLE | M::HOST_COHERENT])?; out.slice::<u32>(64).fill(0);
     let kinds = [T::COMBINED_IMAGE_SAMPLER, T::STORAGE_BUFFER, T::COMBINED_IMAGE_SAMPLER]; let binds: Vec<_> = kinds.iter().enumerate().map(|(i, t)| vk::DescriptorSetLayoutBinding::default().binding(i as u32).descriptor_type(*t).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE)).collect();

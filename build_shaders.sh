@@ -1,9 +1,7 @@
 #!/bin/sh
 # Rebuilds shaders/*.spv, all at the same time. Needs glslangValidator (package glslang-tools, or the Vulkan SDK on Windows).
-cd "$(dirname "$0")/shaders" || exit 1
+cd "$(dirname "$0")/shaders/street" || exit 1
 jobs=""; g() { glslangValidator --quiet --target-env vulkan1.3 "$@" & jobs="$jobs $!"; }
-for s in cull.comp scan.comp emit.comp box.vert vis.frag resolve.comp; do g "$s" -o "$s.spv"; done
-cd street || exit 1
 for s in inst_cull.comp scan.comp inst_emit.comp lod.comp cl_cull.comp cl_emit.comp cluster.mesh occluder.mesh hzb.comp opaque.frag masked.frag ao.comp need.comp shade.comp lidar.comp voxel.comp probe.comp expose.comp glow.comp optics.comp jpeg.comp bounce.comp calm.comp; do g "$s" -o "$s.spv"; done
 g -DDEPTH_PASS masked.frag -o masked_depth.frag.spv
 g -DLENS need.comp -o need_lens.comp.spv

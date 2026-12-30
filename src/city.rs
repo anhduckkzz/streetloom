@@ -29,7 +29,7 @@ impl Tile<'_> {
     pub fn pick(&mut self, v: &[u32]) -> u32 { v[self.r.below(v.len())] }
     /// Box from its centre in the tile, bottom and size.
     fn slab(&mut self, x: f64, y: f64, z0: f64, s: [f64; 3], mesh: u32, id: u32) { self.slab_at(x, y, z0, s, 0.0, mesh, id) }
-    pub fn slab_at(&mut self, x: f64, y: f64, z0: f64, s: [f64; 3], turn: f64, mesh: u32, id: u32) { let mut i = scene::make_box([self.o[0] + x, self.o[1] + y, self.up + z0 + s[2] * 0.5], s, turn, scene::Mat::Road, id); (i.mesh, i.material) = (mesh, id); self.out.instances.push(i) }
+    pub fn slab_at(&mut self, x: f64, y: f64, z0: f64, s: [f64; 3], turn: f64, mesh: u32, id: u32) { let mut i = scene::make_box([self.o[0] + x, self.o[1] + y, self.up + z0 + s[2] * 0.5], s, turn, id); (i.mesh, i.material) = (mesh, id); self.out.instances.push(i) }
     pub fn put(&mut self, x: f64, y: f64, z: f64, s: f64, yaw: f64, mesh: u32, id: u32) { self.out.instances.push(scene::place([self.o[0] + x, self.o[1] + y, self.up + z], s, yaw, mesh, id)) }
     /// Street-side frame of block side `sd`: `a` runs along the kerb, `d` from the kerb into the block.
     fn at(&self, sd: usize, a: f64, d: f64) -> (f64, f64) { match sd { FREE => { let (s, c) = self.front[2].sin_cos(); let d = d - WALK; (self.front[0] + c * a - s * d, self.front[1] + s * a + c * d) } 0 => (ROAD + a, ROAD + d), 1 => (TILE - d, ROAD + a), 2 => (TILE - a, TILE - d), _ => (ROAD + d, TILE - a) } }

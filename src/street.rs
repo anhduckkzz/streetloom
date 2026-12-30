@@ -1,75 +1,7 @@
-//! Street scene with real meshes, textures and shadows. Same idea as the box benchmark: every camera is drawn by one
-//! pass, and RGB, depth, semantics and instance ids all come from that pass.
-use crate::{bounce, city::{Light, Scene}, eyes::{self, Eye, EyeCfg, Film, Group, Plan, Pose}, gpu::*, lens, lidar::{Lidar, Ranger, Voxels}, pack::*, scene::{self, Instance, Rng, Traffic, NEAR, ROAD, TILE}, stream::{Load, Stream, MIB}};
+//! The renderer: real meshes, textures and shadows. Every camera is drawn by one pass, and RGB, depth, semantics and instance ids all come from that pass.
+use crate::{bounce, city::{Light, Scene}, eyes::{self, Eye, EyeCfg, Film, Group, Plan, Pose}, gpu::*, lens, lidar::{Lidar, Ranger, Voxels}, pack::*, scene::{self, Instance, NEAR, TILE}, stream::{Load, Stream, MIB}};
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
-
-// ---------- the city ----------
-/// The first street scene (assets/street.lsp), kept as a benchmark.
-pub struct Street { pub scene: Scene, pub car: u32 }
-impl Street {
-    pub fn new(p: &Pack, side: usize, trees: bool, seed: u64) -> R<Street> {
-        let m = |n: &str| p.mesh(n);
-        let (asphalt, walk, grass, roof, plaster, brick, kerb, line) = (m("box_asphalt_02")?, m("box_concrete_pavement")?, m("box_leafy_grass")?, m("box_bitumen")?, m("box_concrete_wall_008")?, m("box_brown_brick_02")?, m("box_kerb")?, m("box_paint_line")?);
-        let apt_g = [m("apt_g_window")?, m("apt_g_double")?, m("apt_g_window")?, m("apt_g_door")?]; let apt = [m("apt_large")?, m("apt_double")?, m("apt_small")?, m("apt_plain")?];
-        let fac_g = [m("fac_g_window")?, m("fac_g_double")?, m("fac_g_window")?, m("fac_g_door")?]; let fac = [m("fac_large")?, m("fac_double")?, m("fac_medium")?, m("fac_large")?];
-        let (apt_wall, apt_crown, apt_pier, fac_wall, fac_crown, fac_pier) = (m("apt_wall")?, m("apt_crown")?, m("apt_pier")?, m("fac_wall")?, m("fac_crown")?, m("fac_pier")?);
-        let (lamp, hydrant, trash, util1, util2, bag, bench, manhole, aircon, tree, covered, car, barrier) = (m("lamp")?, m("hydrant")?, m("trash_can")?, m("utility_1")?, m("utility_2")?, m("trashbag")?, m("bench")?, m("manhole")?, m("aircon")?, m("tree")?, m("covered_car")?, m("sedan")?, m("barrier")?);
-        let (mut v, mut obj) = (vec![], 1u32);
-        let q = std::f64::consts::FRAC_PI_2;
-        for ty in 0..side { for tx in 0..side {
-            let mut r = Rng::new(seed ^ ((tx as u64) << 32 | ty as u64).wrapping_mul(0xD6E8FEB86659FD93));
-            let (ox, oy) = (tx as f64 * TILE, ty as f64 * TILE);
-            let mut id = || { let o = obj; obj += 1; o };
-            let bx = |c: [f64; 3], z0: f64, s: [f64; 3], mesh: u32, seed: u32, o: u32| { let mut i = scene::make_box([ox + c[0], oy + c[1], z0 + s[2] * 0.5], s, 0.0, scene::Mat::Road, o); (i.mesh, i.material) = (mesh, seed); i };
-            let mut flat = |x: f64, y: f64, z0: f64, s: [f64; 3], mesh: u32, o: u32| v.push(bx([x, y, 0.0], z0, s, mesh, o, o));
-            // Ground, markings, kerbs. Tops: road 0, markings 0.005, pavement 0.15.
-            let (b0, b1) = (ROAD, TILE); let mid = (b0 + b1) * 0.5; let len = b1 - b0;
-            flat(TILE / 2.0, ROAD / 2.0, -0.5, [TILE, ROAD, 0.5], asphalt, id()); flat(ROAD / 2.0, mid, -0.5, [ROAD, len, 0.5], asphalt, id());
-            flat(mid, mid, -0.4, [len - 7.2, len - 7.2, 0.52], grass, id());
-            for (x, y, s) in [(mid, b0 + 1.9, [len, 3.4, 0.55]), (mid, b1 - 1.9, [len, 3.4, 0.55]), (b0 + 1.9, mid, [3.4, len - 7.2, 0.55]), (b1 - 1.9, mid, [3.4, len - 7.2, 0.55])] { flat(x, y, -0.4, s, walk, id()) }
-            let k = id(); for (x, y, s) in [(mid, b0 + 0.1, [len, 0.2, 0.57]), (mid, b1 - 0.1, [len, 0.2, 0.57]), (b0 + 0.1, mid, [0.2, len - 0.4, 0.57]), (b1 - 0.1, mid, [0.2, len - 0.4, 0.57])] { flat(x, y, -0.4, s, kerb, k) }
-            for k in 0..13 { let a = ROAD + 8.0 + k as f64 * 8.0; if a > TILE - 6.0 { break }
-                for l in [2.0, 5.5, 8.9, 9.1, 12.5, 16.0] { let n = if (l - 9.0f64).abs() < 0.2 { 8.0 } else { 3.0 }; let o = id(); flat(a, l, -0.02, [n, 0.12, 0.025], line, o); flat(l, a, -0.02, [0.12, n, 0.025], line, o); } }
-            for s in [ROAD + 2.4, TILE - 2.4] { let o = id(); for k in 0..14 { let a = 1.3 + k as f64 * 1.18; flat(s, a, -0.02, [3.0, 0.5, 0.025], line, o); flat(a, s, -0.02, [0.5, 3.0, 0.025], line, o); } }
-            // Four street walls of 3 m facade modules, split into buildings.
-            for sd in 0..4 {
-                let (inner, n) = (b0 + 3.6, 34usize); let margin = (len - 7.2 - n as f64 * 3.0) / 2.0;
-                // Along the wall `a`, into the block `d`; the module front looks towards the street.
-                let at = |a: f64, d: f64| match sd { 0 => (inner + a, inner + d), 1 => (b1 - 3.6 - d, inner + a), 2 => (b1 - 3.6 - a, b1 - 3.6 - d), _ => (inner + d, b1 - 3.6 - a) };
-                let yaw = sd as f64 * q; let mut k = 0;
-                while k < n {
-                    let mut w = 4 + r.below(5); if n - k < w + 4 { w = n - k }
-                    let (o, brickish, floors) = (id(), r.f() < 0.4, if r.f() < 0.15 { 9 + r.below(3) } else { 4 + r.below(4) }); let (door, ac, base) = (r.below(w), r.f() < 0.4, 0.12);
-                    let (g, u, wall, crown, pier) = if brickish { (fac_g, fac, fac_wall, fac_crown, fac_pier) } else { (apt_g, apt, apt_wall, apt_crown, apt_pier) }; let (gk, uk) = (r.below(3), r.below(4));
-                    let mut put = |a: f64, d: f64, z: f64, y: f64, mesh: u32| { let (x, yy) = at(margin + a, d); let mut i = scene::place([ox + x, oy + yy, z], 1.0, yaw + y, mesh, o); i.material = o; v.push(i) };
-                    for c in 0..w { let a = (k + c) as f64 * 3.0 + 3.0;
-                        for f in 0..floors { let z = base + f as f64 * 3.0;
-                            let mesh = if f == 0 { if c == door { g[3] } else { g[gk] } } else if (c == 0 || c == w - 1) && w > 5 { wall } else { u[(uk + (c % 3 == 1) as usize) % 4] }; put(a, 0.0, z, 0.0, mesh);
-                            if ac && f > 0 && mesh != wall && r.f() < 0.25 { put(a - 0.45, -0.2, z + 0.35, 0.0, aircon) }
-                            if c == 0 { put(a - 3.0 + 0.16, 0.0, z, 0.0, pier) } if c == w - 1 { put(a - 0.16, 0.0, z, 0.0, pier) } }
-                        put(a, 0.0, base + floors as f64 * 3.0, 0.0, crown); }
-                    // The body behind the facade: visible where a neighbour is lower.
-                    let (h, wide, deep) = (floors as f64 * 3.0 + if brickish { 0.25 } else { 0.6 }, w as f64 * 3.0, 12.0); let (cx, cy) = at(margin + k as f64 * 3.0 + wide / 2.0, 0.3 + deep / 2.0); let (sx, sy) = if sd % 2 == 0 { (wide - 0.04, deep) } else { (deep, wide - 0.04) };
-                    v.push(bx([cx, cy, 0.0], base - 0.3, [sx, sy, h + 0.3], if brickish { brick } else { plaster }, o, o)); v.push(bx([cx, cy, 0.0], base + h, [sx - 0.5, sy - 0.5, 0.06], roof, o, o));
-                    if r.f() < 0.6 { let (cx, cy) = at(margin + k as f64 * 3.0 + wide * r.range(0.3, 0.7), 6.0); v.push(bx([cx, cy, 0.0], base + h, [3.4, 3.0, 2.5], plaster, o, o)) }
-                    k += w;
-                }
-                // Pavement furniture and parked cars.
-                let kerbside = |a: f64, d: f64| at(a - 3.6, d - 3.6); let z = 0.15;
-                let mut prop = |a: f64, d: f64, z: f64, s: f64, y: f64, mesh: u32, o: u32| { let (x, yy) = kerbside(a, d); v.push(scene::place([ox + x, oy + yy, z], s, yaw + y, mesh, o)) };
-                if trees { for t in 0..10 { let a = 8.0 + t as f64 * 10.4 + r.range(-0.6, 0.6); prop(a, 0.95, z - 0.05, r.range(0.72, 1.0), r.range(0.0, 6.2), tree, id()) } }
-                for t in 0..7 { prop(5.0 + t as f64 * 16.0, 0.6, z, 1.35, 0.0, lamp, id()) }
-                for (mesh, n) in [(trash, 2), (util1, 1), (util2, 1), (hydrant, 1), (bench, 2), (bag, 2)] { for _ in 0..n { let (a, wallside) = (r.range(6.0, 102.0), mesh != hydrant && mesh != trash); prop(a, if wallside { 3.05 } else { 0.55 }, z, 1.0, 0.0, mesh, id()) } }
-                for t in 0..14 { let a = 9.0 + t as f64 * 6.6; if r.f() > 0.62 { continue } let o = id(); let flip = if r.f() < 0.5 { std::f64::consts::PI } else { 0.0 };
-                    if r.f() < 0.12 { prop(a, -1.05, 0.0, 1.0, q + flip, covered, o) } else { prop(a, -1.05, 0.0, 1.0, flip, car, o) } }
-                prop(r.range(20.0, 90.0), -4.6, -0.02, 1.0, 0.0, manhole, id());
-                if r.f() < 0.15 { let a = r.range(20.0, 80.0); for t in 0..4 { prop(a + t as f64 * 1.7, -2.4, 0.0, 1.0, 0.0, barrier, id()) } }
-            }
-        } }
-        Ok(Street { scene: Scene { instances: v, side, objects: obj, ..Default::default() }, car })
-    }
-}
 
 // ---------- GPU structures (shaders/street/common.glsl) ----------
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct View { pub v: scene::View, pub ext: [f32; 4], pub ext2: [f32; 4] }
@@ -390,10 +322,6 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
     fn eyes(&self) -> &mut [Eye] { let off = self.cfg.worlds as usize * self.cfg.actors * 64 + (self.nviews + self.nshadow) as usize * 256 + self.cfg.worlds as usize * MOVING * 48; bytemuck::cast_slice_mut(&mut self.stage.slice::<u8>(self.stage.size as usize)[off..off + self.nviews as usize * 272]) }
     /// Where the actors were one step ago, relative to the tile they are in now.
     pub fn before(&self) -> &mut [[[f32; 4]; 3]] { let n = if self.cfg.motion { self.cfg.worlds as usize * self.cfg.actors } else { 0 }; let off = self.stage.size as usize - n * 48; bytemuck::cast_slice_mut(&mut self.stage.slice::<u8>(self.stage.size as usize)[off..]) }
-    /// Fills the camera views from the box benchmark's traffic state.
-    pub fn set_views(&self, tr: &Traffic) {
-        let c = &self.cfg; let mut v = vec![scene::View::default(); self.nviews as usize]; tr.views(c.cams as usize, c.w, c.h, self.cols, c.far, &mut v); self.set_cameras(&v, &vec![Weather::preset(0); c.worlds as usize], &vec![0.0; c.worlds as usize], &[]);
-    }
     /// Camera views (in the order of `plan`), where each camera is (world by world, may be empty) and, around each world's first camera, one set of sun cascades shared by its cameras.
     pub fn set_cameras(&self, v: &[scene::View], weather: &[Weather], time: &[f32], poses: &[Pose]) { self.night.set(weather.iter().any(|w| w.night > 0.0));
         let c = &self.cfg; let out = self.views(); let sky = |w: usize| (weather[w].sky as usize).min(self.suns.len() - 1);
