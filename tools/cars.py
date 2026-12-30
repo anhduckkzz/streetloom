@@ -337,6 +337,11 @@ def modelled(name, d):
     z = np.load(f"{MODELS}/{name}.npz"); M = Mesh(); put = lambda P, F, m, w: [M.add(str(k), P, F[m == k], w) for k in np.unique(m)]; full = z["P0"]; e = np.ptp(full, axis=0); low, e = map(np.float64, SIZE.get(name, (-e / 2, e))); mid = (full.max(0) + full.min(0)) / 2; k = np.minimum(1, e / np.ptp(full, axis=0)); k[2] = 1; mid[2] = 0; mid[1] = 0
     body = (z[f"P{d}"] - mid) * k + (low + e / 2) * [1, 1, 0]; body[:, :2] = np.clip(body[:, :2], low[:2], (low + e)[:2]); put(body, z[f"F{d}"], z[f"M{d}"], None); hubs = np.float64(z["hubs"]); hubs[:, 0] = (hubs[:, 0] - mid[0]) * k[0] + low[0] + e[0] / 2   # never outside the box the engine drives
     rims = np.load(f"{MODELS}/suv.npz") if name in WHEELS and os.path.exists(f"{MODELS}/suv.npz") else z if "p0" in z else None; tw = .30 if name in HEAVY else .22
+    if d < 3 and not (z[f"M{d}"] == "well").any() and rims is z:                                # a body without wheel wells: one could look through it above the wheel
+        out = float(z["p0"][:, 1].max())
+        for h in hubs:
+            R, a = h[2] + .065, np.linspace(-.25, np.pi + .25, (25, 15, 9)[d]); n = len(a); ring = lambda y: np.stack([h[0] + R * np.cos(a), np.full(n, y), h[2] + R * np.sin(a)], 1); y = h[1] + out
+            v = np.r_[ring(y - .42), ring(y - .035), [[h[0], y - .42, h[2]]]]; f = np.array([t for i in range(n - 1) for t in ((i, i + 1, n + i), (i + 1, n + i + 1, n + i), (2 * n, i + 1, i))]); M.add("well", v, f, None); M.add("well", v * [1, -1, 1], f[:, ::-1], None)
     for i, h in enumerate(hubs):
         for sd in (1, -1):
             if rims is None: wheel(M, (h[0], sd * (h[1] - .012 - tw / 2), h[2]), h[2], tw, sd, i == 0, d, STYLE.get(name, 0), heavy=name in HEAVY); continue

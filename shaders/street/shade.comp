@@ -144,6 +144,7 @@ vec3 lamp(Light L, vec3 at, vec3 n, vec3 v, vec3 diff, float a, vec3 f0, bool tw
     float edge = smoothstep(L.cone, L.cone + 0.22, c), w = (1.0 - k * k); if (L.cone > 0.0) edge = 3.0 * pow(edge, 7.0); /* low beams reach far and leave the ground near the bumper dark */ w = w * w / (d2 + 0.2 + 0.0035 * L.radius * L.radius) * edge; float nl = dot(n, l); if (two) nl = abs(nl) * 0.7 + 0.2; if (nl <= 0.0) return vec3(0); return L.color * w * (diff / 3.14159265 * nl + (two ? vec3(0) : min(spec(n, v, l, max(a, 0.02), f0), vec3(4))));
 }
 #include "reflections.glsl"
+#include "carparts.glsl"
 const float DAYLAMP = 5.0;                                                                // lamps of tunnels burn brighter by day
 // A shop behind the glass: shelves with goods along the back, a display in the window, lamps along the ceiling.
 vec3 shopLight(Hit h, vec3 lp, vec3 view, vec3 daylight, float night) {
@@ -224,6 +225,8 @@ vec3 creased(Damage m, vec3 was, vec3 n, float px) { n = normalize(n); vec3 a = 
 float worn_at(Damage m, vec3 p) {
     float w = 0.0; for (uint i = 0u; i < 4u; i++) { float deep = m.v[i].at.w; if (deep <= 0.0) continue; vec2 n = m.v[i].to.xy, r = p.xy - m.v[i].at.xy; float top = m.v[i].to.w; w = max(w, smoothstep(.03, .22, deep) * smoothstep(.45, .97, 1.0 - dot(r, n) / (2.5 * deep + .45)) * (1.0 - smoothstep(0.0, .15 + .5 * deep, abs(r.y * n.x - r.x * n.y) - m.v[i].to.z)) * (1.0 - smoothstep(top, top + .2 + .4 * deep, p.z))); } return w;
 }
+// The smooth normal of a car at some place on (or just beside) the triangle, in the frame of the world.
+vec3 bent_normal(Globals g, Hit h, Material m, vec3 b) { b = clamp(b, vec3(-1), vec3(2)); vec3 n; if ((m.flags & M_FINE) != 0) { uvec3 c = corners(g, h); n = fnormal(c.x) * b.x + fnormal(c.y) * b.y + fnormal(c.z) * b.z; } else n = vnormal(g.vertices.v[h.idx.x]) * b.x + vnormal(g.vertices.v[h.idx.y]) * b.y + vnormal(g.vertices.v[h.idx.z]) * b.z; n = normalize(n); return vec3(dot(h.o.r0.xyz, n), dot(h.o.r1.xyz, n), dot(h.o.r2.xyz, n)); }
 vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
     Material m = g.materials.v[h.t.material]; Env E = g.env.v[uint(w.ext.z)]; float wet = w.ext.w, night = w.ext2.z; vec3 b = bary(h, h.q), view = normalize(-h.q), fn = normalize(h.fn);
     vec3 qx, qy, wp, lp; around(g, w, h, rdx, rdy, qx, qy, wp, lp); Vertex v0 = g.vertices.v[h.idx.x], v1 = g.vertices.v[h.idx.y], v2 = g.vertices.v[h.idx.z];
@@ -268,7 +271,7 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
     float lensPower = 1.;
     if (vehicle && !turns(h.t)) {
         vec3 local = (lp - vec3(h.o.r0.w,h.o.r1.w,h.o.r2.w)) * transpose(mat3(h.o.r0.xyz,h.o.r1.xyz,h.o.r2.xyz));
-        float footprint = max(length(qx-h.q),length(qy-h.q));
+        mat3 into = transpose(mat3(h.o.r0.xyz,h.o.r1.xyz,h.o.r2.xyz)); float footprint = max(length(qx-h.q),length(qy-h.q));
         if (m.lamp == 10u) base = registration(local,h.t.uv,oh,footprint);
         if (m.lamp > 0u && m.lamp <= 5u) {
             vec4 bounds = h.t.uv;
@@ -279,8 +282,8 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
             float prism = mix(.5,.5+.5*cos(900.*local.y)*cos(900.*local.z),1.-smoothstep(.0015,.006,footprint));
             lensPower = m.lamp==1u ? .20 + .75*optics + .68*strip : .30 + .95*strip + .18*prism;
             base *= m.lamp >= 3u ? .55 + .16*prism + .40*strip : .36 + .22*prism + .65*strip;
-            rough = .16;
-        }
+            rough = .16; Part o = Part(base, rough, metal, lensPower, vec3(0)); vec3 dir = -view * into, nl = fn * into; vec3 raw = before_crash(g, h, b); if (m.lamp == 1u) projector(o, raw, dir, nl, bounds, footprint); else { o.base = al.rgb * m.tint.rgb; lens_of_lamp(o, raw, dir, nl, bounds, m.lamp, footprint); } base = o.base; rough = o.rough; metal = o.metal; lensPower = o.power; if (dot(o.n, o.n) > 0.0) n = normalize(n + into * o.n);
+        } else if ((m.flags & M_GLASS) != 0u && m.lamp == 0u && h.z < 25.0) { Part o = Part(base, rough, metal, 1.0, vec3(0)); vec3 dir = -view * into, nl = fn * into; vec3 raw = before_crash(g, h, b); lamp_cover(o, raw, dir, nl, footprint); base = o.base; rough = o.rough; metal = o.metal; lensPower = o.power; if (dot(o.n, o.n) > 0.0) n = normalize(n + into * o.n); }
         if (worn > 0.0 && m.lamp > 0u && m.lamp <= 5u) { float gone = step(.3, worn + .25 * (vnoise(was.yz * 40.0) - .5)); lensPower *= 1.0 - gone; base = mix(base, vec3(.02) + .10 * vnoise(was.yz * 70.0), gone); rough = mix(rough, .5, gone); }   // the lens is broken and dark
         if (worn > 0.0 && (m.flags & M_PAINT) != 0u) {                                        // scratches down to the primer, and to bare metal where the folds rub
             float a = vnoise(vec2(was.z * 95.0 + 6.0 * vnoise(was.xy * 5.0), (was.x + was.y) * 4.0)), c = vnoise(was.xy * 13.0 + was.z * 17.0), far = 1.0 - smoothstep(.004, .02, footprint);
@@ -295,6 +298,7 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
             float dust = clamp(fn.z,0.,1.)*(.05+.10*vnoise(local.xy*3.1+float(oh&31u)))*float(oh>>5&3u)*.5; base = mix(base,vec3(.17,.155,.13),dust); rough += .25*dust;
         }
     }
+    if (vehicle && h.z < 25.0 && turns(h.t)) { mat3 turn = moves ? turning(h.t, h.o.seed) : mat3(1), into = transpose(mat3(h.o.r0.xyz,h.o.r1.xyz,h.o.r2.xyz)) * turn; Part o = Part(base, rough, metal, 1.0, vec3(0)); wheel_part(o, before_crash(g, h, b), fn * into, h.t.uv.xyz, m.tint.rgb, max(length(qx-h.q),length(qy-h.q))); base = o.base; rough = o.rough; if (dot(o.n, o.n) > 0.0) n = normalize(n + into * o.n); }
     if (m.cls==1u && fn.z>.85) {
         float wear = vnoise(q2*.092) * .65 + vnoise(q2*.52) * .35;
         base *= mix(vec3(1.02,1.03,1.05),vec3(1.62,1.57,1.50),wear);
@@ -379,13 +383,15 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
         if (traced && h.z < 120.0 && ((m.flags & M_GLASS) != 0 || puddle > .15 && rough < .32)) { vec3 d = dot(rf, side) < 0.0 ? rf - 2.0 * dot(rf, side) * side : rf; vec3 real = gather(g, l, w, E, from, normalize(d), rough * 5.0, true, 1); reflected = (m.flags & M_GLASS) != 0 ? real : mix(reflected, real, smoothstep(.15, .5, puddle)); so = 1.0; rf.z = 1.0; } else
 #endif
         if ((vehicle && m.lamp==9u && h.z<42.) || (puddle>.15 && rough<.32))
-            reflected = mix(reflected,streetReflection(g,w,E,h,rf,reflected),vehicle ? 1.-smoothstep(28.,42.,h.z) : smoothstep(.15,.65,puddle));
+            reflected = mix(reflected,streetReflection(g,w,E,h,rf,reflected),vehicle ? (1.-smoothstep(28.,42.,h.z))*(1.-smoothstep(.04,.24,rf.z)) : smoothstep(.15,.65,puddle));
         c += reflected * env_brdf(f0, rough, nv) * so * mix(0.55, 1.0, clamp(rf.z * 2.5, 0.0, 1.0)); }
     if ((m.flags & M_PAINT) != 0) { vec3 cf = reflect(-view, ng);
         vec3 coat = around_car(g, w, E, cf, 0.4, q2);
         float dim = ao * mix(0.5, 1.0, clamp(cf.z * 2.5, 0.0, 1.0));
 #ifdef TRACED
-        if (traced && h.z < 90.0) { vec3 d = dot(cf, side) < 0.0 ? cf - 2.0 * dot(cf, side) * side : cf; coat = gather(g, l, w, E, from, normalize(d), 0.4, true, 1); dim = 1.0; } else
+        if (traced && h.z < 90.0) { vec3 d = dot(cf, side) < 0.0 ? cf - 2.0 * dot(cf, side) * side : cf; vec3 smooth_ = coat * dim; coat = gather(g, l, w, E, from, normalize(d), 0.4, true, 1); dim = 1.0;
+            // A bend in the paint squeezes a whole tree into a few pixels, and the gaps between its leaves would come out as specks: the more of the world falls into this pixel, the more of its mean is taken.
+            if (vehicle && cf.z > .04 && h.z < 40.0) { vec3 k = bent_normal(g, h, m, b); float bend = max(length(bent_normal(g, h, m, bary(h, qx)) - k), length(bent_normal(g, h, m, bary(h, qy)) - k)); coat = mix(coat, smooth_, .75 * smoothstep(.0008, .005, bend) * smoothstep(.04, .2, cf.z)); } } else
 #endif
         if (h.z < 30.) coat = mix(coat,streetReflection(g,w,E,h,cf,coat),1.-smoothstep(18.,30.,h.z));
         c = c * 0.9 + coat * env_brdf(vec3(.04), .06, max(dot(ng, view), 1e-3)) * dim + spec(ng, view, E.sun_dir.xyz, 0.006, vec3(.04)) * sun; }
