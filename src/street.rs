@@ -1,5 +1,5 @@
 //! The renderer: real meshes, textures and shadows. Every camera is drawn by one pass, and RGB, depth, semantics and instance ids all come from that pass.
-use crate::{bounce, city::{Light, Scene}, eyes::{self, Eye, EyeCfg, Film, Group, Plan, Pose}, gpu::*, lens, lidar::{Lidar, Ranger, Voxels}, pack::*, scene::{self, Instance, NEAR, TILE}, sim::{dents::Damage, specks::{Seen, SPECKS}}, stream::{Load, Stream, MIB}};
+use crate::{nearby::Nearby, bounce, city::{Light, Scene}, eyes::{self, Eye, EyeCfg, Film, Group, Plan, Pose}, gpu::*, lens, lidar::{Lidar, Ranger, Voxels}, pack::*, scene::{self, Instance, NEAR, TILE}, sim::{dents::Damage, specks::{Seen, SPECKS}}, stream::{Load, Stream, MIB}};
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
 
@@ -89,7 +89,7 @@ impl Lists {
 pub struct Renderer<'g> {
     g: &'g Gpu, pub cfg: Cfg, pub cols: u32, pub atlas: [u32; 2], statics: u32, suns: Vec<([f64; 3], bool)>, shadow_atlas: [u32; 2], sunny: std::cell::Cell<bool>, night: std::cell::Cell<bool>, moving: usize, nviews: u32, nshadow: u32, groups_per_view: u32, /** Views per batch for cameras and shadows (lowered when a list overflows). */ batch: [std::cell::Cell<u32>; 2], lists: std::cell::RefCell<Lists>, shared: Globals, groups: u64, pub plan: Plan, /** Which copy of the globals the shaders read. */ group: std::cell::Cell<usize>, extra: [usize; 2], eyes: usize, lens_at: Vec<u64>, pub labels: usize, nsolid: u32, /** Whether to skip hidden things, for tests. */ pub occlude: std::cell::Cell<bool>, /** Which effects of the lens to draw, of those the cameras have: blur, flare, drops. */ pub optics: std::cell::Cell<[bool; 3]>, /** For tests: everything in the shade. */ pub no_sun: std::cell::Cell<bool>, /** Draw the ego too, although `hide_ego` is set. */ pub show_ego: std::cell::Cell<bool>,
     bufs: Vec<Buf>, instances: usize, views: usize, before: usize, hurts: usize, hurt_stage: Buf, flying: usize, fly_stage: Buf, /** Something flies about. */ fly: std::cell::Cell<bool>, /** Somebody has dents now or had some in the last picture. */ hurt: std::cell::Cell<bool>, globals: usize, args: usize, draw: usize, stage: Buf, pub out: [Buf; 8], read: [Buf; 8], read_args: Buf,
-    stream: std::cell::RefCell<Stream>, targets: Vec<Img>, /** The shadow map, made when the sun first shines and dropped after a long time without it. */ sun_map: std::cell::Cell<Option<Img>>, dark: std::cell::Cell<u32>, sampler: vk::Sampler, dsl: vk::DescriptorSetLayout, dpool: vk::DescriptorPool, sets: Vec<vk::DescriptorSet>, whole: Option<std::cell::RefCell<Stream>>, pub complete: std::cell::Cell<bool>, pl: vk::PipelineLayout, pipes: Vec<vk::Pipeline>,
+    nearby: std::cell::RefCell<Nearby>, meshes: usize, stream: std::cell::RefCell<Stream>, targets: Vec<Img>, /** The shadow map, made when the sun first shines and dropped after a long time without it. */ sun_map: std::cell::Cell<Option<Img>>, dark: std::cell::Cell<u32>, sampler: vk::Sampler, dsl: vk::DescriptorSetLayout, dpool: vk::DescriptorPool, sets: Vec<vk::DescriptorSet>, whole: Option<std::cell::RefCell<Stream>>, pub complete: std::cell::Cell<bool>, pl: vk::PipelineLayout, pipes: Vec<vk::Pipeline>,
     cb: std::cell::Cell<vk::CommandBuffer>, cbs: [vk::CommandBuffer; 4], fence: vk::Fence, seen: vk::Fence, qp: vk::QueryPool, pub lidar: Option<Lidar>, need: usize, read_need: Buf, textures: usize, skies: Vec<usize>, marks: std::cell::RefCell<Vec<usize>>,
 }
 // Pipeline indices.
@@ -114,8 +114,14 @@ impl<'g> Renderer<'g> {
         let st = U::STORAGE_BUFFER | U::TRANSFER_DST;
         let mut bufs: Vec<Buf> = vec![]; let mut add = |size: u64, u| -> R<usize> { bufs.push(g.buffer(size, u, &local)?); Ok(bufs.len() - 1) };
         let instances = add((statics as u64 + dynamic) * 64, st)?;
-        let (lets, words) = if draws { clusters(pack) } else { Default::default() }; let slim: Vec<u8> = if draws { pack.section(2).chunks_exact(16).flat_map(|v| v[..8].iter().copied()).collect() } else { vec![] };
-        let parts: Vec<usize> = [0, 1, 2, 3, 4, 6].iter().map(|s| add(if !draws && (1..4).contains(s) { 0 } else if *s == 2 { slim.len() as u64 } else if *s == 3 { words.len() as u64 * 4 } else { pack.section(*s).len() as u64 }, st)).collect::<R<_>>()?;
+        // Which meshes cast shadows into coarse cascades: facade modules stop once a texel passes 6 cm, because the solid
+        // building body right behind them throws the same shadow. ext.w holds the largest texel a mesh still casts into.
+        let mut meshes = pack.meshes.clone();
+        // The errors in the pack count how far the shape moves, not how far the borders of lamps, windows and paint do; those move about three times as much.
+        for m in meshes.iter_mut().filter(|m| m.name.starts_with(b"car_")) { for l in &mut m.lods { l.err *= 3.0 } }
+        for m in &mut meshes { let n = m.name; m.ext[3] = if [&b"apt_"[..], b"fac_", b"shop_", b"belt_", b"cornice_", b"pipe_"].iter().any(|p| n.starts_with(p)) || (matches!(n[0], b'a' | b'f') && n[1].is_ascii_digit()) { 0.06 } else { m.sphere[3] * 0.5 } }
+        let (nearby, stay) = Nearby::new(g, pack, meshes, city, draws)?;
+        let parts: Vec<usize> = [0, 4, 6].iter().map(|s| add(pack.section(*s).len() as u64, st)).collect::<R<_>>()?;
         let views = add((n + nshadow) as u64 * 256, st)?; let globals = add(plan.groups.len() as u64 * GLOBALS, st)?;
         let ind = st | U::INDIRECT_BUFFER | U::TRANSFER_SRC; let args = add(64, ind)?; let draw = add(DRAW, ind)?;
         let sky: Vec<Option<[f64; 3]>> = bytemuck::cast_slice::<u8, f32>(pack.section(6)).chunks_exact(44).map(|e| (e[5] > 0.03).then(|| [e[0] as f64, e[1] as f64, e[2] as f64])).collect(); let nsun = sky.iter().flatten().count(); let field = (cfg.bounce && nsun <= bounce::SUNS).then(|| bounce::Field::new(pack, city)); let light = match &field { Some(f) => f.sizes(nsun).map(|n| add(n, st)).into_iter().collect::<R<Vec<_>>>()?, None => vec![] };
@@ -190,29 +196,25 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
         for e in env.chunks_exact_mut(44) { if e[3] == 0.0 { e[3] = (nt - 1) as f32; e[7] = 1.0 } e[11] = if e[7] < 0.1 { 0.95 } else { 0.85 * (0.9 / e[7].min(0.9)).powf(0.35) * if field.is_some() { 1.12 } else { 1.0 } } } // sky texture, exposure
         let skies = env.chunks_exact(44).map(|e| e[3] as usize).collect();
         let a = |i: usize| bufs[i].addr;
-        let gl = Globals { instances: a(instances), meshes: a(parts[0]), meshlets: a(parts[1]), vertices: a(parts[2]), tris: a(parts[3]), materials: a(parts[4]), env: a(parts[5]), views: a(views),
+        let gl = Globals { instances: a(instances), meshes: a(parts[0]), materials: a(parts[1]), env: a(parts[2]), views: a(views),
             args: a(args), draw: a(draw),
             o_rgb: out[0].addr, o_depth: out[1].addr, o_sem: out[2].addr, need: a(need), o_inst: out[3].addr, decals: a(extra[0].0), lights: a(extra[1].0), moving: a(moving), cells: a(extra[2].0), items: a(extra[3].0), statics, dyn_per_world: dpw, views_cam: n, cols, view_w: cfg.w, view_h: cfg.h, atlas: [atlas[0] as f32, atlas[1] as f32], near: NEAR, small_px: cfg.small_px, lod_px: cfg.lod_px, ss: cfg.ss,
             shadow_views: nshadow, sky_tex: nt - 1, shadow_half: CASCADE, shadow_res: cfg.shadow_res as f32, exposure: 0.85, features: cfg.shadows as u32 | (cfg.ao as u32) << 1 | (cfg.hide_ego as u32) << 2 | (!city.decals.is_empty() as u32) << 3 | (cfg.outputs & 255) << 4 | (field.is_some() as u32) << 18 | (cfg.traced as u32) << 19,
             cams: cfg.cams, side: if city.wrap { city.side as u32 } else { 0 }, n_moving: MOVING as u32, shadow_atlas: shadow_atlas.map(|v| v as f32), tex_dims: a(tex_dims), n_tex: nt, solids: a(solids), hzb: a(hzb), before: if cfg.motion { a(before) } else { 0 }, eyes: a(eyes), meters: a(meters), boxes: out[7].addr, labels: a(labels), film: a(film), o_normal: out[4].addr, o_flow: out[5].addr, o_event: out[6].addr, n_labels, posts: cfg.posts[1] << 8 | cfg.posts[0], glow: a(glow), bounce: if field.is_some() { a(light[0]) } else { 0 }, optics: a(optics), photo: a(sums), hurts: a(hurts), flying: a(flying), passes: cfg.photo, ..Default::default() };
-        // Which meshes cast shadows into coarse cascades: facade modules stop once a texel passes 6 cm, because the solid
-        // building body right behind them throws the same shadow. ext.w holds the largest texel a mesh still casts into.
-        let mut meshes = pack.meshes.clone();
-        // The errors in the pack count how far the shape moves, not how far the borders of lamps, windows and paint do; those move about three times as much.
-        for m in meshes.iter_mut().filter(|m| m.name.starts_with(b"car_")) { for l in &mut m.lods { l.err *= 3.0 } }
-        for m in &mut meshes { let n = m.name; m.ext[3] = if [&b"apt_"[..], b"fac_", b"shop_", b"belt_", b"cornice_", b"pipe_"].iter().any(|p| n.starts_with(p)) || (matches!(n[0], b'a' | b'f') && n[1].is_ascii_digit()) { 0.06 } else { m.sphere[3] * 0.5 } }
         // Every texture image exists from the start; what a frame reads is loaded in `fetch`.
         let begin = || d.begin_command_buffer(cb.get(), &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)); let end = || -> R<()> { d.end_command_buffer(cb.get())?; d.queue_submit2(g.q, &[vk::SubmitInfo2::default().command_buffer_infos(&[vk::CommandBufferSubmitInfo::default().command_buffer(cb.get())])], fence)?; d.wait_for_fences(&[fence], true, 600_000_000_000)?; d.reset_fences(&[fence])?; Ok(()) };
         let load = |full| -> R<Stream> { begin()?; let s = Stream::new(g, pack, (cfg.pool_mib as u64) << 20, (cfg.vram_mib as u64) << 20, full, cb.get(), &|_| { end()?; begin()?; Ok(()) })?; end()?; Ok(s) };
         let stream = load(cfg.full_textures)?; let whole = if cfg.reference { Some(load(true)?) } else { None };
         for (s, set) in [&stream].into_iter().chain(&whole).zip(&sets) { let info: Vec<_> = s.views().map(|v| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: v, image_layout: vk::ImageLayout::READ_ONLY_OPTIMAL }).collect(); d.update_descriptor_sets(&[vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&info)], &[]) }
         let whole = whole.map(std::cell::RefCell::new);
-        let me = Renderer { g, cols, atlas, statics, suns, shadow_atlas, sunny: true.into(), night: false.into(), moving, nviews: n, nshadow, groups_per_view: gv, batch: [block.into(), nshadow.into()], lists: std::cell::RefCell::new(Lists::new(g, caps, nv * gv as u64)?), shared: gl, groups: nv * gv as u64, plan, group: 0.into(), extra: [meters, film], eyes, lens_at, labels: n_labels as usize, nsolid, occlude: true.into(), optics: [true; 3].into(), no_sun: false.into(), show_ego: false.into(), bufs, instances, views, before, hurts, hurt_stage, hurt: true.into(), flying, fly_stage, fly: true.into(), globals, args, draw, stage, out, read, read_args, stream: std::cell::RefCell::new(stream), targets, sun_map: None.into(), dark: 0.into(), sampler, dsl, dpool, sets, whole, complete: std::cell::Cell::new(false), pl, pipes, cb, cbs, fence, seen, qp, lidar: None, need, read_need, textures: nt as usize, skies, marks: Default::default(), cfg };
+        let me = Renderer { g, cols, atlas, statics, suns, shadow_atlas, sunny: true.into(), night: false.into(), moving, nviews: n, nshadow, groups_per_view: gv, batch: [block.into(), nshadow.into()], lists: std::cell::RefCell::new(Lists::new(g, caps, nv * gv as u64)?), shared: gl, groups: nv * gv as u64, plan, group: 0.into(), extra: [meters, film], eyes, lens_at, labels: n_labels as usize, nsolid, occlude: true.into(), optics: [true; 3].into(), no_sun: false.into(), show_ego: false.into(), bufs, instances, views, before, hurts, hurt_stage, hurt: true.into(), flying, fly_stage, fly: true.into(), globals, args, draw, stage, out, read, read_args, nearby: nearby.into(), meshes: parts[0], stream: std::cell::RefCell::new(stream), targets, sun_map: None.into(), dark: 0.into(), sampler, dsl, dpool, sets, whole, complete: std::cell::Cell::new(false), pl, pipes, cb, cbs, fence, seen, qp, lidar: None, need, read_need, textures: nt as usize, skies, marks: Default::default(), cfg };
         let slots: Vec<u32> = if boxed { let mut v = vec![u32::MAX; statics as usize]; for (i, s) in me.cfg.marked.iter().enumerate() { v[*s as usize] = dpw + i as u32 } v } else { vec![] };
+        let table = me.nearby.borrow().table();
         // Upload static data, one staging buffer per item so host memory stays small.
         let upload = |bytes: &[u8], rec: &dyn Fn(vk::Buffer)| -> R<()> { let s = g.buffer(bytes.len() as u64, U::TRANSFER_SRC, &host)?; s.slice::<u8>(bytes.len()).copy_from_slice(bytes); me.begin()?; rec(s.raw); me.submit()?; g.free(&s); Ok(()) };
         let whole = |b: usize| move |s: vk::Buffer, me: &Renderer, n: u64| me.g.dev.cmd_copy_buffer(me.cb.get(), s, me.bufs[b].raw, &[vk::BufferCopy { src_offset: 0, dst_offset: 0, size: n }]);
-        for (b, data) in [(instances, bytemuck::cast_slice(&city.instances)), (tex_dims, bytemuck::cast_slice(&dims)), (solids, bytemuck::cast_slice(&solid_list)), (lens_tables, bytemuck::cast_slice(&tables)), (labels, bytemuck::cast_slice(&slots))].into_iter().chain(extra.iter().copied()).filter(|e| !e.1.is_empty()).chain(parts.iter().zip([0, 1, 2, 3, 4, 6]).filter(|(_, s)| draws || !(1..4).contains(s)).map(|(b, s)| (*b, if s == 0 { bytemuck::cast_slice(&meshes) } else if s == 6 { bytemuck::cast_slice(&env) } else if s == 2 { &slim } else if s == 1 { bytemuck::cast_slice(&lets) } else if s == 3 { bytemuck::cast_slice(&words) } else { pack.section(s) }))) { let f = whole(b); upload(data, &|s| f(s, &me, data.len() as u64))? }
+        for (b, data) in [(instances, bytemuck::cast_slice(&city.instances)), (tex_dims, bytemuck::cast_slice(&dims)), (solids, bytemuck::cast_slice(&solid_list)), (lens_tables, bytemuck::cast_slice(&tables)), (labels, bytemuck::cast_slice(&slots))].into_iter().chain(extra.iter().copied()).filter(|e| !e.1.is_empty()).chain(parts.iter().zip([0, 4, 6]).map(|(b, s)| (*b, if s == 0 { bytemuck::cast_slice(&table) } else if s == 6 { bytemuck::cast_slice(&env) } else { pack.section(s) }))) { let f = whole(b); upload(data, &|s| f(s, &me, data.len() as u64))? }
+        if draws { for (k, data) in stay.iter().enumerate() { let to = me.nearby.borrow().buffers()[k].raw; upload(data, &|s| me.copy(s, to, 0, 0, data.len() as u64))? } }
         if let Some(f) = &field { f.bake(g, me.pl, &sky, [0, 1, 2].map(|k| &me.bufs[light[k]]), &|rec| { me.begin()?; rec(me.cb.get()); me.sync(); me.submit() })? }
         Ok(me)
     } }
@@ -388,14 +390,22 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
     }
     pub fn render(&self, readback: bool) -> R<Stats> { unsafe {
         let sunny = self.sunny.get(); self.dark.set(if sunny { 0 } else { self.dark.get() + 1 }); if sunny != self.sun_map.get().is_some() && (sunny || self.dark.get() > 200) { self.g.dev.device_wait_idle()?; self.set_sun(sunny)? }
-        self.stream.borrow_mut().begin_frame(); loop { if let Some(s) = self.attempt(readback)? { return Ok(s) } self.g.dev.device_wait_idle()? } } }
+        self.load_near()?; self.stream.borrow_mut().begin_frame(); loop { if let Some(s) = self.attempt(readback)? { return Ok(s) } self.g.dev.device_wait_idle()? } } }
+    /// Loads the shapes of vehicles and people that this picture needs.
+    unsafe fn load_near(&self) -> R<()> {
+        if self.cfg.outputs & 255 == 0 { return Ok(()) } let mut near = self.nearby.borrow_mut(); let n = self.nviews as usize + if self.sunny.get() { self.nshadow as usize } else { 0 };
+        let (load, old) = near.prepare(self.g, self.dynamic(), self.cfg.actors, &self.views()[..n], self.cfg.lod_px)?; if load.is_empty() { return Ok(()) } self.cb.set(self.cbs[0]); self.begin()?;
+        if let Some(o) = &old { for (k, (a, b)) in o.iter().zip(near.buffers()).enumerate() { let n = near.kept_bytes(k); if n > 0 { self.copy(a.raw, b.raw, 0, 0, n) } } }
+        for (k, from, to, n) in load { self.copy(near.source(k).raw, if k < 3 { near.buffers()[k].raw } else { self.bufs[self.meshes].raw }, from, to, n) }
+        self.sync(); self.submit()?; if let Some(o) = &old { for b in o { self.g.free(b) } } Ok(())
+    }
     /// Shadows first, then the cameras in batches that share one set of buffers. A batch is drawn and lists the texture levels it needs; while the CPU reads
     /// that and prepares uploads, the GPU carries on with occlusion (and LiDAR, once); then the batch is shaded and the next one drawn over it.
     /// Returns nothing if a list was too small: the batches are smaller by then, and the frame has to start again.
     unsafe fn attempt(&self, readback: bool) -> R<Option<Stats>> {
         let (d, c) = (&self.g.dev, &self.cfg); use vk::PipelineStageFlags2 as S; const N: usize = PASSES.len(); self.marks.borrow_mut().clear();
         self.cb.set(self.cbs[0]); self.begin()?; d.cmd_reset_query_pool(self.cb.get(), self.qp, 0, MARKS as u32); self.mark(0);
-        let mut gl = self.shared; self.lists.borrow().point(&mut gl); if self.nsolid > 0 && self.occlude.get() { gl.features |= 1 << 16 } if self.no_sun.get() { gl.features |= 1 << 17 } if self.show_ego.get() { gl.features &= !(1 << 2) } for (i, q) in self.plan.groups.iter().enumerate() { gl.atlas = self.camera_extent(i).map(|v| v as f32); (gl.view_w, gl.view_h, gl.cols) = (q.w, q.h, q.cols); d.cmd_update_buffer(self.cb.get(), self.bufs[self.globals].raw, i as u64 * GLOBALS, bytemuck::bytes_of(&gl)) } self.group.set(0);
+        let mut gl = self.shared; self.lists.borrow().point(&mut gl); { let n = self.nearby.borrow(); let b = n.buffers(); (gl.meshlets, gl.vertices, gl.tris) = (b[0].addr, b[1].addr, b[2].addr) } if self.nsolid > 0 && self.occlude.get() { gl.features |= 1 << 16 } if self.no_sun.get() { gl.features |= 1 << 17 } if self.show_ego.get() { gl.features &= !(1 << 2) } for (i, q) in self.plan.groups.iter().enumerate() { gl.atlas = self.camera_extent(i).map(|v| v as f32); (gl.view_w, gl.view_h, gl.cols) = (q.w, q.h, q.cols); d.cmd_update_buffer(self.cb.get(), self.bufs[self.globals].raw, i as u64 * GLOBALS, bytemuck::bytes_of(&gl)) } self.group.set(0);
         let dynb = (c.worlds as usize * c.actors * 64) as u64; if dynb > 0 { self.copy(self.stage.raw, self.bufs[self.instances].raw, 0, self.statics as u64 * 64, dynb) }
         let vb = (self.nviews + self.nshadow) as u64 * 256; self.copy(self.stage.raw, self.bufs[self.views].raw, dynb, 0, vb); self.copy(self.stage.raw, self.bufs[self.moving].raw, dynb + vb, 0, c.worlds as u64 * MOVING as u64 * 48); self.copy(self.stage.raw, self.bufs[self.eyes].raw, dynb + vb + c.worlds as u64 * MOVING as u64 * 48, 0, self.nviews as u64 * 272); for b in [&self.bufs[self.extra[0]], &self.out[7]] { if b.size > 16 { d.cmd_fill_buffer(self.cb.get(), b.raw, 0, vk::WHOLE_SIZE, 0) } } if c.motion && dynb > 0 { self.copy(self.stage.raw, self.bufs[self.before].raw, self.stage.size - dynb / 64 * 48, 0, dynb / 64 * 48) } if self.hurt.get() && dynb > 0 { self.copy(self.hurt_stage.raw, self.bufs[self.hurts].raw, 0, 0, dynb / 64 * HURT) } if self.fly.get() { self.copy(self.fly_stage.raw, self.bufs[self.flying].raw, 0, 0, c.worlds as u64 * FLY) } self.sync(); self.bind_sets();
         let split = |from: u32, to: u32, size: u32| (from..to).step_by(size.max(1) as usize).map(move |a| (a, size.min(to - a)));
@@ -438,7 +448,7 @@ let dsl = d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::def
 }
 impl Drop for Renderer<'_> { fn drop(&mut self) { unsafe {
     let d = &self.g.dev; let _ = d.device_wait_idle(); if let Some(l) = &self.lidar { l.destroy(self.g) } for b in self.bufs.iter().chain([&self.stage, &self.hurt_stage, &self.fly_stage, &self.read_args, &self.read_need]).chain(&self.out).chain(&self.read) { self.g.free(b) }
-    let _ = self.set_sun(false); self.lists.borrow_mut().free(self.g); self.stream.borrow_mut().destroy(self.g); if let Some(w) = &self.whole { w.borrow_mut().destroy(self.g) } for i in &self.targets { d.destroy_image_view(i.2, None); d.destroy_image(i.0, None); d.free_memory(i.1, None) }
+    let _ = self.set_sun(false); self.lists.borrow_mut().free(self.g); self.nearby.borrow().free(self.g); self.stream.borrow_mut().destroy(self.g); if let Some(w) = &self.whole { w.borrow_mut().destroy(self.g) } for i in &self.targets { d.destroy_image_view(i.2, None); d.destroy_image(i.0, None); d.free_memory(i.1, None) }
     for p in &self.pipes { d.destroy_pipeline(*p, None) }
     d.destroy_sampler(self.sampler, None); d.destroy_pipeline_layout(self.pl, None); d.destroy_descriptor_pool(self.dpool, None); d.destroy_descriptor_set_layout(self.dsl, None); d.destroy_query_pool(self.qp, None); d.destroy_fence(self.fence, None); d.destroy_fence(self.seen, None); d.free_command_buffers(self.g.pool, &self.cbs);
 } } }
@@ -446,14 +456,6 @@ impl Drop for Renderer<'_> { fn drop(&mut self) { unsafe {
 fn bufs_addr(b: &[Buf], i: usize) -> u64 { b[i].addr }
 /// Bytes of the condensed depth of an atlas.
 fn hzb_size(atlas: [u32; 2]) -> u64 { let mut s = atlas.map(|e| e.div_ceil(8) as u64); let mut n = 0; for _ in 0..HZB_LEVELS { n += s[0] * s[1] * 4; s = s.map(|v| v.div_ceil(2)) } n }
-/// What the GPU holds of every cluster: the texture coordinates of its corners, then its triangles. Clusters where both are the same share them, as the many poses of a person do.
-fn clusters(pack: &Pack) -> (Vec<Meshlet>, Vec<u32>) {
-    let (vs, ts): (&[Vertex], &[u32]) = (bytemuck::cast_slice(pack.section(2)), bytemuck::cast_slice(pack.section(3))); let mut lets: Vec<Meshlet> = bytemuck::cast_slice(pack.section(1)).to_vec();
-    let mut words: Vec<u32> = Vec::with_capacity(ts.len() * 2); let mut seen: std::collections::HashMap<Vec<u32>, u32> = Default::default();
-    for l in &mut lets { let n = l.counts & 255; let all: Vec<u32> = vs[l.verts as usize..][..n as usize].iter().map(|v| v.uv[0] as u32 | (v.uv[1] as u32) << 16).chain(ts[l.tris as usize..][..(l.counts >> 8) as usize].iter().copied()).collect();
-        l.tris = n + *seen.entry(all).or_insert_with_key(|all| { let at = words.len() as u32; words.extend(all); at }) }
-    (lets, words)
-}
 /// Instances that are plain opaque closed boxes and big enough to hide things: the bodies of buildings.
 pub(crate) fn solid_boxes(pack: &Pack, city: &Scene) -> Vec<u32> {
     let ms: &[crate::pack::Meshlet] = bytemuck::cast_slice(pack.section(1)); let vs: &[crate::pack::Vertex] = bytemuck::cast_slice(pack.section(2)); let ts: &[u32] = bytemuck::cast_slice(pack.section(3)); let mt: &[crate::pack::Material] = bytemuck::cast_slice(pack.section(4));
