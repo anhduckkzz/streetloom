@@ -12,10 +12,10 @@ void main() {
     Globals g = pc.g; uint n = min(g.args.v[1].n, g.cap_cl), k = gl_GlobalInvocationID.x;
     if (k < n) {
         uint i = owner(g, k); uvec2 e = g.inst.v[i]; View w = g.views.v[e.x]; Instance o = g.instances.v[e.y]; Meshlet t = g.meshlets.v[g.lod_first.v[i] + k - g.cl_offsets.v[i]]; float s = max_scale(o);
-        vec3 c = xform(o, t.sphere.xyz) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; float r = (t.sphere.w + (turns(t) && e.y >= g.statics ? 32.0 * LIFT : 0.0)) * s, d = length(c); bool ortho = w.ext.x > 0, ok = ortho || dot(w.fwd.xyz, c) > -r;
+        vec3 c = xform(o, t.sphere.xyz) + tile_offset(g, o.tile, w.cam_tile.xy) - w.cam.xyz; float r = (t.sphere.w + (turns(t) && e.y >= g.statics ? 32.0 * LIFT : 0.0) + reach_of(g, e.y)) * s, d = length(c); bool ortho = w.ext.x > 0, ok = ortho || dot(w.fwd.xyz, c) > -r;
         for (int q = 0; q < 4; q++) ok = ok && dot(w.planes[q].xyz, c) + w.planes[q].w > -r;
         ok = ok && 2.0 * r * w.cam.w > 0.5 * g.small_px * (ortho ? 1.0 : d);
-        if (t.cone.w < 1.0) { vec3 a = normalize(vec3(dot(o.r0.xyz, t.cone.xyz), dot(o.r1.xyz, t.cone.xyz), dot(o.r2.xyz, t.cone.xyz)));   // props use uniform scale
+        if (t.cone.w < 1.0 && reach_of(g, e.y) <= 0.0) { vec3 a = normalize(vec3(dot(o.r0.xyz, t.cone.xyz), dot(o.r1.xyz, t.cone.xyz), dot(o.r2.xyz, t.cone.xyz)));   // props use uniform scale
             ok = ok && !(ortho ? dot(w.fwd.xyz, a) >= t.cone.w : dot(c, a) >= t.cone.w * d + r); }
         ok = ok && !sphere_behind(g, w, c, r);
         if (ok) { if ((g.materials.v[t.material].flags & M_ALPHA) != 0) atomicOr(bm[l >> 5], 1u << (l & 31u)); else atomicOr(bo[l >> 5], 1u << (l & 31u)); }

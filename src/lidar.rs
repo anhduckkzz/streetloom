@@ -1,5 +1,5 @@
 //! LiDAR and radar by hardware ray queries: one structure for the city, built once, and one for the moving actors, rebuilt every step.
-use crate::{city::Scene, gpu::*, pack::*, scene::{Instance, TILE}};
+use crate::{city::Scene, gpu::*, pack::*, scene::{Instance, TILE}, sim::dents::{self, Damage, Dents}};
 use ash::vk; use bytemuck::{Pod, Zeroable};
 
 /// Traits of a sensor, one bit each. MATERIAL: intensity and chance of a return depend on the surface and the angle. AIR: rain and fog weaken returns and make
@@ -43,21 +43,24 @@ pub const SHAPE_ERROR: f32 = 0.021;
 
 /// Shapes that are rarely seen and many: riders and people who fall, one mesh for each moment. Their structures are built when they are first needed and take the place of the one that was not needed for the longest time.
 struct Rare { shapes: std::collections::HashMap<u32, (Mesh, Vec<Meshlet>, Vec<Vertex>)>, tris: Vec<u32>, clear: Vec<bool>, /** The first entry for them in the tables of solid and of cut-out triangles, and the most triangles of each kind one of them has. */ first: [u32; 2], most: [u32; 2], limit: usize, bytes: u64, slots: Vec<Place3>, stage: Option<Buf>, scratch: Option<Buf>, /** What to build before the next picture. */ todo: Vec<Job>, clock: u64, /** The tables of solid and of cut-out triangles of all meshes, with room for so many rare ones at the end; and the smaller ones they replaced, until their contents are copied. */ tables: [Buf; 2], room: usize, old: Vec<Buf> }
-struct Place3 { mesh: u32, accel: Accel, buf: Buf, used: u64 }
+struct Place3 { mesh: u32, /** What crashes did to it. */ dents: Dents, accel: Accel, buf: Buf, used: u64 }
 struct Job { slot: usize, at: u64, tris: [u32; 2] }
 /// So many of them are kept before one gives way to another.
 const KEPT: usize = 8;
 const TABLE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(vk::BufferUsageFlags::STORAGE_BUFFER.as_raw() | vk::BufferUsageFlags::TRANSFER_SRC.as_raw() | vk::BufferUsageFlags::TRANSFER_DST.as_raw());
 impl Rare {
-    fn is(name: &[u8]) -> bool { [&b"fall_"[..], b"spill_", b"ride_"].iter().any(|n| name.starts_with(n)) }
+    fn is(name: &[u8]) -> bool { Self::bends(name) || Self::only(name) }
+    /// Cars: rare are only those with dents, each of its own.
+    fn bends(name: &[u8]) -> bool { name.starts_with(b"car_") }
+    fn only(name: &[u8]) -> bool { [&b"fall_"[..], b"spill_", b"ride_"].iter().any(|n| name.starts_with(n)) }
     /// Bytes of one in the staging buffer: corners, solid and cut-out triangles, and where these are.
     fn staged(&self) -> u64 { let (a, b) = (self.most[0] as u64, self.most[1] as u64); ((a + b) * 36 + a * 4 + b * 16 + 8).next_multiple_of(256) }
     /// The structure of a mesh; notes what has to be built. The GPU must be idle.
-    unsafe fn slot(&mut self, g: &Gpu, mesh: u32) -> R<Option<u64>> {
-        if !self.shapes.contains_key(&mesh) { return Ok(None) } if let Some(s) = self.slots.iter_mut().find(|s| s.mesh == mesh) { s.used = self.clock; return Ok(Some(s.accel.addr)) }
+    unsafe fn slot(&mut self, g: &Gpu, mesh: u32, dents: &Dents) -> R<Option<(u64, [u32; 2])>> {
+        if !self.shapes.contains_key(&mesh) { return Ok(None) } if let Some(s) = self.slots.iter_mut().enumerate().find(|(_, s)| s.mesh == mesh && s.dents == *dents) { let (i, s) = s; s.used = self.clock; return Ok(Some((s.accel.addr, [0, 1].map(|p| self.first[p] + i as u32 * self.most[p])))) }
         let old = (0..self.slots.len()).filter(|i| self.slots[*i].used < self.clock).min_by_key(|i| self.slots[*i].used); let i = match old { Some(i) if self.slots.len() >= KEPT.min(self.limit) => i, _ => {
-            let buf = g.buffer(self.bytes, vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR, &[vk::MemoryPropertyFlags::DEVICE_LOCAL])?; let accel = bottom(g.ray.as_ref().unwrap(), &buf, self.bytes)?; self.slots.push(Place3 { mesh, accel, buf, used: 0 }); self.slots.len() - 1 } };
-        (self.slots[i].mesh, self.slots[i].used) = (mesh, self.clock); self.todo.push(Job { slot: i, at: 0, tris: [0; 2] }); Ok(Some(self.slots[i].accel.addr))
+            let buf = g.buffer(self.bytes, vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR, &[vk::MemoryPropertyFlags::DEVICE_LOCAL])?; let accel = bottom(g.ray.as_ref().unwrap(), &buf, self.bytes)?; self.slots.push(Place3 { mesh, dents: *dents, accel, buf, used: 0 }); self.slots.len() - 1 } };
+        (self.slots[i].mesh, self.slots[i].dents, self.slots[i].used) = (mesh, *dents, self.clock); self.todo.push(Job { slot: i, at: 0, tris: [0; 2] }); Ok(Some((self.slots[i].accel.addr, [0, 1].map(|p| self.first[p] + i as u32 * self.most[p]))))
     }
     /// Lays out in host memory what the next picture builds.
     fn prepare(&mut self, g: &Gpu, params: &Buf) -> R<()> {
@@ -68,7 +71,7 @@ impl Rare {
         if self.stage.as_ref().is_none_or(|b| b.size < size) { if let Some(b) = self.stage.take() { g.free(&b) } self.stage = Some(g.buffer(size.max(4 * one), vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR | vk::BufferUsageFlags::TRANSFER_SRC, &[vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT])?) }
         let (a, b) = (self.most[0] as usize, self.most[1] as usize); let stage = self.stage.as_ref().unwrap(); let all = stage.slice::<u8>(stage.size as usize);
         for (k, j) in self.todo.iter_mut().enumerate() {
-            let (m, lets, verts) = &self.shapes[&self.slots[j.slot].mesh]; let mut t = Soup::default(); t.add(m, lets, verts, &self.tris, &self.clear); j.at = k as u64 * one; j.tris = [t.solid.len() as u32, t.prims.len() as u32]; let to = &mut all[j.at as usize..][..one as usize];
+            let (m, lets, verts) = &self.shapes[&self.slots[j.slot].mesh]; let mut t = Soup::default(); t.add(m, lets, verts, &self.tris, &self.clear, &self.slots[j.slot].dents); j.at = k as u64 * one; j.tris = [t.solid.len() as u32, t.prims.len() as u32]; let to = &mut all[j.at as usize..][..one as usize];
             let mut put = |at: usize, d: &[u8]| to[at..at + d.len()].copy_from_slice(d); let n = t.solid.len() * 3; put(0, bytemuck::cast_slice(&t.pos[..n])); put(a * 36, bytemuck::cast_slice(&t.pos[n..])); put((a + b) * 36, bytemuck::cast_slice(&t.solid)); put((a + b) * 36 + a * 4, bytemuck::cast_slice(&t.prims));
             let base = [0, 1].map(|p| self.first[p] + j.slot as u32 * self.most[p]); put((a + b) * 36 + a * 4 + b * 16, bytemuck::cast_slice(&base)) } Ok(())
     }
@@ -79,7 +82,7 @@ impl Rare {
         let tables = [&self.tables[0], &self.tables[1], bases]; for (a, b) in self.old.iter().zip(&self.tables) { g.dev.cmd_copy_buffer(cb, a.raw, b.raw, &[vk::BufferCopy { src_offset: 0, dst_offset: 0, size: a.size }]) }
         if !self.old.is_empty() { g.dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[vk::MemoryBarrier2 { src_stage_mask: S::COPY, src_access_mask: A::TRANSFER_WRITE, dst_stage_mask: S::COPY, dst_access_mask: A::TRANSFER_WRITE, ..Default::default() }])) }
         for j in &self.todo { let s = &self.slots[j.slot]; let copy = |from: u64, to: &Buf, at: u64, size: u64| if size > 0 { g.dev.cmd_copy_buffer(cb, stage.raw, to.raw, &[vk::BufferCopy { src_offset: j.at + from, dst_offset: at, size }]) };
-            copy((a + b) * 36, tables[0], (self.first[0] as u64 + j.slot as u64 * a) * 4, j.tris[0] as u64 * 4); copy((a + b) * 36 + a * 4, tables[1], (self.first[1] as u64 + j.slot as u64 * b) * 16, j.tris[1] as u64 * 16); copy((a + b) * 36 + a * 4 + b * 16, tables[2], s.mesh as u64 * 8, 8) }
+            copy((a + b) * 36, tables[0], (self.first[0] as u64 + j.slot as u64 * a) * 4, j.tris[0] as u64 * 4); copy((a + b) * 36 + a * 4, tables[1], (self.first[1] as u64 + j.slot as u64 * b) * 16, j.tris[1] as u64 * 16); if s.dents[0].at[3] <= 0.0 { copy((a + b) * 36 + a * 4 + b * 16, tables[2], s.mesh as u64 * 8, 8) } }
         wait(S::COPY, A::TRANSFER_WRITE);
         for j in &self.todo { let gs = triangles([stage.addr + j.at, stage.addr + j.at + a * 36], j.tris); let bi = vk::AccelerationStructureBuildGeometryInfoKHR::default().ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL).flags(flags(true)).mode(vk::BuildAccelerationStructureModeKHR::BUILD).geometries(&gs).dst_acceleration_structure(self.slots[j.slot].accel.raw).scratch_data(vk::DeviceOrHostAddressKHR { device_address: self.scratch.as_ref().unwrap().addr.next_multiple_of(g.scratch_align) });
             let rg = j.tris.map(|n| vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(n)); ray.cmd_build_acceleration_structures(cb, &[bi], &[&rg]); wait(S::ACCELERATION_STRUCTURE_BUILD_KHR, A::ACCELERATION_STRUCTURE_WRITE_KHR) }
@@ -88,12 +91,12 @@ impl Rare {
 /// Triangles for ray tracing: three corners each, the opaque ones of a mesh before those with holes; of each opaque one the material and the way it faces, of each other one texture coordinates too.
 #[derive(Default)] struct Soup { pos: Vec<[f32; 3]>, solid: Vec<u32>, prims: Vec<[u32; 4]> }
 impl Soup {
-    /// Adds some clusters of a mesh. `clear`: materials whose texture cuts holes. Returns where its two kinds of triangles begin in the tables, and in `pos` with their number.
-    fn add(&mut self, m: &Mesh, lets: &[Meshlet], vs: &[Vertex], ts: &[u32], clear: &[bool]) -> ([u32; 2], [(u32, u32); 2]) {
+    /// Adds some clusters of a mesh, bent by `dents`. `clear`: materials whose texture cuts holes. Returns where its two kinds of triangles begin in the tables, and in `pos` with their number.
+    fn add(&mut self, m: &Mesh, lets: &[Meshlet], vs: &[Vertex], ts: &[u32], clear: &[bool], dents: &Dents) -> ([u32; 2], [(u32, u32); 2]) {
         let half = |f: f32| -> u32 { let b = f.to_bits(); let (s, e, m) = (b >> 16 & 0x8000, (b >> 23 & 255) as i32 - 112, b >> 13 & 1023); if e <= 0 { s } else if e >= 31 { s | 0x7bff } else { s | (e as u32) << 10 | m } }; let mut parts = [(0u32, 0u32); 2]; let mut base = [0; 2];
         for pass in 0..2usize { (base[pass], parts[pass].0) = (if pass == 0 { self.solid.len() } else { self.prims.len() } as u32, self.pos.len() as u32);
             for t in lets { if clear[t.material as usize] as usize != pass { continue }
-                for tri in &ts[t.tris as usize..][..(t.counts >> 8) as usize] { let v = [0, 1, 2].map(|k| &vs[(t.verts + (tri >> (8 * k) & 255)) as usize]); let c = v.map(|v| m.at(v.p)); self.pos.extend(c); let mut p = [t.material | facing(c) << 12, 0, 0, 0];
+                for tri in &ts[t.tris as usize..][..(t.counts >> 8) as usize] { let v = [0, 1, 2].map(|k| &vs[(t.verts + (tri >> (8 * k) & 255)) as usize]); let mut c = v.map(|v| m.at(v.p)); if dents[0].at[3] > 0.0 { let to = |p: [f32; 3]| dents::bent(dents, p.map(f64::from)).map(|v| v as f32); if t.uv[3] < 0.0 { let mid = [t.uv[0], t.uv[1], t.uv[2]]; let now = to(mid); c = c.map(|p| std::array::from_fn(|k| p[k] + 0.8 * (now[k] - mid[k]))) } else { c = c.map(to) } } self.pos.extend(c); let mut p = [t.material | facing(c) << 12, 0, 0, 0];
                     for k in 0..3 { let uv: [f32; 2] = std::array::from_fn(|a| t.uv[a] + t.uv[a + 2] * v[k].uv[a] as f32 / 65535.0); p[k + 1] = half(uv[0]) | half(uv[1]) << 16 } if pass == 0 { self.solid.push(p[0]) } else { self.prims.push(p) } parts[pass].1 += 1 } } }
         (base, parts)
     }
@@ -115,9 +118,9 @@ impl Lidar {
         // Triangles of the finest level that is close enough, opaque ones first, with the material and, where the texture cuts holes, texture coordinates per triangle.
         let clear: Vec<bool> = mats.iter().map(|m| m.flags & 1 != 0).collect(); let mut soup = Soup::default(); let (mut bases, mut geo): (Vec<[u32; 2]>, Vec<[(u32, u32); 2]>) = (vec![], vec![]); let mut shapes = std::collections::HashMap::new(); let mut most = [1u32; 2];
         for (k, m) in pack.meshes.iter().enumerate() { let n = m.lo[3] as usize; let l = (0..n).rev().find(|i| m.lods[*i].err <= error && m.lods[*i].tris > 0).unwrap_or(0); let lets = &mts[m.lods[l].first as usize..][..m.lods[l].count as usize];
-            if Rare::is(&m.name) { let (mut own, mut verts, mut n) = (lets.to_vec(), vec![], [0u32; 2]); for t in &mut own { let c = (t.counts & 255) as usize; let from = t.verts as usize; t.verts = verts.len() as u32; verts.extend_from_slice(&vs[from..][..c]); n[clear[t.material as usize] as usize] += t.counts >> 8 } for p in 0..2 { most[p] = most[p].max(n[p]) } shapes.insert(k as u32, (*m, own, verts)); bases.push([0; 2]); geo.push([(0, 0); 2]); continue }
-            let (base, parts) = soup.add(m, lets, vs, ts, &clear); bases.push(base); geo.push(parts) }
-        let Soup { pos, mut solid, mut prims } = soup; let limit = shapes.len().min((worlds * actors) as usize); let first = [solid.len() as u32, prims.len() as u32]; let room = limit.min(KEPT); solid.resize(solid.len() + room * most[0] as usize, 0); prims.resize(prims.len() + room * most[1] as usize, [0; 4]);
+            if Rare::is(&m.name) { let (mut own, mut verts, mut n) = (lets.to_vec(), vec![], [0u32; 2]); for t in &mut own { let c = (t.counts & 255) as usize; let from = t.verts as usize; t.verts = verts.len() as u32; verts.extend_from_slice(&vs[from..][..c]); n[clear[t.material as usize] as usize] += t.counts >> 8 } for p in 0..2 { most[p] = most[p].max(n[p]) } shapes.insert(k as u32, (*m, own, verts)); if Rare::only(&m.name) { bases.push([0; 2]); geo.push([(0, 0); 2]); continue } }
+            let (base, parts) = soup.add(m, lets, vs, ts, &clear, &Dents::default()); bases.push(base); geo.push(parts) }
+        let Soup { pos, mut solid, mut prims } = soup; let limit = if shapes.is_empty() { 0 } else { (worlds * actors) as usize }; let first = [solid.len() as u32, prims.len() as u32]; let room = limit.min(KEPT); solid.resize(solid.len() + room * most[0] as usize, 0); prims.resize(prims.len() + room * most[1] as usize, [0; 4]);
         let up = |data: &[u8], usage: U| -> R<Buf> { let s = g.buffer(data.len() as u64, U::TRANSFER_SRC, &host)?; s.slice::<u8>(data.len()).copy_from_slice(data); let b = g.buffer(data.len() as u64, usage | U::TRANSFER_DST, &local)?; run(&|cb| g.dev.cmd_copy_buffer(cb, s.raw, b.raw, &[vk::BufferCopy { src_offset: 0, dst_offset: 0, size: data.len() as u64 }]))?; g.free(&s); Ok(b) };
         if prims.is_empty() { prims.push([0; 4]) } if solid.is_empty() { solid.push(0) }
         let (vb, sb, pb, bb) = (up(bytemuck::cast_slice(&pos), input)?, up(bytemuck::cast_slice(&solid), TABLE)?, up(bytemuck::cast_slice(&prims), TABLE)?, up(bytemuck::cast_slice(&bases), U::STORAGE_BUFFER)?);
@@ -163,13 +166,13 @@ impl Lidar {
     } }
     /// `anchor`: per world, position of the ego in the city; instance 0 of each world is the ego, which its own sensors do not see. `before`: rows of all actors one
     /// step ago, relative to the tile they are in now. `places`: per sensor and world.
-    pub fn update(&self, g: &Gpu, dynamic: &[Instance], before: &[[[f32; 4]; 3]], anchor: &[[f64; 3]], places: &[Place]) -> R<()> {
+    pub fn update(&self, g: &Gpu, dynamic: &[Instance], damage: &mut [Damage], before: &[[[f32; 4]; 3]], anchor: &[[f64; 3]], places: &[Place]) -> R<()> {
         let mut rare = self.rare.borrow_mut(); rare.clock += 1; rare.todo.clear();
         let out = unsafe { std::slice::from_raw_parts_mut(self.inst.ptr as *mut vk::AccelerationStructureInstanceKHR, self.inst.size as usize / 64) }; let mut n = 0; let grid = (self.worlds as f64).sqrt().ceil() as usize;
         for (w, (p, c)) in anchor.iter().zip(dynamic.chunks_exact(self.actors as usize)).enumerate() {
             let base = [(w % grid) as f64 * SPACING[self.shade as usize], (w / grid) as f64 * SPACING[self.shade as usize]]; self.poses.slice::<Pose>(self.worlds as usize)[w] = Pose { rows: [[0.0; 4]; 3], origin: [p[0] as f32, p[1] as f32, p[2] as f32, 0.0], moving: [base[0] as f32, base[1] as f32, p[2] as f32, 0.0] };
             for (i, o) in c.iter().enumerate() { let at = |a: usize| { let d = [o.tile & 0xffff, o.tile >> 16][a] as f64 * TILE + o.rows[a][3] as f64 - p[a]; if self.size > 0.0 { d - (d / self.size).round() * self.size } else { d } }; let (x, y) = (at(0), at(1)); let near = (i > 0 || self.shade || self.own) && x.hypot(y) < REACH[self.shade as usize] && o.rows[2][2] != 0.0; let k = w * self.actors as usize + i;
-                let shape = if !near { None } else if let Some(b) = &self.blas[self.like[(o.mesh & 0xfff) as usize]] { Some(b.addr) } else { unsafe { rare.slot(g, o.mesh & 0xfff)? } }; if let Some(b) = shape { out[n] = instance(o, [base[0] + x - o.rows[0][3] as f64, base[1] + y - o.rows[1][3] as f64], self.statics + k as u32, b); out[n].instance_custom_index_and_mask = vk::Packed24_8::new((self.statics + k as u32) & 0xffffff, 1); if i == 0 { out[n].instance_custom_index_and_mask = vk::Packed24_8::new((self.statics + k as u32) & 0xffffff, 2) } n += 1;
+                let hurt = damage[k].reach > 0.0; let shape = if !near { None } else if let (false, Some(b)) = (hurt, &self.blas[self.like[(o.mesh & 0xfff) as usize]]) { Some(b.addr) } else { let dents = damage[k].dents; unsafe { rare.slot(g, o.mesh & 0xfff, &dents)? }.map(|(addr, base)| { if hurt { (damage[k].base, damage[k].own) = (base, 1) } addr }) }; if let Some(b) = shape { out[n] = instance(o, [base[0] + x - o.rows[0][3] as f64, base[1] + y - o.rows[1][3] as f64], self.statics + k as u32, b); out[n].instance_custom_index_and_mask = vk::Packed24_8::new((self.statics + k as u32) & 0xffffff, 1); if i == 0 { out[n].instance_custom_index_and_mask = vk::Packed24_8::new((self.statics + k as u32) & 0xffffff, 2) } n += 1;
                     if self.sweeps && i > 0 { for j in 0..SLICES { let f = (j as f32 + 0.5) / SLICES as f32; let mut m = out[n - 1 - j].transform.matrix; for r in 0..3 { for c in 0..4 { m[r * 4 + c] += (before[k][r][c] - o.rows[r][c]) * (1.0 - f) } } out[n] = out[n - 1 - j]; out[n].transform.matrix = m; out[n].instance_custom_index_and_mask = vk::Packed24_8::new((self.statics + k as u32) & 0xffffff, 4 << j); n += 1 } } } } }
         self.active.set(n as u32); let pad = |v: &[[f32; 3]; 3]| -> [[f32; 4]; 3] { std::array::from_fn(|k| [v[k][0], v[k][1], v[k][2], 0.0]) };
         for (i, (o, p)) in self.spots.slice::<Spot>(places.len()).iter_mut().zip(places).enumerate() { let w = i % self.worlds as usize; let mut old = pad(&p.old); for k in 0..3 { old[k][3] = p.moved[k] } let a = |k: usize| p.from[k] as f32; *o = Spot { rows: pad(&p.rows), origin: [p.at[0] as f32, p.at[1] as f32, p.at[2] as f32, 0.0], moving: [((w % grid) as f64 * SPACING[self.shade as usize]) as f32 + a(0), ((w / grid) as f64 * SPACING[self.shade as usize]) as f32 + a(1), p.at[2] as f32, 0.0], old, air: p.air, seed: p.seed } }

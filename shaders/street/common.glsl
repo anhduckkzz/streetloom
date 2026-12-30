@@ -71,6 +71,10 @@ layout(buffer_reference, scalar) buffer Pairs2 { vec2 v[]; };
 layout(buffer_reference, scalar) writeonly buffer Chars { int8_t v[]; };
 layout(buffer_reference, scalar) writeonly buffer Words { uint v[]; };
 
+struct Dent { vec4 at, to; };                                                                 // see src/sim/dents.rs
+struct Damage { Dent v[4]; uvec2 base; uint own; float reach; };                               // 144 B
+layout(buffer_reference, scalar) readonly buffer Hurts { Damage v[]; };                      // of each moving actor
+
 layout(buffer_reference, scalar) readonly buffer Globals {
     Instances instances; Meshes meshes; Meshlets meshlets; Vertices vertices; Uints tris; Materials materials; Views views; Envs env;
     // work buffers of one cull run
@@ -82,7 +86,7 @@ layout(buffer_reference, scalar) readonly buffer Globals {
     uint statics, dyn_per_world, views_cam, cols, view_w, view_h, cap_inst, cap_cl;
     vec2 atlas; float near, small_px; float lod_px; uint ss, shadow_views, sky_tex; vec4 shadow_half; float shadow_res, exposure; uint features, cams; uint side, n_moving; vec2 shadow_atlas; Uints tex_dims; uint n_tex, cap_vis;
     Uints solids; HzbB hzb; uvec2 rays; Before before;                                                                  // instances that are solid boxes; farthest depth of those, coarse; `before` may be null
-    Eyes eyes; Meters meters; Counts boxes; Uints labels; Pairs2 film; Chars o_normal; Pairs2 o_flow; Words o_event; uint n_labels, posts; uvec2 glow, bounce, optics, photo; uint passes, pad;   // photo: sums of the passes that a traced picture takes; labels: slot of each static instance that gets a box; film: for each pixel the light at its last event and in the last picture
+    Eyes eyes; Meters meters; Counts boxes; Uints labels; Pairs2 film; Chars o_normal; Pairs2 o_flow; Words o_event; uint n_labels, posts; uvec2 glow, bounce, optics, photo; uint passes, pad; Hurts hurts;   // photo: sums of the passes that a traced picture takes; labels: slot of each static instance that gets a box; film: for each pixel the light at its last event and in the last picture
 };
 // Cameras are drawn in batches that share one atlas. For the passes over pixels: a = view in the first atlas cell, [b, c) = views drawn now.
 #ifndef NO_PC
@@ -110,6 +114,20 @@ mat3 turning(Meshlet t, uint seed) {
 const float LIFT = 0.003;   // metres per step
 float lifted(Meshlet t, Instance o) { uint k = (t.uv.x > 0.0 ? 0u : 2u) + (t.uv.y > 0.0 ? 0u : 1u), b = o.mesh >> 12 | (o.seed >> 28) << 20; return float(int(b << (26u - 6u * k)) >> 26) * LIFT; }
 vec3 turned(Meshlet t, Instance o, vec3 p) { return turning(t, o.seed) * (p - t.uv.xyz) + t.uv.xyz + vec3(0, 0, lifted(t, o)); }
+// Where a point of a dented body is now. Must do what `bent` in src/sim/dents.rs does.
+vec3 bent(Damage m, vec3 p) {
+    vec3 o = p;
+    for (uint i = 0u; i < 4u; i++) {
+        float deep = m.v[i].at.w; if (deep <= 0.0) continue; vec2 n = m.v[i].to.xy, r = p.xy - m.v[i].at.xy; float own = m.v[i].at.z, s = dot(r, n), t = r.y * n.x - r.x * n.y, top = m.v[i].to.w;
+        float k = clamp(1.0 - s / (2.5 * deep + 0.45), 0.0, 1.2), here = (1.0 - smoothstep(0.0, 0.25 + 0.9 * deep, abs(t) - m.v[i].to.z)) * (1.0 - smoothstep(top, top + 0.35 + 0.6 * deep, p.z)); if (k * here <= 0.0) continue;
+        float fold = min(0.2 * deep, 0.07) * here * min(k, 1.0), ridge = 1.0 - abs(sin(7.0 * s + 2.3 * sin(3.1 * t + own) + 4.0 * p.z)), fine = 1.0 - abs(sin(17.0 * t + 11.0 * p.z + 3.0 * sin(5.0 * s + own)));
+        float ahead = deep * k * here + fold * (0.6 * ridge + 0.35 * fine), aside = 0.4 * fold * sin(9.0 * p.z + 5.0 * s + own); o += vec3(ahead * n + aside * vec2(-n.y, n.x), 0.3 * deep * here * sin(3.14159265 * min(k, 1.0)) * smoothstep(0.45, 0.8, p.z));
+    }
+    return o;
+}
+float reach_of(Globals g, uint i) { return i >= g.statics ? g.hurts.v[i - g.statics].reach : 0.0; }
+// The same for a corner that `turned` has been applied to: wheels keep their shape and are pushed back whole.
+vec3 dented(Globals g, uint i, Meshlet t, vec3 p) { if (reach_of(g, i) <= 0.0) return p; Damage m = g.hurts.v[i - g.statics]; return turns(t) ? p + 0.8 * (bent(m, t.uv.xyz) - t.uv.xyz) : bent(m, p); }
 uint mesh_of(uint i, uint statics, Instance o) { return i >= statics ? o.mesh & 0xfffu : o.mesh; }
 // A post carries two traffic lights, on either side of the middle of its mesh. The farther one, on the arm, is an object of its own: its number is that of the post plus the number of all posts.
 // g.posts: how many posts the map has, times 256, plus how many of them each world shows, in its last slots.

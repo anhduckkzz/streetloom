@@ -1,5 +1,5 @@
 //! What a vehicle's body does beyond following its lane: it leans and dives on its springs, and when it hits something both are pushed, turned and slide to rest.
-use super::*; use crate::figures::spill::{drag, LETS_GO};
+use super::{*, dents::Dents}; use crate::figures::spill::{drag, LETS_GO};
 
 const G: f64 = 9.81; /// Between two vehicles, and between tyres that no longer roll and the road (times the grip of the road).
 const SCRAPE: f64 = 0.5; pub(super) const LOCKED: f64 = 0.8;
@@ -56,18 +56,20 @@ pub fn outline(p: &[[f64; 2]]) -> Shape {
 /// How far apart two outlines are (below 0: how deep inside each other) and the direction from the first to the second in which that is so.
 fn apart(a: (&Obb, &Shape), b: (&Obb, &Shape), size: f64) -> (f64, [f64; 2], Shape, Shape) {
     let d = [wrap(b.0.x - a.0.x, size), wrap(b.0.y - a.0.y, size)]; let turned = |o: &Obb, s: &Shape, d: [f64; 2]| { let (sn, c) = o.yaw.sin_cos(); s.map(|p| [c * p[0] - sn * p[1] + d[0], sn * p[0] + c * p[1] + d[1]]) }; let (p, q) = (turned(a.0, a.1, [0.0; 2]), turned(b.0, b.1, d));
-    let (mut n, mut gap) = ([1.0, 0.0], f64::MIN); let far = |s: &Shape, u: [f64; 2]| s.iter().map(|p| p[0] * u[0] + p[1] * u[1]).fold(f64::MIN, f64::max);
-    for (s, sign) in [(&p, 1.0), (&q, -1.0)] { for i in 0..24 { let (e, f) = (s[i], s[(i + 1) % 24]); let (x, y) = (f[1] - e[1], e[0] - f[0]); let l = x.hypot(y); if l < 1e-6 { continue } let u = [sign * x / l, sign * y / l]; let g = -far(&q, [-u[0], -u[1]]) - far(&p, u); if g > gap + 1e-9 { (gap, n) = (g, u) } } }
+    let hollow = dents::hollow(&p) || dents::hollow(&q); let (mut n, mut gap) = ([1.0, 0.0], f64::MIN); let far = |s: &Shape, u: [f64; 2]| s.iter().map(|p| p[0] * u[0] + p[1] * u[1]).fold(f64::MIN, f64::max);
+    for (s, sign) in [(&p, 1.0), (&q, -1.0)] { for i in 0..24 { let (e, f) = (s[i], s[(i + 1) % 24]); let (x, y) = (f[1] - e[1], e[0] - f[0]); let l = x.hypot(y); if l < 1e-6 { continue } let u = [sign * x / l, sign * y / l]; let mut g = -far(&q, [-u[0], -u[1]]) - far(&p, u); if hollow { if let Some(v) = dents::between(&p, &q, u) { g = v } } if g > gap + 1e-9 { (gap, n) = (g, u) } } }
     (gap, n, p, q)
 }
 /// Whether two bodies touch.
 pub fn meets(a: (&Obb, &Shape), b: (&Obb, &Shape), size: f64) -> bool { let wide = |o: &Obb| Obb { hx: o.hx + 0.2, hy: o.hy + 0.2, ..*o }; overlap(&wide(a.0), &wide(b.0), size) && apart(a, b, size).0 < 0.0 }
 
 /// Something that can be pushed: its box, speed east and north, turning speed, and one over its mass and its inertia (0: a wall).
-#[derive(Clone, Copy, Debug)] pub struct Body { pub o: Obb, /** What touches: the outline inside the box. */ pub shape: Shape, pub vel: [f64; 2], pub spin: f64, pub light: f64, pub loose: f64 }
+#[derive(Clone, Copy, Debug)] pub struct Body { pub o: Obb, /** What touches: the outline inside the box. */ pub shape: Shape, pub vel: [f64; 2], pub spin: f64, pub light: f64, pub loose: f64, /** How tall, for a body of metal that can be dented, else 0. */ pub tall: f64, pub dents: Dents, /** The outline without its dents. */ pub whole: Shape }
 impl Body {
-    pub fn new(o: Obb, shape: Shape, vel: [f64; 2], spin: f64, mass: f64) -> Body { let (l, w) = (2.0 * o.hx, 2.0 * o.hy); Body { o, shape, vel, spin, light: 1.0 / mass, loose: 1.0 / (0.85 * mass * (l * l + w * w) / 12.0) } }
-    pub fn wall(o: Obb, shape: Shape) -> Body { Body { o, shape, vel: [0.0; 2], spin: 0.0, light: 0.0, loose: 0.0 } }
+    pub fn new(o: Obb, shape: Shape, vel: [f64; 2], spin: f64, mass: f64) -> Body { let (l, w) = (2.0 * o.hx, 2.0 * o.hy); Body { o, shape, vel, spin, light: 1.0 / mass, loose: 1.0 / (0.85 * mass * (l * l + w * w) / 12.0), tall: 0.0, dents: Dents::default(), whole: shape } }
+    /// One that can be dented and perhaps is.
+    fn metal(self, k: &Kind, a: f64, dents: &Dents) -> Body { if k.bike.is_some() || a != 0.0 { return Body { dents: *dents, ..self } } Body { tall: k.h, dents: *dents, shape: dents::outline(dents, &self.whole), ..self } }
+    pub fn wall(o: Obb, shape: Shape) -> Body { Body { o, shape, vel: [0.0; 2], spin: 0.0, light: 0.0, loose: 0.0, tall: 0.0, dents: Dents::default(), whole: shape } }
     fn moved(&self, t: f64) -> Obb { Obb { x: self.o.x + self.vel[0] * t, y: self.o.y + self.vel[1] * t, yaw: self.o.yaw + self.spin * t, ..self.o } }
     fn at(&self, r: [f64; 2]) -> [f64; 2] { [self.vel[0] - self.spin * r[1], self.vel[1] + self.spin * r[0]] }
     fn push(&mut self, r: [f64; 2], j: [f64; 2]) { self.vel[0] += j[0] * self.light; self.vel[1] += j[1] * self.light; self.spin += (r[0] * j[1] - r[1] * j[0]) * self.loose }
@@ -96,7 +98,7 @@ pub fn collide(a: &mut Body, b: &mut Body, dt: f64, size: f64) -> Option<f64> {
     // Bumpers spring back when parking, 0.3 of the speed at 1 m/s; in a harder crash the metal folds and hooks, and the cars stay together: 0.05 at 6 m/s.
     let back = 0.4 * (vn / 3.0).exp(); let (mut jn, mut jt) = (0.0, 0.0);
     for _ in 0..12 { let j = (jn - (speed(a, b, n) + back * vn) / kn).max(0.0); let e = [(j - jn) * n[0], (j - jn) * n[1]]; jn = j; a.push(ra, [-e[0], -e[1]]); b.push(rb, e); let j = (jt - speed(a, b, t) / kt).clamp(-SCRAPE * jn, SCRAPE * jn); let e = [(j - jt) * t[0], (j - jt) * t[1]]; jt = j; a.push(ra, [-e[0], -e[1]]); b.push(rb, e) }
-    Some((a.vel[0] - old[0]).hypot(a.vel[1] - old[1]))
+    if a.tall + b.tall > 0.0 { dents::crush(a, b, n, 0.5 * vn * vn * (1.0 - back * back) / kn, size) } Some((a.vel[0] - old[0]).hypot(a.vel[1] - old[1]))
 }
 
 /// How high two vehicles meet.
@@ -109,9 +111,11 @@ impl Kind { /// Kilograms, from its size: 115 kg per cubic metre fits cars, vans
 impl Town {
     /// The outline of what stands beside the road: a parked car of kind `k`, else its box.
     pub(super) fn solid(&self, o: &Obb, k: u8) -> Shape { self.cast.shapes.get(k as usize).copied().unwrap_or(boxed(o.hx, o.hy)) }
-    pub(super) fn car_body(&self, c: &Car) -> Body { let o = self.car_obb(c); let (sn, cs) = o.yaw.sin_cos(); let d = c.drift.unwrap_or([c.v * cs, c.v * sn, 0.0]); Body::new(o, tumble::shape(&self.kind(c), c.roll.a, self.cast.shapes[c.kind as usize]), [d[0], d[1]], d[2], self.kind(c).mass()) }
+    /// The outline of a car as it is now.
+    fn now(&self, c: &Car) -> Shape { dents::outline(&c.dents, &self.cast.shapes[c.kind as usize]) }
+    pub(super) fn car_body(&self, c: &Car) -> Body { let o = self.car_obb(c); let (sn, cs) = o.yaw.sin_cos(); let d = c.drift.unwrap_or([c.v * cs, c.v * sn, 0.0]); Body::new(o, tumble::shape(&self.kind(c), c.roll.a, self.cast.shapes[c.kind as usize]), [d[0], d[1]], d[2], self.kind(c).mass()).metal(&self.kind(c), c.roll.a, &c.dents) }
     /// Takes a car that was hit off its lane. Its driver stops.
-    pub(super) fn knock(&self, c: &mut Car, b: &Body) { let p = self.car_pose(c); c.free = Some(Pose { x: b.o.x, y: b.o.y, yaw: b.o.yaw, ..p }); (c.drift, c.wreck, c.go) = (Some([b.vel[0], b.vel[1], b.spin]), true, false); (c.swap, c.ask) = (None, None); c.v = (b.vel[0] * b.o.yaw.cos() + b.vel[1] * b.o.yaw.sin()).max(0.0) }
+    pub(super) fn knock(&self, c: &mut Car, b: &Body) { c.dents = b.dents; let p = self.car_pose(c); c.free = Some(Pose { x: b.o.x, y: b.o.y, yaw: b.o.yaw, ..p }); (c.drift, c.wreck, c.go) = (Some([b.vel[0], b.vel[1], b.spin]), true, false); (c.swap, c.ask) = (None, None); c.v = (b.vel[0] * b.o.yaw.cos() + b.vel[1] * b.o.yaw.sin()).max(0.0) }
     /// Sets a car that is off the lanes on the ground.
     pub(super) fn put_down(&self, c: &mut Car) { let k = self.kind(c); let Some(p) = &mut c.free else { return }; let z = p.z; let s = stand(p.yaw, &k, &|x, y| self.net.stand(p.x + x, p.y + y, z).filter(|q| (q - z).abs() < 1.5).unwrap_or(z)); (p.z, p.slope, p.bank, c.sway.twist) = (s[0], s[1], s[2], s[3]) }
     /// One step of a car that slides after a crash.
@@ -121,18 +125,18 @@ impl Town {
     /// Cars that ignore others can run into them, and whoever was hit can slide into the next.
     pub(super) fn crashes(&self, w: &mut World, dt: f64) {
         for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || c.wreck && c.drift.is_none() || c.will.ignore[2] <= 0.0 && c.free.is_none() { continue }
-            for j in 0..w.cars.len() { let (c, d) = (&w.cars[i], &w.cars[j]); if i == j || d.hidden || c.free.is_some() && d.free.is_some() && c.drift.is_none() && d.drift.is_none() { continue } let o = self.car_obb(c); let p = self.car_obb(d); if wrap(o.x - p.x, self.size).abs() > 20.0 || !meets((&o, &self.cast.shapes[c.kind as usize]), (&p, &self.cast.shapes[d.kind as usize]), self.size) { continue }
+            for j in 0..w.cars.len() { let (c, d) = (&w.cars[i], &w.cars[j]); if i == j || d.hidden || c.free.is_some() && d.free.is_some() && c.drift.is_none() && d.drift.is_none() { continue } let o = self.car_obb(c); let p = self.car_obb(d); if wrap(o.x - p.x, self.size).abs() > 20.0 || !meets((&o, &self.now(c)), (&p, &self.now(d)), self.size) { continue }
                 let (mut a, mut b) = (self.car_body(c), self.car_body(d)); let (va, vb) = (a.vel, b.vel); if collide(&mut a, &mut b, dt, self.size).is_some() { let (ka, kb) = (self.kind(&w.cars[i]), self.kind(&w.cars[j])); let high = bumper(&ka, &kb); struck(&ka, &mut w.cars[i].roll, &a, va, high); struck(&kb, &mut w.cars[j].roll, &b, vb, high); self.knock(&mut w.cars[i], &a); self.knock(&mut w.cars[j], &b) } } }
     }
     pub(super) fn ego_vel(&self, g: &Ego) -> [f64; 2] { self.ego_body(g).vel }
-    fn ego_body(&self, g: &Ego) -> Body { let k = self.cast.cars[0]; let (sn, c) = g.yaw.sin_cos(); let d = g.crash.unwrap_or([g.v * c - g.vy * sn, g.v * sn + g.vy * c, g.spin]); let o = tumble::offset(&k, g.roll.a); Body::new(Obb { x: g.x + sn * o[0], y: g.y - c * o[0], z: g.z - o[1], yaw: g.yaw, hx: k.l * 0.5, hy: k.w * 0.5 }, tumble::shape(&k, g.roll.a, self.cast.shapes[0]), [d[0], d[1]], d[2], tyres::MASS) }
-    fn set_ego(&self, g: &mut Ego, b: &Body) { let (sn, c) = b.o.yaw.sin_cos(); let o = tumble::offset(&self.cast.cars[0], g.roll.a); (g.x, g.y, g.z, g.yaw) = (b.o.x - sn * o[0], b.o.y + c * o[0], b.o.z + o[1], b.o.yaw); (g.v, g.vy, g.spin) = ((b.vel[0] * c + b.vel[1] * sn).max(0.0), b.vel[1] * c - b.vel[0] * sn, b.spin) }
+    fn ego_body(&self, g: &Ego) -> Body { let k = self.cast.cars[0]; let (sn, c) = g.yaw.sin_cos(); let d = g.crash.unwrap_or([g.v * c - g.vy * sn, g.v * sn + g.vy * c, g.spin]); let o = tumble::offset(&k, g.roll.a); Body::new(Obb { x: g.x + sn * o[0], y: g.y - c * o[0], z: g.z - o[1], yaw: g.yaw, hx: k.l * 0.5, hy: k.w * 0.5 }, tumble::shape(&k, g.roll.a, self.cast.shapes[0]), [d[0], d[1]], d[2], tyres::MASS).metal(&k, g.roll.a, &g.dents) }
+    fn set_ego(&self, g: &mut Ego, b: &Body) { g.dents = b.dents; let (sn, c) = b.o.yaw.sin_cos(); let o = tumble::offset(&self.cast.cars[0], g.roll.a); (g.x, g.y, g.z, g.yaw) = (b.o.x - sn * o[0], b.o.y + c * o[0], b.o.z + o[1], b.o.yaw); (g.v, g.vy, g.spin) = ((b.vel[0] * c + b.vel[1] * sn).max(0.0), b.vel[1] * c - b.vel[0] * sn, b.spin) }
     /// The ego slides after a crash, whoever drives.
     pub(super) fn skid(&self, w: &mut World, dt: f64) { let mut b = self.ego_body(&w.ego); let grip = self.grip(w, b.o.x, b.o.y); let rest = self.roll_over(&mut b, &self.cast.cars[0], &mut w.ego.roll, grip, dt); let g = &mut w.ego; let v0 = g.v; self.set_ego(g, &b); g.acc = (g.v - v0) / dt; g.steer *= 0.9; g.crash = if rest { None } else { Some([b.vel[0], b.vel[1], b.spin]) } }
     /// The ego against cars and what stands beside the road. `any`: against every car, else only those that do not drive like the others.
     pub(super) fn bump(&self, w: &mut World, any: bool, dt: f64) -> u32 {
         let (mut f, mut hard, mut met) = (0, 0.0f64, false); let mut a = self.ego_body(&w.ego);
-        for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || !meets((&a.o, &a.shape), (&self.car_obb(c), &self.cast.shapes[c.kind as usize]), self.size) { continue } f |= if self.kind(c).bike.is_some() && !c.alone { HIT_PERSON } else { HIT_CAR }; if !any && c.will.ignore[2] <= 0.0 && c.free.is_none() { continue } let mut b = self.car_body(c); let (va, vb) = (a.vel, b.vel); if let Some(v) = collide(&mut a, &mut b, dt, self.size) { hard = hard.max(v); met = true; let (ka, kb) = (self.cast.cars[0], self.kind(c)); let high = bumper(&ka, &kb); struck(&ka, &mut w.ego.roll, &a, va, high); struck(&kb, &mut w.cars[i].roll, &b, vb, high); self.knock(&mut w.cars[i], &b) } }
+        for i in 0..w.cars.len() { let c = &w.cars[i]; if c.hidden || !meets((&a.o, &a.shape), (&self.car_obb(c), &self.now(c)), self.size) { continue } f |= if self.kind(c).bike.is_some() && !c.alone { HIT_PERSON } else { HIT_CAR }; if !any && c.will.ignore[2] <= 0.0 && c.free.is_none() { continue } let mut b = self.car_body(c); let (va, vb) = (a.vel, b.vel); if let Some(v) = collide(&mut a, &mut b, dt, self.size) { hard = hard.max(v); met = true; let (ka, kb) = (self.cast.cars[0], self.kind(c)); let high = bumper(&ka, &kb); struck(&ka, &mut w.ego.roll, &a, va, high); struck(&kb, &mut w.cars[i].roll, &b, vb, high); self.knock(&mut w.cars[i], &b) } }
         if any { for (o, k) in &self.tiles[tile(a.o.x, a.o.y, self.side)] { if let Some(v) = collide(&mut a, &mut Body::wall(*o, self.solid(o, *k)), dt, self.size) { f |= HIT_STATIC; hard = hard.max(v); met = true } } }
         if met { let g = &mut w.ego; self.set_ego(g, &a); g.dent = true; if hard > 0.5 || g.crash.is_some() { g.crash = Some([a.vel[0], a.vel[1], a.spin]); g.swap = None; g.ask = None } } f
     }
@@ -163,7 +167,7 @@ impl Ego { /// Slope and bank of the body, which swings on its springs.
     #[test] fn bodies_lean() { let mut s = Sway::default(); let mut v = 40.0; for _ in 0..80 { v -= 0.5 * G * 0.05; s.step([v, 0.0], 0.0, false, false, 0.05) } println!("{:.2} degrees", s.pitch.to_degrees()); assert!((s.pitch.to_degrees() + 1.25).abs() < 0.05 && s.roll == 0.0); let mut s = Sway::default(); for i in 0..80 { let y = i as f64 * 0.05 * 0.5 * G / 10.0; s.step([10.0 * y.cos(), 10.0 * y.sin()], y, false, false, 0.05) } println!("{:.2} degrees", s.roll.to_degrees()); assert!((s.roll.to_degrees() - 2.25).abs() < 0.1) }
     /// The ego runs into a car that stands, driven or on its own: both move, come to rest, and nothing overlaps.
     #[test] fn the_ego_crashes() { for drives in [false, true] { let mut s = super::super::tests::plain(5); let w = &mut s.worlds[0]; w.cars.clear(); w.peds.clear(); let g = &w.ego; let (path, at) = (g.plan[0], g.s + 7.0); w.ego.v = 14.0; let c = Car { path, s: at, next: NONE, free: Some(Pose { slope: 0.0, bank: 0.0, ..s.town.path(path).pose(at) }), ..s.town.blank_car() }; s.worlds[0].cars.push(c); let x = s.town.car_obb(&s.worlds[0].cars[0]); let mut hit = 0;
-            for _ in 0..100 { if drives { s.step(Some(&[0.0, 0.0])) } else { s.step(None) } hit |= s.worlds[0].flags } let w = &s.worlds[0]; let y = s.town.car_obb(&w.cars[0]); let far = wrap(y.x - x.x, s.town.size).hypot(wrap(y.y - x.y, s.town.size)); println!("pushed {far:.1} m, ego {:.2} m/s", w.ego.v); assert!(hit & HIT_CAR != 0 && far > 1.0 && far < 8.0 && w.cars[0].v == 0.0 && w.cars[0].wreck && w.ego.v < 0.1); assert!(!meets((&s.town.ego_obb(w), &s.town.cast.shapes[0]), (&y, &s.town.cast.shapes[w.cars[0].kind as usize]), s.town.size)) } }
+            for _ in 0..100 { if drives { s.step(Some(&[0.0, 0.0])) } else { s.step(None) } hit |= s.worlds[0].flags } let w = &s.worlds[0]; let y = s.town.car_obb(&w.cars[0]); let far = wrap(y.x - x.x, s.town.size).hypot(wrap(y.y - x.y, s.town.size)); println!("pushed {far:.1} m, ego {:.2} m/s", w.ego.v); assert!(hit & HIT_CAR != 0 && far > 1.0 && far < 8.0 && w.cars[0].v == 0.0 && w.cars[0].wreck && w.ego.v < 0.1); assert!(w.ego.dents[0].at[3] > 0.1 && w.cars[0].dents[0].at[3] > 0.1 && !meets((&s.town.ego_obb(w), &s.town.ego_body(&w.ego).shape), (&y, &s.town.now(&w.cars[0])), s.town.size)) } }
     /// Round noses come right up to each other, where their boxes would have stopped before.
     #[test] fn round_noses_touch() { let round = outline(&(0..200).map(|i| { let a = i as f64 * TAU / 200.0; [1.7 * a.cos().signum() + 0.6 * a.cos(), 0.42 * a.sin().signum() + 0.5 * a.sin()] }).collect::<Vec<_>>()); let mut a = body(500.0, 500.0, 0.0, 10.0, 1500.0); let mut b = body(504.4, 501.3, 2.4, 0.0, 1500.0); (a.shape, b.shape) = (round, round); let mut t = 0; while collide(&mut a, &mut b, 0.05, 1024.0).is_none() { a.o.x += 0.5; t += 1; assert!(t < 20) } let gap = apart((&a.o, &a.shape), (&b.o, &b.shape), 1024.0).0; println!("gap {gap:.3} m, boxes overlap: {}", overlap(&a.o, &b.o, 1024.0)); assert!(gap > 0.0 && gap < 0.03 && overlap(&a.o, &b.o, 1024.0)) }
 }
