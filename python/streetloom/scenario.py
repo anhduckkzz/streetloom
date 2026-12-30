@@ -17,6 +17,8 @@ import numpy as np
 KINDS = ("sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "van", "minibus", "truck", "bus",
          "crossover", "esuv", "bigsuv", "offroad", "compact", "hothatch", "fastback", "saloon", "classic",
          "boxy", "mpv", "panel", "kei", "minitruck", "school", "box", "commuter", "supermini", "softroader",
+         "executive", "notchback", "police", "esedan", "liftback", "micro", "cityev", "retro", "tallwagon", "estate", "allroad", "smallsuv", "coupesuv", "longsuv", "trail",
+         "familyvan", "cab", "singlecab", "longbed", "highroof", "shuttle", "ambulance", "parcel", "coach", "flatbed", "tipper", "garbage", "tanker", "fire",
          "cyclist", "cyclist_woman", "cyclist_child")   # the last three are people on bicycles
 ADULTS = 8   # `type` of a person: from this number on they are children
 FIELDS = ("kind", "id", "x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "length", "width", "height", "type", "lamps", "state", "lane", "s", "lateral", "extra")
@@ -277,7 +279,8 @@ def traffic_jam(world, rng):
     t = [world.seconds + rng.uniform(2, 6)]; go = [True]
     def pulse(): go[0] = not go[0]; t[0] = world.seconds + rng.uniform(3, 8); [c.tune(max_speed=float(rng.uniform(1.5, 4)) if go[0] else 0.) for c in cars]
     world.when(lambda w: w.seconds > t[0], pulse, again=True)
-_USUAL = np.array([.2 if k in ("truck", "bus", "box", "school", "minibus") else 1. for k in KINDS[:-3]]); _USUAL /= _USUAL.sum()
+_LARGE = ("truck", "bus", "school", "box", "parcel", "coach", "flatbed", "tipper", "garbage", "tanker", "fire"); _RARE = ("minibus", "police", "micro", "retro", "classic", "cab", "singlecab", "longbed", "longsuv", "trail", "highroof", "shuttle", "ambulance")
+_USUAL = np.array([.1 if k in _LARGE else .25 if k in _RARE else 1. for k in KINDS[:-3]]); _USUAL /= _USUAL.sum()
 def black_ice(world, rng):
     """A slippery patch on the ego's lane, with a car standing behind it. Needs tyres=True."""
     d = rng.uniform(30, 60); world.slippery(world.point(d), radius=float(rng.uniform(4, 9)), grip=float(rng.uniform(.08, .25))); _try(world, lambda x: world.car(ahead=d + x, max_speed=0.), rng.uniform(20, 40, 4))

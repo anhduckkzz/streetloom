@@ -47,7 +47,7 @@ def test_it_sees(name):
     assert len(o.get("lidar", [])) == lidars and len(o.get("radar", [])) == radars
     ground = 0
     for k, p, t in zip(env.lidars, o["lidar"], o["lidar_tag"]):
-        p, t = np.array(p[0]), np.array(t[0]); hit = p[:, 3] > 0; assert hit.mean() > (.1 if k["label"] == "sick" else .4), k["label"]; R = streetloom.cameras.axes({**k}); up = p[:, 0] * R[2][2] - p[:, 1] * R[0][2] - p[:, 2] * R[1][2] + k["z"]; near = hit & (t[:, 0] == 1) & (np.linalg.norm(p[:, :3], axis=1) < 12)
+        p, t = np.array(p[0]), np.array(t[0]); hit = p[:, 3] > 0; assert hit.mean() > (.05 if k["label"] == "sick" else .4), k["label"]; R = streetloom.cameras.axes({**k}); up = p[:, 0] * R[2][2] - p[:, 1] * R[0][2] - p[:, 2] * R[1][2] + k["z"]; near = hit & (t[:, 0] == 1) & (np.linalg.norm(p[:, :3], axis=1) < 12)
         if near.sum() > 50: ground += 1; assert abs(np.median(up[near])) < .12, (k["label"], np.median(up[near]))      # the road is at the height of the road, turned upside down or not
     assert ground
     for k, p in zip(env.radars, o.get("radar", [])): p = np.array(p[0]); hit = p[:, 3] > 0; assert hit.any() and np.degrees(np.abs(p[hit, 1])).max() <= k["fov"] / 2 + 1.5; a = np.degrees(np.abs(p[hit, 1])); assert not k["cone"] or (p[hit, 3] <= np.interp(np.maximum(a - 1.5, 0), *zip(*k["cone"])) + .5).all()

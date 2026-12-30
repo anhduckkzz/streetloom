@@ -6,9 +6,7 @@ pub use crate::net::{overlap, Obb};
 use std::{collections::VecDeque, f64::consts::{PI, TAU}};
 pub mod body; pub mod dents; pub mod falls; mod lanes; pub mod orders; pub mod specks; pub mod tumble; pub mod tyres; pub use orders::{Patch, Stroll, ACTOR}; pub use lanes::{Ask, Swap, Will}; use lanes::{follow, shortest};
 
-/// What the mirrors add to the width of a car, metres.
-pub const MIRRORS: f64 = 0.35;
-#[derive(Clone, Copy)] pub struct Kind { pub mesh: u32, pub l: f64, pub w: f64, pub h: f64, pub heavy: bool, /** Of all cars on the road, for the heavy ones; the others share the rest. */ pub share: f64, /** See `Pack::wheels`. */ pub wheels: [f64; 4], /** A bicycle: its rider in `Cast::riders`. */ pub bike: Option<u8> }
+#[derive(Clone, Copy)] pub struct Kind { pub mesh: u32, pub l: f64, pub w: f64, pub h: f64, /** What the mirrors add to the width. */ pub mirrors: f64, pub heavy: bool, /** Of all cars on the road, for the heavy ones; the others share the rest. */ pub share: f64, /** Of the light ones: seen a quarter as often. */ pub rare: bool, /** See `Pack::wheels`. */ pub wheels: [f64; 4], /** A bicycle: its rider in `Cast::riders`. */ pub bike: Option<u8> }
 /// Meshes the simulation needs: car kinds (0 is the ego's), pedestrians [character][pose], signal heads red, yellow, green.
 pub struct Cast { /** Share of cyclists among light vehicles in streets. */ pub cyclists: f64, pub cars: Vec<Kind>, /** The outline of each kind of car at bumper height, which is what collides. */ pub shapes: Vec<body::Shape>, pub people: Vec<Vec<u32>>, /** So many of them are adults; the others, at the end, are children. */ pub adults: usize, /** How everybody falls to the left: meshes and where the trunk is. */ pub falls: Vec<Vec<(u32, crate::figures::spill::Frame)>>, pub riders: Vec<falls::Rider>, /** Length, width and height of each character. */ pub size: Vec<[f32; 3]>, /** A ferry. */ pub boat: Option<u32>, pub signal: [u32; 3] }
 
@@ -81,7 +79,7 @@ impl Town {
     fn spawn_car(&self, w: &mut World, lo: f64, hi: f64, tight: f64) -> Option<Car> {
         for _ in 0..90 {
             let (x, y) = (w.ego.x, w.ego.y); let Some((path, s)) = self.somewhere(&mut w.r, &self.net.places, x, y, hi) else { continue }; let p = self.path(path).pose(s); let d = self.near(w, p.x, p.y); if d < lo || d > hi || w.cars.iter().any(|c| !c.hidden && (c.free.is_some_and(|q| wrap(q.x - p.x, self.size).hypot(wrap(q.y - p.y, self.size)) < tight) || c.path == path && (c.s - s).abs() < tight || c.swap.is_some_and(|q| q.from == path && (q.s - s).abs() < tight + 4.0))) { continue }
-            let q = w.r.f(); let all = &self.cast.cars; let mut sum = 0.0; let big = (0..all.len()).rev().filter(|i| all[*i].heavy).find(|i| { sum += all[*i].share; q < sum }); let kind = big.unwrap_or_else(|| { let car = |k: &Kind| !k.heavy && k.bike.is_none(); let n = w.r.below(all.iter().filter(|k| car(k)).count()); (0..all.len()).filter(|i| car(&all[*i])).nth(n).unwrap() });
+            let q = w.r.f(); let all = &self.cast.cars; let mut sum = 0.0; let big = (0..all.len()).rev().filter(|i| all[*i].heavy).find(|i| { sum += all[*i].share; q < sum }); let kind = big.unwrap_or_else(|| { let car = |k: &Kind| !k.heavy && k.bike.is_none(); let often = |k: &Kind| if !car(k) { 0 } else if k.rare { 1 } else { 4 }; let mut n = w.r.below(all.iter().map(often).sum()); (0..all.len()).find(|i| { let o = often(&all[*i]); let hit = n < o; n -= o.min(n); hit }).unwrap() });
             // In streets, but not on fast roads, some come by bicycle.
             let kind = if !all[kind].heavy && self.path(path).limit <= 14.0 && w.r.f() < self.cast.cyclists { let bikes: Vec<usize> = (0..all.len()).filter(|i| all[*i].bike.is_some()).collect(); if bikes.is_empty() { kind } else { bikes[w.r.below(bikes.len())] } } else { kind }; let k = self.cast.cars[kind]; if k.heavy && self.path(path).width < 2.9 { continue }
             // Nobody may be about to arrive from the paths before, or stand just beyond the end.
@@ -284,7 +282,7 @@ impl World { fn blank() -> World { World { seed: 0, r: Rng::new(0), time: 0.0, s
 impl Sim {
     pub fn new(net: Net, cast: Cast, obstacles: &[Obb], worlds: usize, cars: usize, peds: usize, dt: f64) -> Sim {
         // Each obstacle goes into every tile from which the ego could touch it.
-        let side = net.side; let mut tiles = vec![vec![]; side * side]; for o in obstacles { let r = o.hx.hypot(o.hy) + 4.0; let mut t: Vec<usize> = [(-r, -r), (-r, r), (r, -r), (r, r)].iter().map(|d| tile(o.x + d.0, o.y + d.1, side)).collect(); t.sort(); t.dedup(); let same = |a: f64, b: f64| (a - b).abs() < 1e-4; let k = cast.cars.iter().position(|k| same(2.0 * o.hx, k.l) && same(2.0 * o.hy, k.w + MIRRORS)).map_or(255, |k| k as u8); for t in t { tiles[t].push((*o, k)) } }   // parked cars are known by their size
+        let side = net.side; let mut tiles = vec![vec![]; side * side]; for o in obstacles { let r = o.hx.hypot(o.hy) + 4.0; let mut t: Vec<usize> = [(-r, -r), (-r, r), (r, -r), (r, r)].iter().map(|d| tile(o.x + d.0, o.y + d.1, side)).collect(); t.sort(); t.dedup(); let same = |a: f64, b: f64| (a - b).abs() < 1e-4; let k = cast.cars.iter().position(|k| same(2.0 * o.hx, k.l) && same(2.0 * o.hy, k.w + k.mirrors)).map_or(255, |k| k as u8); for t in t { tiles[t].push((*o, k)) } }   // parked cars are known by their size
         let town = Town { side, size: net.size, tiles, slots: net.slots(worlds <= 16), boats: if cast.boat.is_some() { net.ferries.len() } else { 0 }, cast, net };
         let mut s = Sim { town, worlds: (0..worlds).map(|_| World::blank()).collect(), dt, tyres: false, n_cars: cars, n_peds: peds }; for w in 0..worlds { s.reset(w, w as u64) } s
     }
@@ -342,7 +340,7 @@ impl Sim {
 
 #[cfg(test)] pub(crate) mod tests {
     use super::*; use crate::net;
-    fn sim_on(net: Net, worlds: usize, cars: usize, peds: usize) -> Sim { let k = |l, w, heavy| Kind { mesh: 0, l, w, h: 1.5, heavy, share: if l > 9.0 { 0.05 } else { 0.04 }, wheels: [0.33, 2.7, 0.0, 0.75], bike: None }; let kinds = vec![k(4.6, 1.85, false), k(3.9, 1.8, false), k(5.2, 2.0, false), k(7.6, 2.4, true), k(11.5, 2.5, true)]; Sim::new(net, Cast { cyclists: 0.0, shapes: kinds.iter().map(|k| body::boxed(0.5 * k.l, 0.5 * k.w)).collect(), cars: kinds, people: vec![vec![0; 9]; 8], adults: 8, falls: vec![], riders: vec![], size: vec![[0.5, 0.6, 1.75]; 8], boat: None, signal: [0; 3] }, &[], worlds, cars, peds, 0.05) }
+    fn sim_on(net: Net, worlds: usize, cars: usize, peds: usize) -> Sim { let k = |l, w, heavy| Kind { mesh: 0, l, w, h: 1.5, mirrors: 0.35, rare: false, heavy, share: if l > 9.0 { 0.05 } else { 0.04 }, wheels: [0.33, 2.7, 0.0, 0.75], bike: None }; let kinds = vec![k(4.6, 1.85, false), k(3.9, 1.8, false), k(5.2, 2.0, false), k(7.6, 2.4, true), k(11.5, 2.5, true)]; Sim::new(net, Cast { cyclists: 0.0, shapes: kinds.iter().map(|k| body::boxed(0.5 * k.l, 0.5 * k.w)).collect(), cars: kinds, people: vec![vec![0; 9]; 8], adults: 8, falls: vec![], riders: vec![], size: vec![[0.5, 0.6, 1.75]; 8], boat: None, signal: [0; 3] }, &[], worlds, cars, peds, 0.05) }
     pub fn on(net: Net, seed: u64) -> Sim { let mut s = sim_on(net, 1, 24, 24); s.reset(0, seed); s } pub fn plain(seed: u64) -> Sim { on(Net::grid(8), seed) }
     fn sim(worlds: usize, cars: usize, peds: usize) -> Sim { sim_on(Net::grid(8), worlds, cars, peds) }
     fn drive(s: Sim, steps: usize) { let r = run(s, steps); assert_eq!((r.0, r.1, r.2), (0, 0, 0)); assert!(r.3 > 2.0); assert!(r.4 < 2400) }

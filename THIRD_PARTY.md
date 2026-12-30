@@ -142,14 +142,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 # Vehicle shapes
 
-Most files in `tools/models` (and through them `src/cars.bin`) hold shapes derived from these models, all published under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Only the shapes are used, without the original textures; emblems and lettering were taken out.
-
-- SUV: "Generic SUV ZYX0" by 1DInc, https://blendswap.com/blend/29795
-- From https://mint.gg/free-3d-models: "orange-sedan-car", "white-compact-coupe", "lime-green-hatchback-car", "shooting-brake-wagon", "blue-city-car", "yellow-taxi-cab", "electric-pickup-truck", "orange-minivan", "silver-crossover-suv", "blue-electric-suv", "white-suv", "red-suv", "beige-hatchback-car", "red-hot-hatchback", "electric-coupe", "green-sedan-car", "1980s-boxy-sedan", "1990s-boxy-suv", "yellow-minivan", "compact-cargo-van", "compact-boxy-minivan", "mini-cargo-truck", "short-school-bus" and "refrigerated-delivery-van"; `tools/car_models.py` says which became which
-
-The other van, the city bus and the big truck are drawn by `tools/cars.py`.
-
-`commuter`, `supermini` and `softroader` are our own designs, drawn by `tools/car_loft.py`. How that program builds a body follows `art/coachwork.py` of Strada, https://github.com/Leonxlnx/Strada. None of the cars, names or lettering of Strada are used. Its licence:
+All vehicles are our own designs, drawn from numbers by `tools/car_loft.py`, `tools/car_kinds.py` and `tools/car_hull.py`. They are types of vehicle and carry no make, badge or lettering. How the first of them builds a body follows `art/coachwork.py` of Strada, https://github.com/Leonxlnx/Strada. None of the cars, names or lettering of Strada are used. Its licence:
 
 ```
 MIT License

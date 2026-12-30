@@ -83,10 +83,10 @@ def test_layout_names_every_point():
     assert streetloom.layout(dict(env.lidars[0], sweep=True), .1)["time"].max() == pytest.approx(.1, abs=1e-3)
 
 def test_scan_rings_lie_round_the_car():
-    """On an open road each beam that looks down draws one circle on the ground; inside of the smallest there is nothing but the car itself."""
+    """On an open road each beam that looks down draws one circle on the ground; inside of the smallest there is no ground."""
     env = streetloom.make(lidar="hdl32", vehicles=0, pedestrians=0, weather="clear", **K); env.reset(seed=2); o = env.step()[0]; p, t = np.array(cloud(o)), np.array(o["lidar_tag"][0]); me = int(env.world().ego.id); l = env.lidars[0]; ring = streetloom.layout(l)["ring"]; env.close()
     r = np.hypot(p[:, 0], p[:, 1]); road = (p[:, 3] > 0) & (t[:, 0] == 1); own = (p[:, 3] > 0) & (t[:, 1] == me); assert own.sum() > 500 and np.abs(p[own, 0]).max() < 2.8 and np.abs(p[own, 1]).max() < 1.3
-    want = l["z"] / np.tan(np.radians(-np.array(l["angles"]))); far = [(np.median(r[road & (ring == b)]), want[b]) for b in range(32) if 0 < want[b] < 25]; assert len(far) > 15 and all(abs(a - b) < .06 * b for a, b in far), far; assert r[(p[:, 3] > 0) & ~own].min() > .8 * want[-1]
+    want = l["z"] / np.tan(np.radians(-np.array(l["angles"]))); far = [(np.median(r[road & (ring == b)]), want[b]) for b in range(32) if 0 < want[b] < 25]; assert len(far) > 15 and all(abs(a - b) < .06 * b for a, b in far), far; assert r[road].min() > .8 * want[-1]
 
 def test_second_echo_is_another_surface():
     env = streetloom.make(lidar=dict(name="hdl64", returns=2), vehicles=40, pedestrians=20, weather="clear", **K); env.reset(seed=4); o = env.step()[0]; p = np.array(cloud(o)); env.close(); a, b = np.split(p, 2); assert len(a) == 64 * 2048; hit = b[:, 3] > 0

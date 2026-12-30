@@ -392,6 +392,7 @@ vec3 surface(Globals g, View w, Hit h, vec3 rdx, vec3 rdy) {
 #ifdef TRACED
         if (traced && h.z < 90.0) { vec3 d = dot(cf, side) < 0.0 ? cf - 2.0 * dot(cf, side) * side : cf; vec3 smooth_ = coat * dim; coat = gather(g, l, w, E, from, normalize(d), 0.4, true, 1); dim = 1.0;
             // A bend in the paint squeezes a whole tree into a few pixels, and the gaps between its leaves would come out as specks: the more of the world falls into this pixel, the more of its mean is taken.
+            if (vehicle && cf.z < .04) coat = mix(coat, smooth_, .8 * smoothstep(.04, -.06, cf.z));   // the lower flanks are filmed with dust: they show that there is a road, not every crack and line of it
             if (vehicle && cf.z > .04 && h.z < 40.0) { vec3 k = bent_normal(g, h, m, b); float bend = max(length(bent_normal(g, h, m, bary(h, qx)) - k), length(bent_normal(g, h, m, bary(h, qy)) - k)); coat = mix(coat, smooth_, .75 * smoothstep(.0008, .005, bend) * smoothstep(.04, .2, cf.z)); } } else
 #endif
         if (h.z < 30.) coat = mix(coat,streetReflection(g,w,E,h,cf,coat),1.-smoothstep(18.,30.,h.z));

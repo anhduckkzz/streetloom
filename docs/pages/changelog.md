@@ -8,9 +8,13 @@ description: What changed between versions.
 - Hard crashes leave pieces on the road.
 - Old tyre marks are gone from the roads.
 - Close up, lamps have reflectors and projectors behind their glass, tyres have ribs and lettering, and reflections on bent paint are calm.
-- Three new cars, `commuter`, `supermini` and `softroader`: a family saloon, a small hatchback and a soft roader. They drive in traffic and stand at the kerb, so the same seed gives other traffic than in 3.0.0.
+- 60 kinds of vehicles instead of 28, all drawn anew: saloons, hatchbacks, estates, off-roaders, pick-ups, vans, buses and trucks, with a police car, an ambulance, a fire engine and a refuse truck. The old names stay, with new shapes and slightly other sizes. See [Vehicles](traffic#vehicles). The same seed gives other traffic than in 3.0.0.
+- The finest shapes of vehicles and people wait in main memory until a camera comes near. Six cameras of 640 x 360 need about 150 MiB less on the GPU, with the same pictures and speed.
+- `width` of a vehicle is the width of its body. Before, it was about 12 cm too small for cars.
+- Paint reflects the sky and the street as before, but no longer every line and crack of the road.
 - A driver who cannot stop in time runs into the car ahead. Before, the two could end up inside each other.
 - Pictures of rain, crashes and cars close up differ from 3.0.0.
+- `streetloom.pointmap.build` leaves out what the LiDAR sees through the panes of its own car, where the road is mirrored below itself.
 - A map from OpenStreetMap, or any map file that says where it lies, keeps its true latitude and longitude when `env.map.save` writes it. Before, it was put at 49, 8.4 unless you gave an `origin`.
 - The credit that OpenStreetMap asks for goes into every saved Lanelet2, OpenDRIVE, GeoJSON and JSON file.
 - `env.map.place` and `env.map.credit` give both to your program.

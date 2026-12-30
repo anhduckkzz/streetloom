@@ -70,10 +70,17 @@ def build(env, seconds=60., policy=None, every=5, cell=.05, moving=False, far=60
             p, t = (_host((obs[n][k] if many else obs[n])[world]) for n in ("lidar", "lidar_tag")); ok = p[:, :3].any(1) & (np.linalg.norm(p[:, :3], axis=1) < far)
             if not moving: ok &= ~np.isin(t[:, 0], MOVING)
             ok &= t[:, 1] != g.id                                                                              # nor the car itself
+            ok &= ~_through(p[:, :3], (l["x"], l["y"], l["z"]), g)
             q = p[ok, :3].astype(float) + [l["x"], l["y"], l["z"]]; rows.append((q @ R.T + at - off, p[ok, 3], t[ok, 0].astype(np.uint8), t[ok, 1].astype(np.int32), _colors(env, obs, world, q) if env.camera_list and "rgb" in obs and "depth" in obs else None))
         if len(rows) > 24: rows = [_join(rows, cell)]
     if not rows: raise RuntimeError("the drive ended before the first sweep")
     p, a, c, k, rgb = _join(rows, cell); return PointMap(p, a, c, k, rgb, np.array(path))
+def _through(p, at, car):
+    """Which points were seen through the car the sensor stands on: its panes mirror the road, which then seems to lie below itself. Surveyors cut these beams out too."""
+    x, y, z = .36 * car.length, car.width / 2, car.height; lo, hi = np.array([-x, -y, .5 * z]) - at, np.array([x, y, z]) - at      # where the panes are
+    if (lo < 0).all() and (hi > 0).all(): return np.zeros(len(p), bool)                                        # a sensor in the bumper
+    with np.errstate(divide="ignore", invalid="ignore"): a, b = lo / p, hi / p; near, far = np.nanmax(np.minimum(a, b), 1), np.nanmin(np.maximum(a, b), 1)
+    return (near < far) & (far > 0) & (near < 1)
 def _join(rows, cell): m = PointMap(*(np.concatenate(v) if v[0] is not None else None for v in zip(*rows))).thin(cell); return m.points, m.intensity, m.classes, m.instance, m.color
 def _colors(env, obs, world, p):
     """What the cameras see at each point; grey where none does."""

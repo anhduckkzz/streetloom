@@ -182,10 +182,10 @@ impl Pack {
         assert!(b.means().iter().all(|m| m.iter().all(|v| v.is_finite())));
     }
     #[test] fn new_cars_take_the_old_places() {
-        let path = std::path::Path::new("assets/city.lsp"); let (Ok(a), Ok(mut b)) = (Pack::open(path), Pack::open(path)) else { return }; b.new_cars().unwrap(); let more = &b.meshes[a.meshes.len()..]; assert!(more.len() >= 16);
-        for (i, m) in more.iter().enumerate() { assert!(m.name.starts_with(b"car_") && m.lods[..4].iter().all(|l| l.tris > 0) && m.ext[0] < 7.0 && m.ext[1] < 2.7, "{:?}", m.ext); let w = b.wheels((a.meshes.len() + i) as u32); assert!((0.25..0.65).contains(&w[0]) && (2.0..4.5).contains(&w[1]), "{w:?}") }
+        let path = std::path::Path::new("assets/city.lsp"); let (Ok(a), Ok(mut b)) = (Pack::open(path), Pack::open(path)) else { return }; b.new_cars().unwrap(); let more = &b.meshes[a.meshes.len()..]; assert!(more.len() >= 48);
+        for (i, m) in more.iter().enumerate() { assert!(m.name.starts_with(b"car_") && m.lods[..4].iter().all(|l| l.tris > 0) && m.ext[0] < 12.2 && m.ext[1] < 2.95, "{:?}", m.ext); let w = b.wheels((a.meshes.len() + i) as u32); assert!((0.25..0.65).contains(&w[0]) && (1.9..6.5).contains(&w[1]), "{w:?}") }
         let look = |p: &Pack, m: &Mesh| -> Vec<(Vec<[u16; 3]>, u32)> { let (l, v, t): (&[Meshlet], &[Vertex], &[u32]) = (bytemuck::cast_slice(p.section(1)), bytemuck::cast_slice(p.section(2)), bytemuck::cast_slice(p.section(3))); m.lods.iter().filter(|q| q.tris > 0).flat_map(|q| &l[q.first as usize..][..q.count as usize]).map(|c| (t[c.tris as usize..][..(c.counts >> 8) as usize].iter().flat_map(|t| (0..3).map(move |k| t >> (8 * k) & 255)).map(|i| v[(c.verts + i) as usize].p).collect(), c.material)).collect() };
-        for (i, (x, y)) in a.meshes.iter().zip(&b.meshes).enumerate() { assert_eq!(x.name, y.name); if x.name.starts_with(b"car_") { for (k, near) in [0.01, 0.01, 0.35].into_iter().enumerate() { assert!((x.ext[k] - y.ext[k]).abs() < near, "{} {:?} {:?}", String::from_utf8_lossy(&x.name), x.ext, y.ext) } let w = b.wheels(i as u32); assert!((0.25..0.55).contains(&w[0]) && (2.0..6.5).contains(&w[1]), "{w:?}") } else { assert!(look(&a, x) == look(&b, y)) } }
+        for (i, (x, y)) in a.meshes.iter().zip(&b.meshes).enumerate() { assert_eq!(x.name, y.name); if x.name.starts_with(b"car_") { assert!((x.ext[0] - y.ext[0]).abs() < 0.4 && (x.ext[1] - y.ext[1]).abs() < 0.35 && (x.ext[2] - y.ext[2]).abs() < 0.35, "{} {:?} {:?}", String::from_utf8_lossy(&x.name), x.ext, y.ext); let w = b.wheels(i as u32); assert!((0.25..0.55).contains(&w[0]) && (2.0..6.5).contains(&w[1]), "{w:?}") } else { assert!(look(&a, x) == look(&b, y)) } }
     }
 }
 

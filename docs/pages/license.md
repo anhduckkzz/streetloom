@@ -9,8 +9,8 @@ Streetloom is under the [MIT licence](https://github.com/anhduckkzz/streetloom/b
 |---|---|---|
 | Surfaces, plants, props | Poly Haven, ambientCG | CC0 |
 | People | made with data of MakeHuman | CC0 |
-| Shapes of most vehicles | free models from mint.gg and Blend Swap, listed in `THIRD_PARTY.md` | CC0 |
-| Other vehicles, signs, lights | made by tools in the repository; shop names are invented | MIT |
+| Vehicles | our own designs, drawn by a program that follows one of Strada, see `THIRD_PARTY.md` | MIT |
+| Signs, lights | made by tools in the repository; shop names are invented | MIT |
 | Networks of `neural` | HyPER-GAN, downloaded on request | MIT |
 | Rust libraries | listed in `THIRD_PARTY.md` | MIT, Apache 2.0 and similar |
 

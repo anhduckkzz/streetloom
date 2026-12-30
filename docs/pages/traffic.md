@@ -9,7 +9,22 @@ Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to 
 
 In streets, about one light vehicle in fourteen is a bicycle. `cyclists` sets that share, from 0 to 1. Cyclists keep to the side of the lane, ride at up to about 20 km/h and stay off fast roads.
 
-The kinds that you can place are listed under `vehicles` in `streetloom.plugins.catalog()`.
+There are 60 kinds of vehicles, each with a shape, size, weight and cabin of its own. Give the name as `kind`, for example `world.car(ahead=20, kind="ambulance")`:
+
+| Group | Names |
+|---|---|
+| Saloons and coupes | `sedan`, `saloon`, `executive`, `commuter`, `notchback`, `esedan`, `fastback`, `liftback`, `classic`, `coupe` |
+| Small cars | `hatch`, `hothatch`, `compact`, `supermini`, `mini`, `retro`, `micro`, `cityev`, `kei`, `tallwagon` |
+| Estates | `wagon`, `estate`, `allroad` |
+| Off-roaders and crossovers | `suv`, `smallsuv`, `bigsuv`, `longsuv`, `coupesuv`, `esuv`, `crossover`, `softroader`, `offroad`, `trail`, `boxy` |
+| People carriers | `mpv`, `familyvan`, `minibus`, `shuttle` |
+| Pick-ups | `pickup`, `singlecab`, `longbed` |
+| Vans | `van`, `panel`, `highroof`, `parcel` |
+| Trucks | `truck`, `box`, `flatbed`, `tipper`, `garbage`, `tanker`, `minitruck` |
+| Buses | `bus`, `coach`, `school` |
+| Taxis and services | `taxi`, `cab`, `police`, `ambulance`, `fire` |
+
+The same names, and those of plugins, are listed under `vehicles` in `streetloom.plugins.catalog()`. Police cars, ambulances, fire engines and some large trucks are rare in traffic.
 
 ## People
 

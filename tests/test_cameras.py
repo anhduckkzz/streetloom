@@ -89,7 +89,7 @@ def test_each_traffic_light_has_a_box_of_its_own():
                     for b in rows:
                         y, x = np.nonzero((ids == int(b[0])) & (s == 7)); assert [x.min(), y.min(), x.max() + 1, y.max() + 1] == b[2:6].tolist() and len(x) == b[6]      # the box is that of the light in `instance`
                         assert np.allclose(b[14:17], (.32, .52, 1.2), atol=.1) and b[4] - b[2] <= b[9] - b[7] + 1; seen[int(b[0])] = b[11:14]; n += 1
-                        if b[6] > 400 and b[2] > 0 and b[3] > 0 and b[4] < 960: assert b[6] > .45 * (b[4] - b[2]) * (b[5] - b[3])      # and hardly anything else is in it
+                        if b[6] > 400 and b[2] > 0 and b[3] > 0 and b[4] < 960 and (s[int(b[3]):int(b[5]), int(b[2]):int(b[4])] == 9).mean() < .1: assert b[6] > .45 * (b[4] - b[2]) * (b[5] - b[3])      # and hardly anything else is in it, unless leaves hang in front
                 p = o["lidar"][0]; hit = tag[:, 0] == 7
                 for i in np.unique(tag[hit, 1]):
                     if int(i) in seen: at = p[hit & (tag[:, 1] == i)][:, :3] + [0, 0, 1.9]; assert (np.abs(np.linalg.norm(at - seen[int(i)], axis=1)) < .9).all()      # the LiDAR calls it by the same number
