@@ -7,7 +7,7 @@
 - The default city is a grid of right-angled junctions on flat ground. `region` has the variety.
 - Land beside the roads rolls gently. There are no mountains.
 - Ferries sail but take no cars.
-- Maps from OpenStreetMap have no ground heights and invented houses. Very short distances between junctions cause trouble: cars there brush each other now and then.
+- Maps from OpenStreetMap have no ground heights. Their houses stand where the real ones do, but the fronts are invented, and landmarks are plain blocks. Very short distances between junctions cause trouble: cars there brush each other now and then.
 - All worlds of one environment share a map.
 
 ## Traffic
@@ -15,11 +15,12 @@
 - People do not avoid each other.
 - Others follow their lanes until they are hit. Only your own car has wheels, springs and an engine that are worked out, and only while you drive it. Others brake on ice as well as on asphalt.
 - In bends too tight for two long vehicles the later one waits. Rarely, they still brush.
-- Cars roll over but do not dent, and nothing breaks off.
+- A dent is a push into the body, up to 0.8 m at the front and 0.45 m at the side, four for each car. Doors, bonnets and wheels stay on. Parked cars that belong to the map, bicycles, motorbikes and cars lying on their roof get no dents.
 
 ## Pictures
 
 - It is a rendered world, and networks notice. Test on real data before you trust a number. [Neural rendering](neural-rendering) narrows the gap and does not close it.
+- Spray, splashes and broken pieces are in the picture. Labels and depth leave them out, and nothing drives into the pieces.
 - Reflections of what is outside the picture come from a simple stand-in for the surroundings.
 - With `quality="light"` street lamps and headlamps cast no shadows. Otherwise the two strongest at each point do.
 - The looks of cameras are set by eye, not measured on one device. JPEG stands in for all compression; there are no artefacts of video codecs.

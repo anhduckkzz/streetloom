@@ -86,18 +86,29 @@
 <td><code>--tracks</code></td>
 <td>also farm and forest tracks</td>
 </tr>
+<tr>
+<td><code>--houses</code></td>
+<td><code>real</code>: the buildings of the file; <code>made-up</code>: invented ones; <code>auto</code> (default): those of the file if it has at least 10 for every kilometre of road</td>
+</tr>
 </tbody>
 </table></div>
 <p><strong>Taken from the file:</strong> the course of roads, lanes and turn lanes, one-way streets, speeds, pavements, parking, bridges, tunnels, water, ferries, fields, woods, parks and housing areas, dirt roads, roundabouts, lights, stop and give-way signs, crossings and turn restrictions.</p>
 <p><strong>Filled in:</strong> widths, radii of bends, the shape of junctions, and ramps up to bridges.</p>
-<p><strong>Missing:</strong> the height of the ground, real buildings, cycle lanes, and <code>.pbf</code> files.</p>
+<p><strong>Missing:</strong> the height of the ground, cycle lanes, and <code>.pbf</code> files.</p>
+<h3 id="real-buildings">Real buildings</h3>
+<p>Buildings stand where the file has them, with their outline and height. Without a height, 3.3 m are taken for every storey, and without storeys the height is guessed from the kind of building. The converter says how many were guessed.</p>
+<p>The file does not say what a front looks like. Doors, windows, shops, balconies and colours are invented, in the style of town houses in Ho Chi Minh City. Courtyards are filled in, roofs are flat, and landmarks get no shape of their own. A building that reaches into a road or a pavement is cut back, or left out if little would remain.</p>
+<p>A map with 25,000 buildings opens in about 20 seconds.</p>
 <aside class="box warning"><strong>Warning</strong><div><p>OpenStreetMap data belongs to its contributors, under the Open Database Licence. When you share a converted map you must name the source and keep that licence. The converter writes both into the file.</p></div></aside>
 
 <h2 id="opendrive">OpenDRIVE</h2>
 <p><code>.xodr</code> files give roads, lanes, markings, lights and signs. Houses, trees and objects are placed along them. Maps from other tools and real surveyed maps have been driven, among them two of Braunschweig by DLR and the samples of esmini.</p>
 <p>Where a road ends and the car gets there, <code>truncated</code> is true and <code>info["flags"]</code> contains <code>TRIP_END</code>. Signs without a model are not shown, and a warning lists them when the map opens.</p>
 <h2 id="digital-twins">Digital twins</h2>
-<p>A map of a real place gives you its road network with invented houses. That is enough to test planning and traffic in a known street layout. It is not a copy of how the place looks.</p>
+<p>A map of a real place gives you its road network and, where the file has them, its buildings at their true place, size and height. That is enough to test planning, traffic and lines of sight in a known street layout. It is not a copy of how the place looks: the fronts are invented.</p>
+<p>To bring buildings from another source into any OpenDRIVE file, add one line for each to its <code>&lt;header&gt;</code>: the height in metres, then the corners in metres, in the coordinates of the map.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="nt">&lt;userData</span><span class="w"> </span><span class="na">code=</span><span class="s">&quot;building&quot;</span><span class="w"> </span><span class="na">value=</span><span class="s">&quot;14.5;120.00,40.00 126.00,40.00 126.00,58.00 120.00,58.00&quot;</span><span class="nt">/&gt;</span></code></pre></figure>
+
 <h2 id="the-map-as-data">The map as data</h2>
 <p><code>env.map</code> holds lanes, connections, paint, crossings, lights and signs, and saves them as Lanelet2, OpenDRIVE or GeoJSON. Lanelet2 files can be driven, too. See <a href="hd-maps.html">HD maps</a>.</p>
 <h2 id="coordinates">Coordinates</h2>
@@ -111,9 +122,9 @@
 <span class="nb">print</span><span class="p">(</span><span class="n">world</span><span class="o">.</span><span class="n">ego</span><span class="o">.</span><span class="n">x</span> <span class="o">-</span> <span class="n">ox</span><span class="p">,</span> <span class="n">world</span><span class="o">.</span><span class="n">ego</span><span class="o">.</span><span class="n">y</span> <span class="o">-</span> <span class="n">oy</span><span class="p">)</span>   <span class="c1"># the car in the coordinates of the file</span>
 <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="control-signals.html"><small>Previous</small>Control signals</a><a class="next" href="traffic.html"><small>Next</small>Traffic and people</a></nav>
-    <footer>Streetloom 3.0.0. MIT licence. <a href="maps.md">This page as Markdown</a></footer>
+    <footer>Streetloom 3.1.0. MIT licence. <a href="maps.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#openstreetmap">OpenStreetMap</a></li><li class="d2"><a href="#opendrive">OpenDRIVE</a></li><li class="d2"><a href="#digital-twins">Digital twins</a></li><li class="d2"><a href="#the-map-as-data">The map as data</a></li><li class="d2"><a href="#coordinates">Coordinates</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#openstreetmap">OpenStreetMap</a></li><li class="d3"><a href="#real-buildings">Real buildings</a></li><li class="d2"><a href="#opendrive">OpenDRIVE</a></li><li class="d2"><a href="#digital-twins">Digital twins</a></li><li class="d2"><a href="#the-map-as-data">The map as data</a></li><li class="d2"><a href="#coordinates">Coordinates</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>

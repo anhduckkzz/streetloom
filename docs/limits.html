@@ -33,7 +33,7 @@
 <li>The default city is a grid of right-angled junctions on flat ground. <code>region</code> has the variety.</li>
 <li>Land beside the roads rolls gently. There are no mountains.</li>
 <li>Ferries sail but take no cars.</li>
-<li>Maps from OpenStreetMap have no ground heights and invented houses. Very short distances between junctions cause trouble: cars there brush each other now and then.</li>
+<li>Maps from OpenStreetMap have no ground heights. Their houses stand where the real ones do, but the fronts are invented, and landmarks are plain blocks. Very short distances between junctions cause trouble: cars there brush each other now and then.</li>
 <li>All worlds of one environment share a map.</li>
 </ul>
 <h2 id="traffic">Traffic</h2>
@@ -41,11 +41,12 @@
 <li>People do not avoid each other.</li>
 <li>Others follow their lanes until they are hit. Only your own car has wheels, springs and an engine that are worked out, and only while you drive it. Others brake on ice as well as on asphalt.</li>
 <li>In bends too tight for two long vehicles the later one waits. Rarely, they still brush.</li>
-<li>Cars roll over but do not dent, and nothing breaks off.</li>
+<li>A dent is a push into the body, up to 0.8 m at the front and 0.45 m at the side, four for each car. Doors, bonnets and wheels stay on. Parked cars that belong to the map, bicycles, motorbikes and cars lying on their roof get no dents.</li>
 </ul>
 <h2 id="pictures">Pictures</h2>
 <ul>
 <li>It is a rendered world, and networks notice. Test on real data before you trust a number. <a href="neural-rendering.html">Neural rendering</a> narrows the gap and does not close it.</li>
+<li>Spray, splashes and broken pieces are in the picture. Labels and depth leave them out, and nothing drives into the pieces.</li>
 <li>Reflections of what is outside the picture come from a simple stand-in for the surroundings.</li>
 <li>With <code>quality="light"</code> street lamps and headlamps cast no shadows. Otherwise the two strongest at each point do.</li>
 <li>The looks of cameras are set by eye, not measured on one device. JPEG stands in for all compression; there are no artefacts of video codecs.</li>
@@ -75,7 +76,7 @@
 <li>The live window is for Windows.</li>
 </ul></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="live-window.html"><small>Previous</small>Live window</a><a class="next" href="changelog.html"><small>Next</small>Changelog</a></nav>
-    <footer>Streetloom 3.0.0. MIT licence. <a href="limits.md">This page as Markdown</a></footer>
+    <footer>Streetloom 3.1.0. MIT licence. <a href="limits.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#world">World</a></li><li class="d2"><a href="#traffic">Traffic</a></li><li class="d2"><a href="#pictures">Pictures</a></li><li class="d2"><a href="#labels-and-maps">Labels and maps</a></li><li class="d2"><a href="#sensors">Sensors</a></li><li class="d2"><a href="#platforms">Platforms</a></li></ul></aside>
 </div>

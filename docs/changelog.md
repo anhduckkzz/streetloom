@@ -2,11 +2,30 @@
 
 > What changed between versions.
 
-## Unreleased
+## 3.1.0
 
+More traffic, damage that shows, and real buildings. Programs written for 3.0.0 run. The same seed gives another drive and other pictures. The city data stays the same.
+
+- Crashes leave dents, scraped paint and broken lamps. Pictures, masks, depth, LiDAR and later collisions share the dented shape. See [Collisions](traffic#collisions).
+- Wheels trail mist on wet roads and throw water aside in puddles, higher and wider the faster they go. A LiDAR with `air` gets echoes from both.
+- Hard crashes leave pieces on the road.
+- Old tyre marks are gone from the roads.
+- Close up, lamps have reflectors and projectors behind their glass, tyres have ribs and lettering, and reflections on bent paint are calm.
+- 60 kinds of vehicles instead of 28, all drawn anew: saloons, hatchbacks, estates, off-roaders, pick-ups, vans, buses and trucks, with a police car, an ambulance, a fire engine and a refuse truck. The old names stay, with new shapes and slightly other sizes. See [Vehicles](traffic#vehicles). The same seed gives other traffic than in 3.0.0.
+- Motorbikes and scooters ride in traffic, with riders in helmets who come off in a crash. `motorbikes` sets how many. They are class 18, `motorcycle`, in masks, boxes and every export format that knows them; in COCO and YOLO files they get the next free number, 9 and 8, and the others keep theirs.
+- The finest shapes of vehicles and people wait in main memory until a camera comes near. Six cameras need about 95 to 190 MiB less on the GPU, with the same pictures.
+- `width` of a vehicle is the width of its body. Before, it was about 12 cm too small for cars.
+- Paint reflects the sky and the street as before, but no longer every line and crack of the road.
+- A driver who cannot stop in time runs into the car ahead. Before, the two could end up inside each other.
+- Pictures of rain, crashes and cars close up differ from 3.0.0.
+- `streetloom.pointmap.build` leaves out what the LiDAR sees through the panes of its own car, where the road is mirrored below itself.
 - A map from OpenStreetMap, or any map file that says where it lies, keeps its true latitude and longitude when `env.map.save` writes it. Before, it was put at 49, 8.4 unless you gave an `origin`.
 - The credit that OpenStreetMap asks for goes into every saved Lanelet2, OpenDRIVE, GeoJSON and JSON file.
 - `env.map.place` and `env.map.credit` give both to your program.
+- Maps from OpenStreetMap show the real buildings, with their outline and height and invented fronts, where the file has enough of them. `houses` chooses. Any OpenDRIVE file can carry buildings too. See [Real buildings](maps#real-buildings).
+- Large maps open faster.
+- A bridge pier is no longer felt by cars on the low end of the ramp above it.
+- The sky meets the land without a hard line at the horizon.
 
 ## 3.0.0
 

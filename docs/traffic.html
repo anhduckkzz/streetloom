@@ -30,11 +30,67 @@
     <p class="about">What the others do on their own, and how to change it.</p>
     <article><p><code>vehicles</code> and <code>pedestrians</code> set how many there are in each world, 60 of each by default. Traffic stays near your car: what falls more than about 300 m behind is moved closer.</p>
 <h2 id="vehicles">Vehicles</h2>
-<p>Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.</p>
+<p>Cars, taxis, vans, buses, trucks, motorbikes and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.</p>
 <p>In streets, about one light vehicle in fourteen is a bicycle. <code>cyclists</code> sets that share, from 0 to 1. Cyclists keep to the side of the lane, ride at up to about 20 km/h and stay off fast roads.</p>
-<p>The kinds that you can place are listed under <code>vehicles</code> in <code>streetloom.plugins.catalog()</code>.</p>
+<p>About one light vehicle in seventeen is a motorbike or a scooter. <code>motorbikes</code> sets that share. They ride as fast as the cars, and only motorbikes use fast roads. Their riders wear helmets.</p>
+<p>There are 60 kinds of cars, vans, buses and trucks, each with a shape, size, weight and cabin of its own. Give the name as <code>kind</code>, for example <code>world.car(ahead=20, kind="ambulance")</code>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Saloons and coupes</td>
+<td><code>sedan</code>, <code>saloon</code>, <code>executive</code>, <code>commuter</code>, <code>notchback</code>, <code>esedan</code>, <code>fastback</code>, <code>liftback</code>, <code>classic</code>, <code>coupe</code></td>
+</tr>
+<tr>
+<td>Small cars</td>
+<td><code>hatch</code>, <code>hothatch</code>, <code>compact</code>, <code>supermini</code>, <code>mini</code>, <code>retro</code>, <code>micro</code>, <code>cityev</code>, <code>kei</code>, <code>tallwagon</code></td>
+</tr>
+<tr>
+<td>Estates</td>
+<td><code>wagon</code>, <code>estate</code>, <code>allroad</code></td>
+</tr>
+<tr>
+<td>Off-roaders and crossovers</td>
+<td><code>suv</code>, <code>smallsuv</code>, <code>bigsuv</code>, <code>longsuv</code>, <code>coupesuv</code>, <code>esuv</code>, <code>crossover</code>, <code>softroader</code>, <code>offroad</code>, <code>trail</code>, <code>boxy</code></td>
+</tr>
+<tr>
+<td>People carriers</td>
+<td><code>mpv</code>, <code>familyvan</code>, <code>minibus</code>, <code>shuttle</code></td>
+</tr>
+<tr>
+<td>Pick-ups</td>
+<td><code>pickup</code>, <code>singlecab</code>, <code>longbed</code></td>
+</tr>
+<tr>
+<td>Vans</td>
+<td><code>van</code>, <code>panel</code>, <code>highroof</code>, <code>parcel</code></td>
+</tr>
+<tr>
+<td>Trucks</td>
+<td><code>truck</code>, <code>box</code>, <code>flatbed</code>, <code>tipper</code>, <code>garbage</code>, <code>tanker</code>, <code>minitruck</code></td>
+</tr>
+<tr>
+<td>Buses</td>
+<td><code>bus</code>, <code>coach</code>, <code>school</code></td>
+</tr>
+<tr>
+<td>Taxis and services</td>
+<td><code>taxi</code>, <code>cab</code>, <code>police</code>, <code>ambulance</code>, <code>fire</code></td>
+</tr>
+<tr>
+<td>Two wheels, with a rider</td>
+<td><code>motorbike</code>, <code>motorbike_woman</code>, <code>scooter</code>, <code>scooter_woman</code>, <code>cyclist</code>, <code>cyclist_woman</code>, <code>cyclist_child</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The same names, and those of plugins, are listed under <code>vehicles</code> in <code>streetloom.plugins.catalog()</code>. Police cars, ambulances, fire engines and some large trucks are rare in traffic.</p>
 <h2 id="people">People</h2>
-<p>People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles tip over and throw their rider off.</p>
+<p>People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles, motorbikes and scooters tip over and throw their rider off.</p>
 <h2 id="change-how-one-drives">Change how one drives</h2>
 <figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
 
@@ -87,11 +143,12 @@
 </tbody>
 </table></div>
 <h2 id="collisions">Collisions</h2>
-<p>Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too. Bodies do not dent.</p>
+<p>Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too.</p>
+<p>Bodies give way where they are hit, deeper in a harder crash. Pictures, masks, depth, LiDAR and the next collision all use the dented shape; 3D boxes keep the size of the undamaged car. Paint is scraped, lamps and panes break, and pieces of glass and plastic come to rest on the road. <code>reset</code> makes every car whole again.</p>
 <h2 id="what-is-simplified">What is simplified</h2>
 <p>People do not avoid each other. Traffic keeps to its lanes until it is hit; only your own car has tyres, springs and an engine that are worked out. On real maps with very dense junctions, cars still brush each other now and then. <a href="limits.html">Limits</a> has the rest.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="maps.html"><small>Previous</small>Maps</a><a class="next" href="scenarios.html"><small>Next</small>Scenarios</a></nav>
-    <footer>Streetloom 3.0.0. MIT licence. <a href="traffic.md">This page as Markdown</a></footer>
+    <footer>Streetloom 3.1.0. MIT licence. <a href="traffic.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#vehicles">Vehicles</a></li><li class="d2"><a href="#people">People</a></li><li class="d2"><a href="#change-how-one-drives">Change how one drives</a></li><li class="d2"><a href="#collisions">Collisions</a></li><li class="d2"><a href="#what-is-simplified">What is simplified</a></li></ul></aside>
 </div>

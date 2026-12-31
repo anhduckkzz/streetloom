@@ -17,7 +17,7 @@ function top(){bar.classList.toggle("paper",paper.some(under));bar.classList.tog
 /* one drive in four kinds of weather: the other three are loaded early and run along while the pointer is near, so a press shows at once */
 var film=$(".film"),skies=$(".skies"),turn=0,close=false;
 function each(f){all("video",film).forEach(f)}
-function fetchSky(v){if(v.getAttribute("src"))return;v.poster="assets/video/drive_"+v.dataset.sky+".webp";v.preload="auto";v.src=reel("drive_"+v.dataset.sky)}
+function fetchSky(v){if(v.getAttribute("src"))return;v.poster="assets/video/drive2_"+v.dataset.sky+".webp";v.preload="auto";v.src=reel("drive2_"+v.dataset.sky)}
 function level(v,t){if(Math.abs(v.currentTime-t)>.09&&!v.seeking)v.currentTime=t}
 function follow(v){fetchSky(v);var go=function(){level(v,$(".now",film).currentTime)};if(v.readyState>0)go();else v.addEventListener("loadedmetadata",go,{once:true});play(v)}
 function sky(name){var a=$(".now",film),b=$('[data-sky="'+name+'"]',film),mine=++turn;if(a===b)return;
@@ -75,12 +75,12 @@ var hall=$(".atlas"),map=$("#atlas"),parts=all(".part"),rungs=all(".rungs button
 reel5.muted=reel5.loop=reel5.playsInline=true;reel5.setAttribute("playsinline","");reel5.preload="none";
 function stop(n,el){var r=el.getBoundingClientRect(),t=Math.max(0,Math.min(n-.001,-r.top/(r.height-innerHeight)*n)),k=Math.floor(t),f=t-k;return Math.min(n-1,k+(f>.55?(f-.55)/.45:0))}   // rests a while on every step
 function atlas(){var gl=location.protocol==="file:"?null:map.getContext("webgl2",{antialias:true,alpha:true,premultipliedAlpha:true}),both,S,U={},leaves,last=-1,mx=0,my=0,wx=0,wy=0;
-  reel5.src=reel("atlas");reel5.addEventListener("error",function(){if(/_wide/.test(reel5.src)){reel5.src="assets/video/atlas.mp4";play(reel5)}});
+  reel5.src=reel("atlas2");reel5.addEventListener("error",function(){if(/_wide/.test(reel5.src)){reel5.src="assets/video/atlas2.mp4";play(reel5)}});
   if(gl)brush();else leaves=paper();
   /* without WebGL, and from a file, where it may not read pictures: the same sheets as elements of the page */
   function paper(){var top=reel5,low=reel5.cloneNode(),pile=document.createElement("div");pile.className="pile";low.src=top.src;low.muted=true;map.after(pile);map.style.display="none";
     top.addEventListener("timeupdate",function(){if(Math.abs(low.currentTime-top.currentTime)>.15)low.currentTime=top.currentTime});
-    return ["source",low,"paint","survey",top].map(function(x,i){var e=document.createElement("div"),c=x;if(typeof x==="string"){c=new Image();c.alt="";c.src="assets/img/atlas_"+x+".webp"}else{c.poster="assets/video/atlas.webp";c.className=x===low?"half low":"half";c.removeAttribute("hidden");if(x===low)new IntersectionObserver(function(l){l[0].isIntersecting?play(low):low.pause()}).observe(hall)}e.appendChild(c);pile.appendChild(e);return e})}
+    return ["source",low,"paint","survey2",top].map(function(x,i){var e=document.createElement("div"),c=x;if(typeof x==="string"){c=new Image();c.alt="";c.src="assets/img/atlas_"+x+".webp"}else{c.poster="assets/video/atlas2.webp";c.className=x===low?"half low":"half";c.removeAttribute("hidden");if(x===low)new IntersectionObserver(function(l){l[0].isIntersecting?play(low):low.pause()}).observe(hall)}e.appendChild(c);pile.appendChild(e);return e})}
   function brush(){
   function sh(t,c){var o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);return o}
   var P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,"#version 300 es\nin vec2 p;uniform mat4 m;uniform vec2 r;out vec2 u,e;void main(){e=p*.5+.5;u=vec2(e.x,mix(r.x,r.y,1.-e.y));gl_Position=m*vec4(p.x*1.6,p.y,0,1);}"));
@@ -90,7 +90,7 @@ function atlas(){var gl=location.protocol==="file:"?null:map.getContext("webgl2"
   var fine=gl.getExtension("EXT_texture_filter_anisotropic"),most=fine?Math.min(8,gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1;
   function sheet(){var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([20,24,30,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(fine)gl.texParameterf(gl.TEXTURE_2D,fine.TEXTURE_MAX_ANISOTROPY_EXT,most);gl.generateMipmap(gl.TEXTURE_2D);return t}
   function still5(n){var t=sheet(),i=new Image();i.onload=function(){try{fill(t,i)}catch(e){}paint5()};i.src=n;return t}
-  both=still5("assets/video/atlas.webp");S=[[still5("assets/img/atlas_source.webp"),0,1],[both,.5,1],[still5("assets/img/atlas_paint.webp"),0,1],[still5("assets/img/atlas_survey.webp"),0,1],[both,0,.5]]}
+  both=still5("assets/video/atlas2.webp");S=[[still5("assets/img/atlas_source.webp"),0,1],[both,.5,1],[still5("assets/img/atlas_paint.webp"),0,1],[still5("assets/img/atlas_survey2.webp"),0,1],[both,0,.5]]}
   function fill(t,x){gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,x);gl.generateMipmap(gl.TEXTURE_2D)}
   map.parentNode.addEventListener("pointermove",function(e){wx=e.clientX/innerWidth-.5;wy=e.clientY/innerHeight-.5});
   /* what lies under the pointer on the lanes and on the signs: rows of env.map, read from the same junction.xodr that the page gives away */

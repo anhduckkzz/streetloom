@@ -28,11 +28,29 @@
     <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="changelog.md">Copy page</button></div>
     <h1>Changelog</h1>
     <p class="about">What changed between versions.</p>
-    <article><h2 id="unreleased">Unreleased</h2>
+    <article><h2 id="3-1-0">3.1.0</h2>
+<p>More traffic, damage that shows, and real buildings. Programs written for 3.0.0 run. The same seed gives another drive and other pictures. The city data stays the same.</p>
 <ul>
+<li>Crashes leave dents, scraped paint and broken lamps. Pictures, masks, depth, LiDAR and later collisions share the dented shape. See <a href="traffic.html#collisions">Collisions</a>.</li>
+<li>Wheels trail mist on wet roads and throw water aside in puddles, higher and wider the faster they go. A LiDAR with <code>air</code> gets echoes from both.</li>
+<li>Hard crashes leave pieces on the road.</li>
+<li>Old tyre marks are gone from the roads.</li>
+<li>Close up, lamps have reflectors and projectors behind their glass, tyres have ribs and lettering, and reflections on bent paint are calm.</li>
+<li>60 kinds of vehicles instead of 28, all drawn anew: saloons, hatchbacks, estates, off-roaders, pick-ups, vans, buses and trucks, with a police car, an ambulance, a fire engine and a refuse truck. The old names stay, with new shapes and slightly other sizes. See <a href="traffic.html#vehicles">Vehicles</a>. The same seed gives other traffic than in 3.0.0.</li>
+<li>Motorbikes and scooters ride in traffic, with riders in helmets who come off in a crash. <code>motorbikes</code> sets how many. They are class 18, <code>motorcycle</code>, in masks, boxes and every export format that knows them; in COCO and YOLO files they get the next free number, 9 and 8, and the others keep theirs.</li>
+<li>The finest shapes of vehicles and people wait in main memory until a camera comes near. Six cameras need about 95 to 190 MiB less on the GPU, with the same pictures.</li>
+<li><code>width</code> of a vehicle is the width of its body. Before, it was about 12 cm too small for cars.</li>
+<li>Paint reflects the sky and the street as before, but no longer every line and crack of the road.</li>
+<li>A driver who cannot stop in time runs into the car ahead. Before, the two could end up inside each other.</li>
+<li>Pictures of rain, crashes and cars close up differ from 3.0.0.</li>
+<li><code>streetloom.pointmap.build</code> leaves out what the LiDAR sees through the panes of its own car, where the road is mirrored below itself.</li>
 <li>A map from OpenStreetMap, or any map file that says where it lies, keeps its true latitude and longitude when <code>env.map.save</code> writes it. Before, it was put at 49, 8.4 unless you gave an <code>origin</code>.</li>
 <li>The credit that OpenStreetMap asks for goes into every saved Lanelet2, OpenDRIVE, GeoJSON and JSON file.</li>
 <li><code>env.map.place</code> and <code>env.map.credit</code> give both to your program.</li>
+<li>Maps from OpenStreetMap show the real buildings, with their outline and height and invented fronts, where the file has enough of them. <code>houses</code> chooses. Any OpenDRIVE file can carry buildings too. See <a href="maps.html#real-buildings">Real buildings</a>.</li>
+<li>Large maps open faster.</li>
+<li>A bridge pier is no longer felt by cars on the low end of the ramp above it.</li>
+<li>The sky meets the land without a hard line at the horizon.</li>
 </ul>
 <h2 id="3-0-0">3.0.0</h2>
 <p>Sensors and physics. Programs written for 2.1.0 run, but realistic sensors and the car you drive give other numbers; see the end of this list. The city data stays the same.</p>
@@ -180,9 +198,9 @@
 <h2 id="0-1-0">0.1.0</h2>
 <p>First release: city, traffic, cameras, LiDAR and many worlds on Windows.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="limits.html"><small>Previous</small>Limits</a><a class="next" href="license.html"><small>Next</small>Licence and credits</a></nav>
-    <footer>Streetloom 3.0.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
+    <footer>Streetloom 3.1.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#unreleased">Unreleased</a></li><li class="d2"><a href="#3-0-0">3.0.0</a></li><li class="d2"><a href="#2-1-0">2.1.0</a></li><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#3-1-0">3.1.0</a></li><li class="d2"><a href="#3-0-0">3.0.0</a></li><li class="d2"><a href="#2-1-0">2.1.0</a></li><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>

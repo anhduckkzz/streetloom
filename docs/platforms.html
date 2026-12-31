@@ -62,7 +62,7 @@ streetloom<span class="w"> </span>doctor</code></pre></figure>
 <p>Then install as on a server. Mount a folder at <code>/root/.cache/streetloom</code> to keep the city between containers. This recipe follows NVIDIA's documentation and has not been tried by us yet.</p></div></div>
 
 <h2 id="measured-speeds">Measured speeds</h2>
-<p>Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. The RTX 4060 was measured with version 3.0.0, the two T4 with version 0.2.0, whose light was simpler; expect 3.0.0 to be slower there, or use <code>quality="light"</code>.</p>
+<p>Milliseconds for one step, simulation of 60 vehicles and 60 people and all four standard outputs included, and the video memory of the process. The RTX 4060 was measured with the current version, the two T4 with version 0.2.0, whose light was simpler; expect the current one to be slower there, or use <code>quality="light"</code>.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -75,67 +75,67 @@ streetloom<span class="w"> </span>doctor</code></pre></figure>
 <tbody>
 <tr>
 <td>1 camera, 1280 x 720</td>
-<td>13.2 ms, 729 MiB</td>
+<td>13.6 ms, 634 MiB</td>
 <td>15.3 ms, 419 MiB</td>
 <td>15.3 ms, 419 MiB</td>
 </tr>
 <tr>
 <td>6 cameras, 1280 x 720</td>
-<td>67.8 ms, 867 MiB</td>
+<td>69.4 ms, 773 MiB</td>
 <td>51.0 ms, 536 MiB</td>
 <td>50.1 ms, 536 MiB</td>
 </tr>
 <tr>
 <td>the same with <code>quality="light"</code></td>
-<td>39.0 ms, 826 MiB</td>
+<td>42.4 ms, 710 MiB</td>
 <td></td>
 <td></td>
 </tr>
 <tr>
 <td>6 cameras, copied to numpy</td>
-<td>70.5 ms, 803 MiB</td>
+<td>73.6 ms, 611 MiB</td>
 <td>54.7 ms, 536 MiB</td>
 <td>54.7 ms, 536 MiB</td>
 </tr>
 <tr>
 <td>6 cameras and a LiDAR</td>
-<td>68.0 ms, 869 MiB</td>
+<td>71.2 ms, 775 MiB</td>
 <td>63.0 ms, 564 MiB</td>
 <td>62.6 ms, 564 MiB</td>
 </tr>
 <tr>
 <td>16 worlds, 320 x 180</td>
-<td>34.5 ms, 736 MiB</td>
+<td>28.7 ms, 654 MiB</td>
 <td>25.6 ms, 446 MiB</td>
 <td>24.4 ms, 446 MiB</td>
 </tr>
 <tr>
 <td>64 worlds, 128 x 72, no shadows</td>
-<td>27.6 ms, 606 MiB</td>
+<td>26.6 ms, 494 MiB</td>
 <td>44.1 ms, 341 MiB</td>
 <td>32.4 ms, 341 MiB</td>
 </tr>
 <tr>
 <td>256 worlds, vectors only</td>
-<td>20.9 ms</td>
+<td>11.0 ms</td>
 <td>54.2 ms</td>
 <td>40.9 ms</td>
 </tr>
 <tr>
 <td>all sensors of nuScenes, to numpy</td>
-<td>120.3 ms, 971 MiB</td>
+<td>117.5 ms, 712 MiB</td>
 <td>111.9 ms, 628 MiB</td>
 <td>109.3 ms, 628 MiB</td>
 </tr>
 <tr>
 <td>voxels and a camera of 640 x 360</td>
-<td>7.3 ms, 660 MiB</td>
+<td>8.0 ms, 555 MiB</td>
 <td>7.3 ms, 418 MiB</td>
 <td>7.2 ms, 418 MiB</td>
 </tr>
 <tr>
 <td>1 camera with neural rendering</td>
-<td>34.6 ms, 1121 MiB</td>
+<td>35.2 ms, 1014 MiB</td>
 <td>57 ms, 418 MiB</td>
 <td>56.9 ms, 418 MiB</td>
 </tr>
@@ -152,7 +152,7 @@ streetloom<span class="w"> </span>doctor</code></pre></figure>
 <li>Show a video with <code>streetloom render drive.mp4</code> and <code>IPython.display.Video("drive.mp4", embed=True)</code>.</li>
 </ul></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="concepts.html"><small>Previous</small>Concepts</a><a class="next" href="troubleshooting.html"><small>Next</small>Troubleshooting</a></nav>
-    <footer>Streetloom 3.0.0. MIT licence. <a href="platforms.md">This page as Markdown</a></footer>
+    <footer>Streetloom 3.1.0. MIT licence. <a href="platforms.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#measured-speeds">Measured speeds</a></li><li class="d2"><a href="#tips-for-notebooks">Tips for notebooks</a></li></ul></aside>
 </div>

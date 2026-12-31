@@ -23,7 +23,7 @@ Surprises Name What happens hard_brake The car ahead brakes hard for no visible 
 
 ![wrong_side: somebody comes towards us in our lane.](s_wrong_side.webp)
 
-A scenario sets the scene. Whether it comes to a collision depends on how the car is driven. People who are hit fall and stay down, and bicycles throw their rider off.
+A scenario sets the scene. Whether it comes to a collision depends on how the car is driven. People who are hit fall and stay down, and bicycles and motorbikes throw their rider off.
 
 ## Write one
 
@@ -55,7 +55,7 @@ env.close()
 
 ### Acting
 
-`world.when(condition, action)` asks before every step and acts once. Cars can `brake`, `go_on`, `change_lane`, `drive_to`, be `tune`d, `put` anywhere, and cyclists can `fall`. People can `walk` and `fall`. The [API](api#worlds-and-actors) lists all.
+`world.when(condition, action)` asks before every step and acts once. Cars can `brake`, `go_on`, `change_lane`, `drive_to`, be `tune`d, `put` anywhere, and whoever rides on two wheels can `fall`. People can `walk` and `fall`. The [API](api#worlds-and-actors) lists all.
 
 ### Asking
 

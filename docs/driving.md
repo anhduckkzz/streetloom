@@ -24,7 +24,7 @@ When you drive, the car is worked out 500 times a second:
 - **Each wheel turns on its own**, between engine, brake and road. What it slips lengthwise and sideways gives its force, with one limit for both.
 - **The body rides on four springs** with dampers and anti-roll bars. Weight moves forward under braking and outward in bends, and a wheel without weight has no grip.
 - **Each wheel has the grip of the ground under it.** Gravel holds about 70 % of what asphalt does, grass about 55 %, and both shake the car. In heavy rain, fast tyres start to swim.
-- **Brakes that do not lock, traction control and stability control** act on slip, as in a real car. `driver_aids=False` switches them off: wheels lock, spin, and the car can turn round.
+- **Brakes that do not lock, traction control and stability control** act on slip, as in a real car. `driver_aids=False` switches them off: wheels lock and spin, and the car can turn round.
 
 `tyres=False` replaces all this by a simple model that always follows its wheels: easier to learn, less real. The built-in driver uses the simple one too.
 

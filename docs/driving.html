@@ -63,7 +63,7 @@
 <li><strong>Each wheel turns on its own</strong>, between engine, brake and road. What it slips lengthwise and sideways gives its force, with one limit for both.</li>
 <li><strong>The body rides on four springs</strong> with dampers and anti-roll bars. Weight moves forward under braking and outward in bends, and a wheel without weight has no grip.</li>
 <li><strong>Each wheel has the grip of the ground under it.</strong> Gravel holds about 70 % of what asphalt does, grass about 55 %, and both shake the car. In heavy rain, fast tyres start to swim.</li>
-<li><strong>Brakes that do not lock, traction control and stability control</strong> act on slip, as in a real car. <code>driver_aids=False</code> switches them off: wheels lock, spin, and the car can turn round.</li>
+<li><strong>Brakes that do not lock, traction control and stability control</strong> act on slip, as in a real car. <code>driver_aids=False</code> switches them off: wheels lock and spin, and the car can turn round.</li>
 </ul>
 <p><code>tyres=False</code> replaces all this by a simple model that always follows its wheels: easier to learn, less real. The built-in driver uses the simple one too.</p>
 <p>The grip under the car is <code>grip</code> in <code>obs["ego"]</code>: 1 on dry asphalt, about 0.7 when wet. A patch of ice:</p>
@@ -97,7 +97,7 @@
 <h2 id="when-an-episode-ends">When an episode ends</h2>
 <p><code>terminated</code> after a crash, off the road or off the route; <code>truncated</code> after <code>max_steps</code> or where the map ends. Running a red light is reported and costs reward, and the episode goes on. See <a href="observations.html#flags">flags</a>.</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="weather.html"><small>Previous</small>Weather and light</a><a class="next" href="what-if.html"><small>Next</small>What if</a></nav>
-    <footer>Streetloom 3.0.0. MIT licence. <a href="driving.md">This page as Markdown</a></footer>
+    <footer>Streetloom 3.1.0. MIT licence. <a href="driving.md">This page as Markdown</a></footer>
   </main>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#actions">Actions</a></li><li class="d2"><a href="#the-built-in-driver">The built-in driver</a></li><li class="d2"><a href="#tyres">Tyres</a></li><li class="d2"><a href="#after-a-crash">After a crash</a></li><li class="d2"><a href="#route">Route</a></li><li class="d2"><a href="#when-an-episode-ends">When an episode ends</a></li></ul></aside>
 </div>

@@ -6,15 +6,33 @@
 
 ## Vehicles
 
-Cars, taxis, vans, buses, trucks and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.
+Cars, taxis, vans, buses, trucks, motorbikes and cyclists follow their lanes, keep a gap to the one ahead, stop at red lights and signs, give way, change lanes, merge, and swing out before a tight turn if they are long. They indicate and brake with the right lamps.
 
 In streets, about one light vehicle in fourteen is a bicycle. `cyclists` sets that share, from 0 to 1. Cyclists keep to the side of the lane, ride at up to about 20 km/h and stay off fast roads.
 
-The kinds that you can place are listed under `vehicles` in `streetloom.plugins.catalog()`.
+About one light vehicle in seventeen is a motorbike or a scooter. `motorbikes` sets that share. They ride as fast as the cars, and only motorbikes use fast roads. Their riders wear helmets.
+
+There are 60 kinds of cars, vans, buses and trucks, each with a shape, size, weight and cabin of its own. Give the name as `kind`, for example `world.car(ahead=20, kind="ambulance")`:
+
+| Group | Names |
+|---|---|
+| Saloons and coupes | `sedan`, `saloon`, `executive`, `commuter`, `notchback`, `esedan`, `fastback`, `liftback`, `classic`, `coupe` |
+| Small cars | `hatch`, `hothatch`, `compact`, `supermini`, `mini`, `retro`, `micro`, `cityev`, `kei`, `tallwagon` |
+| Estates | `wagon`, `estate`, `allroad` |
+| Off-roaders and crossovers | `suv`, `smallsuv`, `bigsuv`, `longsuv`, `coupesuv`, `esuv`, `crossover`, `softroader`, `offroad`, `trail`, `boxy` |
+| People carriers | `mpv`, `familyvan`, `minibus`, `shuttle` |
+| Pick-ups | `pickup`, `singlecab`, `longbed` |
+| Vans | `van`, `panel`, `highroof`, `parcel` |
+| Trucks | `truck`, `box`, `flatbed`, `tipper`, `garbage`, `tanker`, `minitruck` |
+| Buses | `bus`, `coach`, `school` |
+| Taxis and services | `taxi`, `cab`, `police`, `ambulance`, `fire` |
+| Two wheels, with a rider | `motorbike`, `motorbike_woman`, `scooter`, `scooter_woman`, `cyclist`, `cyclist_woman`, `cyclist_child` |
+
+The same names, and those of plugins, are listed under `vehicles` in `streetloom.plugins.catalog()`. Police cars, ambulances, fire engines and some large trucks are rare in traffic.
 
 ## People
 
-People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles tip over and throw their rider off.
+People walk on pavements and cross where and when the lights allow it. Those who are hit fall and stay down. Bicycles, motorbikes and scooters tip over and throw their rider off.
 
 ## Change how one drives
 
@@ -47,7 +65,9 @@ env.close()
 
 ## Collisions
 
-Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too. Bodies do not dent.
+Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too.
+
+Bodies give way where they are hit, deeper in a harder crash. Pictures, masks, depth, LiDAR and the next collision all use the dented shape; 3D boxes keep the size of the undamaged car. Paint is scraped, lamps and panes break, and pieces of glass and plastic come to rest on the road. `reset` makes every car whole again.
 
 ## What is simplified
 

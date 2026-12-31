@@ -60,6 +60,7 @@ env.reset(seed=0); env.close()
 
 - Wet roads have less [grip](driving#tyres), and in heavy rain fast tyres swim.
 - Wet roads mirror the light of a [LiDAR](lidar-radar#realism): fewer points on the road, and ghosts below it.
+- On wet roads wheels throw up spray, more with speed and in puddles. It hides what is behind a car from cameras, and a realistic LiDAR gets echoes from it.
 - Rain and fog weaken a realistic [LiDAR](lidar-radar#realism) and give false returns.
 - `drops` on a [camera](cameras#effects-of-the-lens) collects rain on the lens.
 
