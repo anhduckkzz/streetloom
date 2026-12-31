@@ -19,6 +19,10 @@ description: What changed between versions.
 - A map from OpenStreetMap, or any map file that says where it lies, keeps its true latitude and longitude when `env.map.save` writes it. Before, it was put at 49, 8.4 unless you gave an `origin`.
 - The credit that OpenStreetMap asks for goes into every saved Lanelet2, OpenDRIVE, GeoJSON and JSON file.
 - `env.map.place` and `env.map.credit` give both to your program.
+- Maps from OpenStreetMap show the real buildings, with their outline and height and invented fronts, where the file has enough of them. `houses` chooses. Any OpenDRIVE file can carry buildings too. See [Real buildings](maps#real-buildings).
+- Large maps open faster.
+- A bridge pier is no longer felt by cars on the low end of the ramp above it.
+- The sky meets the land without a hard line at the horizon.
 
 ## 3.0.0
 

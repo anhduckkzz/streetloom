@@ -8,7 +8,7 @@ use std::f64::consts::{FRAC_PI_2 as Q, PI};
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct Decal { pub rows: [[f32; 4]; 3], pub tile: u32, pub material: u32, pub marking: u32, pub pad: u32 }
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] pub struct Light { pub pos: [f32; 3], pub radius: f32, pub dir: [f32; 3], pub cone: f32, pub color: [f32; 3], pub tile: u32 }
 /// Everything that does not move. `wrap`: the city repeats, so there is no edge to drive off.
-#[derive(Default)] pub struct Scene { pub instances: Vec<Instance>, pub side: usize, pub wrap: bool, pub objects: u32, pub decals: Vec<Decal>, pub lights: Vec<Light>, /** What is painted on the road. */ pub marks: Vec<crate::chart::Mark>, pub obstacles: Vec<Obb>, /** Courses of ferries. */ pub ferries: Vec<Vec<[f64; 3]>>, /** Of a map: the land between the roads. */ pub land: Option<std::sync::Arc<crate::ground::Land>> }
+#[derive(Default)] pub struct Scene { pub instances: Vec<Instance>, pub side: usize, pub wrap: bool, pub objects: u32, pub decals: Vec<Decal>, pub lights: Vec<Light>, /** What is painted on the road. */ pub marks: Vec<crate::chart::Mark>, pub obstacles: Vec<Obb>, /** Walls of buildings that are no boxes. */ pub walls: Vec<Obb>, /** Courses of ferries. */ pub ferries: Vec<Vec<[f64; 3]>>, /** Of a map: the land between the roads. */ pub land: Option<std::sync::Arc<crate::ground::Land>> }
 
 const WALK: f64 = 3.6;
 const LEN: f64 = TILE - ROAD;
@@ -144,7 +144,7 @@ const PAINTS: [[f32; 3]; 8] = [[0.60, 0.56, 0.47], [0.045, 0.085, 0.065], [0.66,
 const WALLS: [[f32; 3]; 5] = [[1.0, 0.90, 0.78], [0.80, 0.80, 0.80], [1.12, 1.08, 1.02], [0.86, 0.72, 0.62], [0.92, 0.98, 0.90]];
 
 /// A box from its centre and size.
-fn beam(b: &mut crate::ground::Builder, mat: u32, center: [f64;3], size: [f64;3]) {
+pub(crate) fn beam(b: &mut crate::ground::Builder, mat: u32, center: [f64;3], size: [f64;3]) {
     for axis in 0..3 {
         for side in [-1., 1.] {
             let mut normal = [0.;3];

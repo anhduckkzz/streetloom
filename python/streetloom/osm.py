@@ -3,7 +3,7 @@
 Reads .osm (XML) files and the JSON of the Overpass API. Uses the course of the roads, their lanes, turn lanes, one-way streets,
 speed limits, pavements, parking, bridges and tunnels, roundabouts, traffic lights, stop and yield signs, crossings and turn
 restrictions. What OpenStreetMap does not say is filled in: widths by kind of road, smooth bends, the shape of junctions, ramps.
-The land is flat apart from the ramps of bridges and tunnels; buildings are not taken from the file.
+Buildings are taken with their outline and height where the file has them. The land is flat apart from the ramps of bridges and tunnels.
 
 Map data from OpenStreetMap is (c) OpenStreetMap contributors, under the Open Database License 1.0. A converted map is a database
 derived from it: whoever passes it on must name the source and keep that licence. The converter writes both into the file."""
@@ -676,6 +676,20 @@ def areas(nodes, ways, rels, plane, P, left_hand, note):
             else: note["areas that the file holds only in part, left out"] += 1
         if rings: add(kind, rings)
     return out, boats
+STOREY, LEAST_BUILDINGS = 3.3, 10                                          # metres; buildings per kilometre of road below which a file does not show its houses
+def buildings(nodes, ways, rels, plane, P, left_hand, note):
+    """[(height in metres, ring)] of the buildings within 250 m of the roads. Courtyards are not left open."""
+    q = np.array(list(P.values())); lo, hi = q.min(0) - 250, q.max(0) + 250; by = {w: r for w, r, _ in ways}; out = []; guessed = 0
+    rings = [(r, t) for _, r, t in ways if t.get("building", "no") != "no" and r and r[0] == r[-1]]
+    rings += [(by[i], t) for members, t in rels if t.get("building", "no") != "no" for k, i, role in members if k == "way" and role != "inner" and by.get(i) and by[i][0] == by[i][-1]]
+    for r, t in rings:
+        v = np.array([plane(*nodes[n][:2]) for n in r[:-1] if n in nodes]).reshape(-1, 2); v = v * (1, -1) if left_hand else v
+        if len(v) < 3 or (v.min(0) < lo).any() or (v.max(0) > hi).any() or t.get("location") == "underground": continue
+        h = number(t.get("height")); n = number(t.get("building:levels"))
+        if not h: h = n * STOREY + .6 if n else {"garage": 2.8, "garages": 2.8, "shed": 2.6, "hut": 2.8, "roof": 4., "house": 6.5, "detached": 6.5, "bungalow": 4., "industrial": 8., "warehouse": 8.}.get(t["building"], 9.); guessed += not n
+        out.append((min(max(h, 2.4), 900.), v))
+    if guessed: note["buildings without a height, which is guessed from their kind"] += guessed
+    return out
 def works(e, h):
     """[(kind, from, to)] of the stretches of a road that stand on piers or lie below the ground. `h`: its height profile."""
     a, L = e.cut[0], e.len - sum(e.cut); n = max(int(L / 2), 1); s = np.linspace(0, L, n + 1); tag_ = lambda x: next((k for u, v, k in e.built if u <= x + a <= v), 0); z = np.zeros(n + 1)
@@ -759,7 +773,7 @@ def sections(e, m, met):
         out.append(tag("laneSection", [sides[k] for k in ("left",) if k in sides] + [tag("center", [tag("lane", [centre], id=0, type="none", level="false")])] + [sides[k] for k in ("right",) if k in sides], s=s0))
     return tag("lanes", rec("laneOffset", "s", [(s, tuple(m * v for v in k)) for s, k in offs]) + out), spans
 
-def write(path, edges, junctions, hs, plane, left_hand, note, land=(), boats=()):
+def write(path, edges, junctions, hs, plane, left_hand, note, land=(), boats=(), houses=()):
     m = -1 if left_hand else 1; rule = "LHT" if left_hand else "RHT"; out, tail, ctl = [], [], []; at = {n: j for j in junctions for n in j.nodes}; ids = {e: i + 1 for i, e in enumerate(edges)}; nid = len(edges) + 1; jid = {j: 1_000_000 + i for i, j in enumerate(junctions)}; sid = 1; lights = {}
     arm = {(a.edge, a.end): a for j in junctions for a in j.arms}; length = 0.0
     for e in edges:
@@ -828,17 +842,18 @@ def write(path, edges, junctions, hs, plane, left_hand, note, land=(), boats=())
             c = left.pop(0); g = [c] + [q for q in left if abs(math.cos(q[1] - c[1])) > .75]; left = [q for q in left if q not in g]; k = 2_000_000 + len(ctl); ctl.append(tag("controller", [tag("control", signalId=q[0], type="0") for q in g], id=k, name=f"C{k}", sequence=len(mine))); mine.append(tag("controller", id=k, sequence=len(mine)))
         if con: tail.append(tag("junction", con + mine, id=jid[j], name=f"J{jid[j]}"))
         else: tail.append(tag("junction", [], id=jid[j], name=f"J{jid[j]}"))
-    P2 = lambda r: " ".join(f"{x:.2f},{m * y:.2f}" for x, y in r); extra = [tag("userData", code=k, value=";".join(P2(r) for r in rings)) for k, rings in land] + [tag("userData", code="ferry", value=P2(r)) for r in boats]
+    P2 = lambda r: " ".join(f"{x:.2f},{m * y:.2f}" for x, y in r); extra = [tag("userData", code=k, value=";".join(P2(r) for r in rings)) for k, rings in land] + [tag("userData", code="ferry", value=P2(r)) for r in boats] + [tag("userData", code="building", value=f"{h:.1f};{P2(r)}") for h, r in houses]
     head = tag("header", [f"<geoReference><![CDATA[+proj=tmerc +lat_0={plane.lat!r} +lon_0={plane.lon!r} +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs]]></geoReference>", *extra], revMajor=1, revMinor=7, name="", version="1", north=0, south=0, east=0, west=0, vendor="streetloom")
     with open(path, "w", encoding="utf-8", newline="\n") as f: f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!-- ' + CREDIT + " -->\n<OpenDRIVE>\n" + "\n".join([head, *out, *ctl, *tail]) + "\n</OpenDRIVE>\n")
-    return dict(roads=len(edges), junctions=len(junctions), lights=sum(j.lights for j in junctions), kilometres=round(length / 1e3, 2), notes=dict(note))
+    return dict(roads=len(edges), junctions=len(junctions), lights=sum(j.lights for j in junctions), kilometres=round(length / 1e3, 2), buildings=len(houses), notes=dict(note))
 
-def convert(source, target, left_hand=False, service=False, bounds=None, tracks=False):
+def convert(source, target, left_hand=False, service=False, bounds=None, tracks=False, houses=None):
     """Writes the OpenDRIVE map `target` from the OpenStreetMap file `source` and says what is in it.
 
     `left_hand`: traffic keeps left. The file does not say so; for Great Britain, Japan, Thailand and others it must be set.
     `service`: also take service roads, but not driveways and the aisles of car parks. `tracks`: also farm and forest tracks. `bounds`: (south, west, north, east) in
-    degrees; by default the bounds of the file. At most 7.6 km fit."""
+    degrees; by default the bounds of the file. At most 7.6 km fit. `houses`: True takes the buildings of the file, False makes them up; by default they are taken
+    when the file has at least 10 for every kilometre of road."""
     note = Counter(); nodes, ways, rels, box = load(source); box = tuple(bounds) if bounds else box
     if box is None:
         used = [nodes[n] for _, r, t in ways if t.get("highway") in KINDS for n in r if n in nodes]
@@ -868,7 +883,9 @@ def convert(source, target, left_hand=False, service=False, bounds=None, tracks=
     if not roads: raise ValueError(f"{source}: every road is too short to drive on")
     for j in junctions: connect(j, bans)
     land, boats = areas(nodes, ways, rels, plane, P, left_hand, note); hs = heights(roads, junctions, find, note, [r for k, r in land if k == "water"]); furnish(roads, junctions, nodes, P, find, note)
-    return write(target, roads, junctions, hs, plane, left_hand, note, land, boats)
+    real = [] if houses is False else buildings(nodes, ways, rels, plane, P, left_hand, note)
+    if houses is None and len(real) < LEAST_BUILDINGS * sum(e.len for e in roads) / 1e3: real = []
+    return write(target, roads, junctions, hs, plane, left_hand, note, land, boats, real)
 
 @contextlib.contextmanager
 def opened(path):
@@ -883,8 +900,8 @@ def opened(path):
 
 def main(argv=None):
     import argparse
-    a = argparse.ArgumentParser(prog="python -m streetloom.osm", description="Turns an OpenStreetMap file into an OpenDRIVE map for streetloom."); a.add_argument("source"); a.add_argument("target"); a.add_argument("--left-hand", action="store_true", help="traffic keeps left"); a.add_argument("--service", action="store_true", help="also take service roads"); a.add_argument("--tracks", action="store_true", help="also take farm and forest tracks"); a.add_argument("--bounds", type=float, nargs=4, metavar=("SOUTH", "WEST", "NORTH", "EAST"))
-    a = a.parse_args(argv); r = convert(a.source, a.target, a.left_hand, a.service, a.bounds, a.tracks); print(f"{a.target}: {r['kilometres']} km of road, {r['roads']} roads, {r['junctions']} junctions, {r['lights']} of them with lights")
+    a = argparse.ArgumentParser(prog="python -m streetloom.osm", description="Turns an OpenStreetMap file into an OpenDRIVE map for streetloom."); a.add_argument("source"); a.add_argument("target"); a.add_argument("--left-hand", action="store_true", help="traffic keeps left"); a.add_argument("--service", action="store_true", help="also take service roads"); a.add_argument("--tracks", action="store_true", help="also take farm and forest tracks"); a.add_argument("--houses", choices=("auto", "real", "made-up"), default="auto", help="the buildings of the file, or invented ones; auto takes those of the file when it has at least 10 for every kilometre of road"); a.add_argument("--bounds", type=float, nargs=4, metavar=("SOUTH", "WEST", "NORTH", "EAST"))
+    a = a.parse_args(argv); r = convert(a.source, a.target, a.left_hand, a.service, a.bounds, a.tracks, dict(auto=None, real=True).get(a.houses, False)); print(f"{a.target}: {r['kilometres']} km of road, {r['roads']} roads, {r['junctions']} junctions, {r['lights']} of them with lights, {r['buildings']} buildings")
     for k, n in r["notes"].items(): print(f"  {n} x {k}")
     print(CREDIT)
 if __name__ == "__main__": sys.exit(main())

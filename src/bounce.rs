@@ -32,7 +32,7 @@ impl Field {
             for y in y0..=y1 { for x in x0..=x1 { if !city.wrap && (x < 0 || y < 0) { continue } let (px, py) = (x as f64, y as f64); let e = |a: usize, b: usize| ((t[b][0] - t[a][0]) * (py - t[a][1]) - (px - t[a][0]) * (t[b][1] - t[a][1])) / area; let (a, b, c) = (e(1, 2), e(2, 0), e(0, 1)); if a.min(b).min(c) < -1e-9 { continue }
                 let i = y.rem_euclid(h as i64) as usize * w + x.rem_euclid(w as i64) as usize; to[i] = to[i].max((a * t[0][2] + b * t[1][2] + c * t[2][2]) as f32) } } };
         for i in &city.instances {
-            if land(i.mesh) { let m = &pack.meshes[i.mesh as usize]; let l: Lod = m.lods[0]; for q in &lets[l.first as usize..][..l.count as usize] { for t in &tris[q.tris as usize..][..(q.counts >> 8) as usize] { fill(&mut ground, std::array::from_fn(|k| place(i, m.at(verts[(q.verts + (t >> (8 * k) & 255)) as usize].p).map(|v| v as f64)))) } } }
+            if land(i.mesh) || name(i.mesh).starts_with(b"house_") { let to = if land(i.mesh) { &mut ground } else { &mut top }; let m = &pack.meshes[i.mesh as usize]; let l: Lod = m.lods[0]; for q in &lets[l.first as usize..][..l.count as usize] { for t in &tris[q.tris as usize..][..(q.counts >> 8) as usize] { fill(to, std::array::from_fn(|k| place(i, m.at(verts[(q.verts + (t >> (8 * k) & 255)) as usize].p).map(|v| v as f64)))) } } }
             else if boxy(i.mesh) { let to = if mats[pack.material(i.mesh) as usize].class == 3 { &mut top } else { &mut ground }; let c = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(|c| place(i, [c[0], c[1], 0.5])); fill(to, [c[0], c[1], c[2]]); fill(to, [c[0], c[2], c[3]]) }
         }
         // Cells without ground take that of their nearest neighbour.

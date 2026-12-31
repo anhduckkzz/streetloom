@@ -14,27 +14,34 @@ fn cross(a: P, b: P) -> P { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2
 fn mix(a: P, b: P, t: f64) -> P { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] }
 const UP: P = [0.0, 0.0, 1.0];
 
-#[derive(Default)] struct Soup { index: HashMap<([i64; 3], [i8; 2]), u32>, at: Vec<([i64; 3], [i8; 2])>, tris: Vec<[u32; 3]> }
+type Corner = ([i64; 3], [i8; 2], [i32; 2]);
+#[derive(Default)] struct Soup { index: HashMap<Corner, u32>, at: Vec<Corner>, tris: Vec<[u32; 3]> }
 /// Collects polygons by place, material and object.
-#[derive(Default)] pub struct Builder { soups: BTreeMap<(i32, i32, u32, u32), Soup>, pub tris: usize, /** Objects that hang over the ground instead of being it. */ pub decks: HashSet<u32> }
+#[derive(Default)] pub struct Builder { soups: BTreeMap<(i32, i32, u32, u32, i32), Soup>, pub tris: usize, /** Objects that hang over the ground instead of being it. */ pub decks: HashSet<u32> }
 impl Builder {
     /// A flat, convex polygon that is seen from the side `face` points to. `material`: its number in the pack.
-    pub fn poly(&mut self, material: u32, id: u32, p: &[P], face: P) {
-        let c = p.iter().fold([0.0; 3], |a, b| [a[0] + b[0] / p.len() as f64, a[1] + b[1] / p.len() as f64, a[2] + b[2] / p.len() as f64]); let s = self.soups.entry(((c[0] / CELL).floor() as i32, (c[1] / CELL).floor() as i32, material, id)).or_default();
+    pub fn poly(&mut self, material: u32, id: u32, p: &[P], face: P) { self.poly_uv(material, id, p, &[], face) }
+    /// The same with texture coordinates, for materials that do not take them from the place.
+    pub fn poly_uv(&mut self, material: u32, id: u32, p: &[P], uv: &[[f64; 2]], face: P) {
+        let c = p.iter().fold([0.0; 3], |a, b| [a[0] + b[0] / p.len() as f64, a[1] + b[1] / p.len() as f64, a[2] + b[2] / p.len() as f64]); let s = self.soups.entry(((c[0] / CELL).floor() as i32, (c[1] / CELL).floor() as i32, material, id, (c[2] / CELL).floor().max(0.0) as i32)).or_default(); let t = |k: usize| uv.get(k).map_or([0; 2], |t| t.map(|v| (v * 4096.0).round() as i32));
         let g: Vec<[i64; 3]> = p.iter().map(|p| p.map(|v| (v * STEP).round() as i64)).collect();
-        for k in 1..p.len() - 1 { let (mut a, b, mut c) = (g[0], g[k], g[k + 1]); let f = |a: [i64; 3]| a.map(|v| v as f64); let mut n = cross(sub(f(b), f(a)), sub(f(c), f(a))); let l = dot(n, n).sqrt(); if l < 1.0 { continue } if dot(n, face) < 0.0 { (a, c) = (c, a); n = n.map(|v| -v) } let n = oct(n.map(|v| v / l));
-            let t = [a, b, c].map(|v| { let next = s.at.len() as u32; *s.index.entry((v, n)).or_insert_with(|| { s.at.push((v, n)); next }) }); s.tris.push(t); self.tris += 1 }
+        for k in 1..p.len() - 1 { let (mut a, b, mut c) = (g[0], g[k], g[k + 1]); let (mut ta, tb, mut tc) = (t(0), t(k), t(k + 1)); let f = |a: [i64; 3]| a.map(|v| v as f64); let mut n = cross(sub(f(b), f(a)), sub(f(c), f(a))); let l = dot(n, n).sqrt(); if l < 1.0 { continue } if dot(n, face) < 0.0 { (a, c) = (c, a); (ta, tc) = (tc, ta); n = n.map(|v| -v) } let n = oct(n.map(|v| v / l));
+            let t = [(a, ta), (b, tb), (c, tc)].map(|(v, t)| { let next = s.at.len() as u32; *s.index.entry((v, n, t)).or_insert_with(|| { s.at.push((v, n, t)); next }) }); s.tris.push(t); self.tris += 1 }
     }
     /// Turns everything into meshes of the pack and instances of the scene.
     pub fn finish(self, pack: &mut Pack, out: &mut Scene) -> R<()> {
         self.finish_named(pack, out, "map")
     }
     pub(crate) fn finish_named(self, pack: &mut Pack, out: &mut Scene, prefix: &str) -> R<()> {
-        let groups = self.soups.into_iter().map(|((_, _, material, id), s)| (id, vec![(material, s)])).collect(); Self::write(groups, pack, out, prefix, &self.decks)
+        let groups = self.soups.into_iter().map(|((_, _, material, id, _), s)| (id, vec![(material, s)])).collect(); Self::write(groups, pack, out, prefix, &self.decks)
     }
     /// Everything as one mesh, whatever its materials.
     pub(crate) fn finish_whole(self, pack: &mut Pack, prefix: &str) -> R<()> {
-        Self::write(vec![(0, self.soups.into_iter().map(|((_, _, material, _), s)| (material, s)).collect())], pack, &mut Scene::default(), prefix, &HashSet::new())
+        Self::write(vec![(0, self.soups.into_iter().map(|((_, _, material, _, _), s)| (material, s)).collect())], pack, &mut Scene::default(), prefix, &HashSet::new())
+    }
+    /// Many meshes at once, in this order.
+    pub(crate) fn finish_each(all: Vec<Builder>, pack: &mut Pack, prefix: &str) -> R<()> {
+        Self::write(all.into_iter().map(|b| (0, b.soups.into_iter().map(|((_, _, material, _, _), s)| (material, s)).collect())).collect(), pack, &mut Scene::default(), prefix, &HashSet::new())
     }
     fn write(groups: Vec<(u32, Vec<(u32, Soup)>)>, pack: &mut Pack, out: &mut Scene, prefix: &str, decks: &HashSet<u32>) -> R<()> {
         let (mut meshes, mut lets, mut verts, mut tris): (Vec<Mesh>, Vec<Meshlet>, Vec<Vertex>, Vec<u32>) = (vec![], vec![], vec![], vec![]); let base = pack.meshes.len() as u32;
@@ -45,10 +52,11 @@ impl Builder {
             let block = |t: &[u32; 3]| { let c = s.at[t[0] as usize].0; (c[1] / (16 * 1024), c[0] / (16 * 1024)) }; s.tris.sort_by_key(block);
             let mut i = 0; while i < s.tris.len() { let mut map: HashMap<u32, u32> = HashMap::new(); let mut v: Vec<u32> = vec![]; let mut t: Vec<[u32; 3]> = vec![]; let here = block(&s.tris[i]);
                 while i < s.tris.len() && t.len() < 124 && (block(&s.tris[i]) == here || t.len() < 40) { let q = s.tris[i]; if v.len() + q.iter().filter(|k| !map.contains_key(k)).count() > 64 { break } t.push(q.map(|k| *map.entry(k).or_insert_with(|| { v.push(k); v.len() as u32 - 1 }))); i += 1 }
+                let uv = |f: fn(i32, i32) -> i32, k: usize| v.iter().map(|i| s.at[*i as usize].2[k]).reduce(f).unwrap(); let t0 = [uv(i32::min, 0), uv(i32::min, 1)]; let span = [uv(i32::max, 0) - t0[0], uv(i32::max, 1) - t0[1]];
                 let p: Vec<P> = v.iter().map(|k| at(*k)).collect(); let (a, b) = p.iter().fold(([f64::MAX; 3], [f64::MIN; 3]), |(a, b), p| (std::array::from_fn(|k| a[k].min(p[k])), std::array::from_fn(|k| b[k].max(p[k])))); let c = mix(a, b, 0.5); let r = p.iter().map(|p| dot(sub(*p, c), sub(*p, c)).sqrt()).fold(0.0, f64::max);
                 let n: Vec<P> = t.iter().map(|t| { let n = cross(sub(p[t[1] as usize], p[t[0] as usize]), sub(p[t[2] as usize], p[t[0] as usize])); let l = dot(n, n).sqrt(); n.map(|v| v / l) }).collect(); let sum = n.iter().fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]); let l = dot(sum, sum).sqrt().max(1e-9); let ax = sum.map(|v| v / l); let d = n.iter().map(|n| dot(*n, ax)).fold(1.0, f64::min); let (ax, cut) = if d > 0.1 { (ax, (1.0 - d * d).max(0.0).sqrt()) } else { (UP, 1.0) };
-                let f = |a: P, w: f64| [a[0] as f32, a[1] as f32, a[2] as f32, w as f32]; let rel = |p: P| p; lets.push(Meshlet { sphere: f(rel(c), r * 1.0001 + 1e-4), cone: f(ax, (cut + 2e-3).min(1.0)), uv: [0.0, 0.0, 1e-6, 1e-6], verts: verts.len() as u32, tris: tris.len() as u32, counts: v.len() as u32 | (t.len() as u32) << 8, material });
-                verts.extend(v.iter().map(|k| { let q = s.at[*k as usize]; Vertex { p: std::array::from_fn(|a| (q.0[a] - lo[a]) as u16), n: q.1, uv: [0; 2], pad: 0 } })); tris.extend(t.iter().map(|t| t[0] | t[1] << 8 | t[2] << 16)) } }
+                let f = |a: P, w: f64| [a[0] as f32, a[1] as f32, a[2] as f32, w as f32]; let rel = |p: P| p; lets.push(Meshlet { sphere: f(rel(c), r * 1.0001 + 1e-4), cone: f(ax, (cut + 2e-3).min(1.0)), uv: [t0[0] as f32 / 4096.0, t0[1] as f32 / 4096.0, (span[0] as f32 / 4096.0).max(1e-6), (span[1] as f32 / 4096.0).max(1e-6)], verts: verts.len() as u32, tris: tris.len() as u32, counts: v.len() as u32 | (t.len() as u32) << 8, material });
+                verts.extend(v.iter().map(|k| { let q = s.at[*k as usize]; Vertex { p: std::array::from_fn(|a| (q.0[a] - lo[a]) as u16), n: q.1, uv: std::array::from_fn(|k| if span[k] > 0 { ((q.2[k] - t0[k]) as f64 / span[k] as f64 * 65535.0).round() as u16 } else { 0 }), pad: 0 } })); tris.extend(t.iter().map(|t| t[0] | t[1] << 8 | t[2] << 16)) } }
             let mut name = [0u8; 32]; let text = format!("{}_{}", if decks.contains(&id) { "deck" } else { prefix }, meshes.len()); name[..text.len()].copy_from_slice(text.as_bytes()); let l = o.map(|v| (v as f64 / STEP) as f32); let h: [f32; 3] = std::array::from_fn(|k| ((hi[k] - lo[k]) as f64 / STEP) as f32); let mut lods = [Lod { first: 0, count: 0, err: 0.0, tris: 0 }; 6]; lods[0] = Lod { first, count: lets.len() as u32 - first, err: 0.0, tris: count };
             let r = h.iter().map(|v| v * v).sum::<f32>().sqrt() * 0.5 + 1e-3; meshes.push(Mesh { name, sphere: [l[0] + h[0] * 0.5, l[1] + h[1] * 0.5, l[2] + h[2] * 0.5, r], lo: [l[0], l[1], l[2], 1.0 + (1.0 / STEP) as f32], ext: [h[0], h[1], h[2], 0.0], lods });
             out.instances.push(Instance { rows: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]], tile: tile[0] as u32 | (tile[1] as u32) << 16, mesh: base + meshes.len() as u32 - 1, material: id, object_id: id }) }

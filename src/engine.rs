@@ -29,7 +29,7 @@ fn solids(p: &Pack, city: &Scene, net: &Net) -> Vec<Obb> {
         let size = |a: usize| (0..3).map(|r| (i.rows[r][a] as f64).powi(2)).sum::<f64>().sqrt(); let mid: [f64; 3] = std::array::from_fn(|a| if post > 0.0 { 0.0 } else { m.lo[a] as f64 + 0.5 * m.ext[a] as f64 }); let at = |r: usize, l: [f64; 3]| (0..3).map(|a| i.rows[r][a] as f64 * l[a]).sum::<f64>() + i.rows[r][3] as f64;
         let (x, y) = (at(0, mid) + (i.tile & 0xffff) as f64 * TILE, at(1, mid) + (i.tile >> 16) as f64 * TILE); let low = at(2, [mid[0], mid[1], m.lo[2] as f64]); if low > net.stand(x, y, low)? + 0.6 || net.ground(x, y).is_some_and(|g| g.1) { return None }
         let half = |a: usize| if post > 0.0 { post * size(0) } else { 0.5 * m.ext[a] as f64 * size(a) + if body { 0.1 } else { 0.0 } }; Some(Obb { x, y, z: low, yaw: (i.rows[1][0] as f64).atan2(i.rows[0][0] as f64), hx: half(0), hy: half(1) }) }).collect();
-    v.extend(net.posts.iter().map(|q| Obb { x: q.x, y: q.y, z: q.z, yaw: q.yaw, hx: 0.12, hy: 0.12 })); v
+    v.extend(net.posts.iter().map(|q| Obb { x: q.x, y: q.y, z: q.z, yaw: q.yaw, hx: 0.12, hy: 0.12 })); v.extend(city.walls.iter().copied()); v
 }
 pub fn cast(p: &Pack) -> R<Cast> {
     // Which vehicles there are, in the order of KINDS in scenario.py. The numbers are used from outside: new ones go to the end. A number is the share of a heavy kind of all vehicles; some of the others are seen less often.

@@ -79,6 +79,21 @@ def test_overpass_json_is_the_same(made, tmp_path):
     n, w, r, _ = osm.load(made["src"]); e = [dict(type="node", id=k, lat=a, lon=o, tags=t) for k, (a, o, t) in n.items()] + [dict(type="way", id=k, nodes=q, tags=t) for k, q, t in w] + [dict(type="relation", id=i, members=[dict(type=a, ref=b, role=c) for a, b, c in q], tags=t) for i, (q, t) in enumerate(r)]
     (tmp_path / "t.json").write_text(json.dumps(dict(elements=e)), encoding="utf-8"); osm.convert(tmp_path / "t.json", tmp_path / "t.xodr"); assert (tmp_path / "t.xodr").read_bytes() == made["right"][2].read_bytes()
 
+def test_buildings(tmp_path):
+    t = Town(); t.way([t.node(0, 0), t.node(300, 0)], "residential"); box = lambda x, y, w, d: [t.node(x + a * w, y + b * d) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+    def add(x, y, w=8, d=12, **tags): r = box(x, y, w, d); k = t.way(r + r[:1], "x", **tags); t.ways[-1][2].pop("highway"); return k
+    for i in range(8): add(10 + 30 * i, 15, building="yes", height=f"{6 + i} m")
+    add(20, -40, building="yes", building__levels="4"); add(60, -40, building="garage"); add(100, -40, building="no"); add(140, -40, building="yes", location="underground"); add(0, 900, building="yes")
+    got = lambda **k: (osm.convert(t.write(tmp_path / "b.osm"), tmp_path / "b.xodr", **k), [u.get("value").split(";") for u in Map(tmp_path / "b.xodr").root.iter("userData") if u.get("code") == "building"])
+    r, b = got(); assert r["buildings"] == len(b) == 10 and [float(h) for h, _ in b] == [*(6. + i for i in range(8)), 13.8, 2.8] and [v for k, v in r["notes"].items() if "guessed" in k] == [1]
+    p = np.array([[float(x) for x in q.split(",")] for q in b[0][1].split()]); assert p.shape == (4, 2) and np.allclose(np.ptp(p, 0), (8, 12), atol=.03)
+    assert got(houses=False)[1] == []; m = np.array([[float(x) for x in q.split(",")] for q in got(left_hand=True)[1][0][1].split()]); assert np.allclose(np.ptp(m, 0), (8, 12), atol=.03)
+    t.ways = t.ways[:3]; assert got()[1] == [] and len(got(houses=True)[1]) == 2      # too few for the length of road
+
+def test_buildings_stand_and_damaged_ones_are_named(made, tmp_path, capfd):
+    s = made["right"][2].read_text(encoding="utf-8"); add = "".join(f'<userData code="building" value="{v}"/>' for v in ("9;40,60 48,60 48,72 40,72", "9;1,2 3", "-4;0,0 9,0 9,9", "30;80,60 100,60 100,80 80,80")); (tmp_path / "h.xodr").write_text(s.replace("</header>", add + "</header>"), encoding="utf-8")
+    env = streetloom.make(map=str(tmp_path / "h.xodr"), cameras=None, device="cpu", vehicles=8, pedestrians=8); env.reset(seed=1); env.step(); env.close(); assert "skipped 2 x building with damaged points" in capfd.readouterr().err
+
 def test_files_that_are_no_map(tmp_path):
     for name, text, what in (("a.osm", "not xml at all", "neither"), ("b.osm", "<gpx></gpx>", "not <osm>"), ("c.osm", '<osm><node id="1" lat="1" lon="1"/></osm>', "no roads")):
         (tmp_path / name).write_text(text)
