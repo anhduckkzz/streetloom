@@ -1,7 +1,9 @@
 title: Changelog
 description: What changed between versions.
 
-## Unreleased
+## 3.1.0
+
+More traffic, damage that shows, and real buildings. Programs written for 3.0.0 run. The same seed gives another drive and other pictures. The city data stays the same.
 
 - Crashes leave dents, scraped paint and broken lamps. Pictures, masks, depth, LiDAR and later collisions share the dented shape. See [Collisions](traffic#collisions).
 - Wheels trail mist on wet roads and throw water aside in puddles, higher and wider the faster they go. A LiDAR with `air` gets echoes from both.

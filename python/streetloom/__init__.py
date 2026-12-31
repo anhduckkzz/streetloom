@@ -35,7 +35,7 @@ from . import control, rigs, voxel
 from .control import draw_lanes, edges, lane_plan
 from .rigs import RIGS, rig
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 WEATHER = ("clear", "morning", "cloudy", "sunset", "mist", "night", "rain", "night_rain", "after_rain", "storm")
 EGO = ("x", "y", "yaw", "speed", "acceleration", "steer", "lateral", "heading_error", "speed_limit", "light", "stop_distance", "progress", "yaw_rate", "side_speed", "grip")  # light: 0 none, 1 green, 2 yellow, 3 red
 ROUTE, OBJECTS = 20, (32, 8)  # shapes in one world: points of the route, objects

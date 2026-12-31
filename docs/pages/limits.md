@@ -6,7 +6,7 @@ description: What is simplified or missing, so that you can judge what a result 
 - The default city is a grid of right-angled junctions on flat ground. `region` has the variety.
 - Land beside the roads rolls gently. There are no mountains.
 - Ferries sail but take no cars.
-- Maps from OpenStreetMap have no ground heights and invented houses. Very short distances between junctions cause trouble: cars there brush each other now and then.
+- Maps from OpenStreetMap have no ground heights. Their houses stand where the real ones do, but the fronts are invented, and landmarks are plain blocks. Very short distances between junctions cause trouble: cars there brush each other now and then.
 - All worlds of one environment share a map.
 
 ## Traffic

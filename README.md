@@ -88,7 +88,7 @@ Every option starts from the same moment, with the same traffic and all sensors,
 | Goal | Start here |
 |---|---|
 | Train a driver in 64 cities at once, with Gymnasium | [Reinforcement learning](https://anhduckkzz.github.io/streetloom/docs/reinforcement-learning.html), `examples/train_ppo.py` |
-| Drive through your own neighbourhood, from OpenStreetMap or OpenDRIVE | [Maps](https://anhduckkzz.github.io/streetloom/docs/maps.html) |
+| Drive through your own neighbourhood, with its real roads and buildings, from OpenStreetMap or OpenDRIVE | [Maps](https://anhduckkzz.github.io/streetloom/docs/maps.html) |
 | Test on 18 dangerous situations, or write your own in a few lines | [Scenarios](https://anhduckkzz.github.io/streetloom/docs/scenarios.html) |
 | Make the dataset you could not collect | [Datasets](https://anhduckkzz.github.io/streetloom/docs/datasets.html) |
 | Test how well an annotation team works | [Check labels](https://anhduckkzz.github.io/streetloom/docs/check-labels.html) |
@@ -136,4 +136,4 @@ What changed in each version stands in the [changelog](https://anhduckkzz.github
 
 ## Licence
 
-[MIT](LICENSE). Data you make with it belongs to you. The surfaces, plants, people and most car shapes come from CC0 sources, listed with the libraries in [THIRD_PARTY.md](THIRD_PARTY.md). Maps you convert from OpenStreetMap stay under its Open Database Licence.
+[MIT](LICENSE). Data you make with it belongs to you. The surfaces, plants and people come from CC0 sources, and [THIRD_PARTY.md](THIRD_PARTY.md) lists the libraries and the MIT projects the vehicles follow. Maps you convert from OpenStreetMap stay under its Open Database Licence.
