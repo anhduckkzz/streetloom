@@ -87,7 +87,7 @@ class _Info(C.Structure): _fields_ = [("uuid", C.c_ubyte * 16), ("name", C.c_cha
 def _library():
     from .assets import library
     l = C.CDLL(library()); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 4; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None; l.ls_gpu.argtypes = [C.c_char_p]; l.ls_gpu.restype = None
-    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_wheels=[C.c_uint, C.c_void_p], ls_watch=[C.c_void_p], ls_show_ego=[C.c_uint], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
+    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_wheels=[C.c_uint, C.c_void_p], ls_watch=[C.c_void_p], ls_show_ego=[C.c_uint], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_kinds=[C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
     l.ls_map.restype = C.c_longlong
     return l
 
@@ -318,6 +318,10 @@ class Env(Branching):
             if n <= rows: break
             rows = n
         v = v[:n]; cuts = np.flatnonzero(np.diff(v[:, 0])) + 1; return [dict(kind=KINDS[int(p[0, 1])], lane=int(p[0, 2]), points=p[:, 3:].astype(np.float32)) for p in np.split(v, cuts) if len(p)]
+    def _mirrors(self, size):
+        """What the mirrors add to the width of a box of `boxes`, in metres: 0 for what has none. Datasets differ in whether they count them."""
+        if getattr(self, "_kinds", None) is None: n = self._lib.ls_kinds(self._h, None, 0); self._kinds = np.zeros((max(n, 0), 4)); self._lib.ls_kinds(self._h, self._kinds.ctypes.data, n)
+        k = self._kinds; off = np.abs(np.stack([k[:, 0], k[:, 1] + k[:, 3], k[:, 2]], 1) - np.asarray(size, float)).max(1); i = int(off.argmin()); return float(k[i, 3]) if off[i] < .05 else 0.
     @property
     def map(self):
         """The whole map as data: lanes and how they connect, markings, crossings, lights and signs. See `streetloom.hdmap.Map`."""

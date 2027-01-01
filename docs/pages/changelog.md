@@ -22,6 +22,7 @@ description: What changed between versions.
   - Lines that are solid on one side and dashed on the other: a Lanelet2 map was read with the sides swapped, and a saved OpenDRIVE file allowed a change of lanes from neither side.
 - `kitti_flow`: flow and disparity of the first picture were made from the depth of the second one, with `device="cpu"`. They were wrong; make such data again.
 - `nuscenes`, `mmdet3d`, `openlane`: the frames are those of the real recordings. The LiDAR had x forward instead of to the right, and the origin of the car lay in its middle instead of below the rear axle. The files agreed with themselves, so the official tools found nothing; but a network that learned from the real nuScenes saw our world turned by 90 degrees. Do not mix files made before and after.
+- `nuscenes`, `mmdet3d`: boxes of vehicles leave the side mirrors out, as the rules of nuScenes ask. They were 0.2 to 0.4 m too wide.
 - Worn road paint is as worn as the number says. At .5 only a quarter of the paint used to be gone, at .35 an eighth. Pictures with `worn_paint` look different from before.
 - Labels call nobody `lying` who has only begun to fall and still stands.
 - The hard case `crowd` walks with more people, so that it finds crowds in the city too.

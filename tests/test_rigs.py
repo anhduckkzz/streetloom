@@ -106,3 +106,12 @@ def test_nuscenes_files_have_the_frames_of_nuscenes(tmp_path):
     T = {n: json.load(open(next(tmp_path.rglob(n + ".json")), encoding="utf8")) for n in ("sensor", "calibrated_sensor")}; c = {s["channel"]: next(c for c in T["calibrated_sensor"] if c["sensor_token"] == s["token"]) for s in T["sensor"]}
     for n, t, q in (("LIDAR_TOP", (.943713, 0., 1.84023), (.7077955, -.0064922, .0106462, -.7063073)), ("CAM_FRONT", (1.70079, .0159456, 1.510958), (.4998015, -.5030317, .4997799, -.4973885))):
         assert np.allclose(c[n]["translation"], t, atol=.002) and abs(np.dot(c[n]["rotation"], q)) > .99999, n
+def test_nuscenes_boxes_leave_the_mirrors_out():
+    """The width of every vehicle in the files is that of its body, which the simulation knows by itself."""
+    with streetloom.make(map="region", cameras="surround", width=640, height=360, vehicles=100, pedestrians=10, device="cpu", outputs=("rgb", "boxes")) as env:
+        env.reset(seed=2); b = env.step()[0]["boxes"][0].reshape(-1, 20); a = env.world().actors; n = 0
+        for r in b[(b[:, 6] > 20) & (b[:, 0] >= env.first_actor)]:
+            k = int(r[0]) - env.first_actor; body = a[k] if k < len(a) else None
+            if body is None or body[0] != 1: continue
+            n += 1; m = env._mirrors(r[14:17]); assert abs(r[15] - m - body[11]) < .06, (r[14:17], m, body[10:13])
+        assert n > 5
