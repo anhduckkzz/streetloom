@@ -74,7 +74,7 @@ def _fits(v, s):
     elif k == "array" and isinstance(v, str) and (s.get("items") or {}).get("type") == "string": v = [_fits(v, s["items"])]      # models often leave out the brackets round a single name
     elif k == "array" and isinstance(v, (list, tuple, np.ndarray)): v = [_fits(x, s.get("items")) for x in (v.tolist() if isinstance(v, np.ndarray) else v)]
     elif k == "object" and isinstance(v, dict): m = s.get("additionalProperties"); v = {str(a): _fits(b, m if isinstance(m, dict) else None) for a, b in v.items()}
-    else: raise ValueError(f"must be {' or '.join(dict(array='a list', object='an object', integer='a whole number', number='a number', string='a text', boolean='true or false', null='null')[x] for x in kinds)}, not {json.dumps(to_json(v))[:80]}")
+    else: raise ValueError(f"must be {' or '.join(dict(array='a list', object='an object', integer='a whole number', number='a number', string='a text', boolean='true or false', null='null')[x] for x in kinds)}, not {v if isinstance(v, float) else json.dumps(to_json(v))[:80]}")
     if "enum" in s and v not in s["enum"]: near = difflib.get_close_matches(str(v), s["enum"], 1); raise ValueError(f"must be one of {', '.join(map(str, s['enum']))}, not {v!r}" + (f"; did you mean {near[0]!r}?" if near else ""))
     return v
 
@@ -96,6 +96,7 @@ class Tool:
             if k not in rows: near = difflib.get_close_matches(k, rows, 1); raise ValueError(f"{self.name} has no argument {k!r}" + (f"; did you mean {near[0]!r}?" if near else f"; it takes {', '.join(rows) or 'none'}"))
             try: out[k] = _fits(v, rows[k])
             except ValueError as e: raise ValueError(f"{self.name}: {k} {e}") from None
+            if k == "seed" and out[k] < 0: raise ValueError(f"{self.name}: seed must be 0 or more, not {out[k]}")
         for k in self.schema.get("required", ()):
             if k not in out: raise ValueError(f"{self.name} needs {k!r}" + (f": {rows[k]['description']}" if "description" in rows[k] else ""))
         return out
@@ -531,6 +532,11 @@ def task_status(s) -> dict:
     return s.task.numbers()
 
 # ---- data
+def _made(s, name):
+    """The folder of a dataset that is there."""
+    p = s.path(name); there = lambda d: os.path.isfile(os.path.join(d, "frames.jsonl"))
+    if not there(p): own = sorted(n for n in (os.listdir(s.folder) if os.path.isdir(s.folder) else ()) if there(os.path.join(s.folder, n))); raise ValueError(f"there is no dataset {name!r}; " + (f"there are {', '.join(own[:20])}" if own else "make one with make_dataset first"))
+    return p
 def _quiet(s):
     if not s._own: raise ValueError("this would end a world that belongs to a program")
     s.close()
@@ -545,11 +551,13 @@ def make_dataset(s, name: str, frames: int = 50, formats: List[str] = ("coco",),
 @tool("data", reads=True, classes='such as ["person"]', nearer="metres")
 def find_frames(s, name: str, classes: Optional[List[str]] = None, nearer: Optional[float] = None, weather: Optional[str] = None, event: Optional[str] = None, scenario: Optional[str] = None, most: int = 20) -> dict:
     """Searches a dataset made with make_dataset."""
-    from .dataset import Frames; r = Frames(s.path(name)).find(classes, nearer, weather=weather, event=event, scenario=scenario); return dict(found=len(r), files=[x["cameras"][0]["file"] for x in r[:max(most, 0)]])
+    from .dataset import Frames; r = Frames(_made(s, name)).find(classes, nearer, weather=weather, event=event, scenario=scenario); return dict(found=len(r), files=[x["cameras"][0]["file"] for x in r[:max(most, 0)]])
 @tool("data", reads=True, labels="a folder or file beside the dataset, as COCO, YOLO, Pascal VOC or OpenLABEL")
 def check_labels(s, name: str, labels: str, least_overlap: float = 0.5) -> dict:
     """Compares labels that somebody else made for the pictures of a dataset with the truth. Gives recall, precision and overlap for each class, and the worst mistakes."""
-    from . import quality; r = quality.compare(s.path(name), s.path(labels), least_overlap); return to_json(dict(classes=r.classes, mistakes=[{k: v for k, v in e.items() if v is not None} for e in r.errors[:20]], pictures=r.pictures))
+    from . import quality; p, q = _made(s, name), s.path(labels)
+    if not os.path.exists(q): raise ValueError(f"there are no labels at {labels!r}: give the name of a file or folder in {s.folder}")
+    r = quality.compare(p, q, least_overlap); return to_json(dict(classes=r.classes, mistakes=[{k: v for k, v in e.items() if v is not None} for e in r.errors[:20]], pictures=r.pictures))
 @tool("data", choices=dict(format=("lanelet2", "opendrive", "geojson", "json")))
 def export_map(s, name: str, format: str = "lanelet2") -> str:
     """Writes the HD map of the running world on this computer. Returns the file."""

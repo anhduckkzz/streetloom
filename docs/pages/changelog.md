@@ -11,6 +11,12 @@ description: What changed between versions.
 - `pilot.track` with `dt`: points behind the car no longer count as a way to go. A car that had rolled a few centimetres past the place to stop at used to speed up again.
 - `voxels=dict(own_car=True)` puts the car that is driven into the grid. It is still left out unless asked for.
 - `examples/agent.py` works with APIs in the style of OpenAI.
+- Files checked with the original tools of each format, not only with our own:
+  - Lanelet2: the library now lets vehicles use the lanelets. The tag was `participant=vehicle`, which it reads as nobody; it is `participant:vehicle=yes`.
+  - OpenDRIVE: roads with one direction keep their left pavement. Without it, 6 of the 46 crosswalks of `region` were gone when a saved map was opened again.
+  - OpenDRIVE: the corners of crosswalks are given by metres from their middle (`cornerLocal`), which more tools read.
+- Actions of a wrong shape or with nan or infinite numbers are refused, and the error says what is expected. A whole row of nan still hands that world to the built-in driver in `env.step`, but not in the Gymnasium environments: there a network that had diverged used to be driven, and well, by the built-in driver.
+- Tools: `find_frames` and `check_labels` name the datasets there are if the one asked for does not exist, and a seed below 0 is refused.
 - Sensor rigs, checked against real recordings. Pictures and points of these four differ from 3.2.0:
   - `ncore` has the cameras and the LiDAR of a Hyperion 8.1. Before, they were those of the older Hyperion 8, whose horizon lies about 200 pixels higher in the 120 degree cameras.
   - `pandaset`: all cameras were turned 1.7 degrees to the right and sat 17 cm too high, and the pictures had a distortion that the published ones do not have.

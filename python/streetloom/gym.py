@@ -55,6 +55,11 @@ class VectorEnv(gym.vector.VectorEnv):
         return {k: _map_obs(v, _copy if self.copy else lambda x: x) if k in self.sim._views else v for k, v in o.items()}
     def _out(self, *a): c = self.sim._cuda; return tuple(c.torch.from_numpy(x).to(self.sim.device) for x in a) if c else a
     @staticmethod
+    def _sane(actions):
+        """In `streetloom.make` a row of nan means the built-in driver. A network that has diverged would be driven by it, and well, so here it is a mistake."""
+        ok = np.isfinite(actions.detach().cpu().numpy() if hasattr(actions, "detach") else np.asarray(actions, np.float32))
+        if not ok.all(): raise ValueError(f"the actions of the worlds {np.flatnonzero(~ok.reshape(len(ok), -1).all(1)).tolist()[:8]} are not numbers (nan or infinite): the network has diverged, or was given such numbers")
+    @staticmethod
     def _facts(f, ego, steps): return {"flags": f, "steps": steps, "speed": ego[:, 3], "progress": ego[:, 11], **{k: f & b != 0 for k, b in FLAGS.items()}}
     def reset(self, *, seed=None, options=None):
         """`seed`: a number, or one for each world (None keeps that world's own sequence). `options`: {"reset_mask": worlds to start again}."""
@@ -69,7 +74,7 @@ class VectorEnv(gym.vector.VectorEnv):
         self.sim._restart(np.flatnonzero(mask)); self._first = False; self._over &= ~mask; return self._obs(), {}
     _first = True
     def step(self, actions):
-        mode = self.metadata["autoreset_mode"]; f, ego, reward, crash, cut = self.sim._advance(actions); info = self._facts(f, ego, self.sim.steps.copy()); done = crash | cut
+        self._sane(actions); mode = self.metadata["autoreset_mode"]; f, ego, reward, crash, cut = self.sim._advance(actions); info = self._facts(f, ego, self.sim.steps.copy()); done = crash | cut
         if mode == AutoresetMode.NEXT_STEP:
             if self._over.any():  # these worlds start again now; what they just did does not count
                 o = self._over; self.sim._restart(np.flatnonzero(o)); reward[o] = 0; crash = crash & ~o; cut = cut & ~o

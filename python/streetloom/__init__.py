@@ -287,7 +287,11 @@ class Env(Branching):
         """Moves all worlds one step and judges them. Nothing starts again and nothing is drawn."""
         if self._cuda: self._cuda.wait()  # nobody may still read the images that are about to be overwritten
         if actions is not None:
-            actions = actions.detach().cpu().numpy() if hasattr(actions, "detach") else np.asarray(actions); actions = np.ascontiguousarray(np.broadcast_to(actions, (self.worlds, 2)), np.float32)
+            actions = actions.detach().cpu().numpy() if hasattr(actions, "detach") else np.asarray(actions)
+            if actions.shape not in ((2,), (1, 2), (self.worlds, 2)): raise ValueError(f"actions are [acceleration, steering], from -1 to 1, for each world: the shape is ({self.worlds}, 2), or (2,) for the same in all of them, and not {actions.shape}")
+            actions = np.ascontiguousarray(np.broadcast_to(actions, (self.worlds, 2)), np.float32)
+            bad = ~np.isfinite(actions).all(1) & ~np.isnan(actions).all(1)      # a whole row of nan hands the world to the built-in driver
+            if bad.any(): raise ValueError(f"the actions of the worlds {np.flatnonzero(bad).tolist()[:8]} are not numbers (nan or infinite). Only a row that is nan as a whole has a meaning: the built-in driver drives")
         for w in self._worlds.values(): w._tick()
         self._ok(self._lib.ls_step(self._h, None if actions is None else actions.ctypes.data)); self._note("S", actions); self._ok(self._lib.ls_state(self._h, self._ego.ctypes.data, self._route.ctypes.data, self._objects.ctypes.data, self._flags.ctypes.data)); self.steps += 1
         f = self._flags.copy(); ego = self._ego.copy(); crash = (f & (HIT_VEHICLE | HIT_PERSON | HIT_STATIC | OFF_ROAD | OFF_ROUTE)) != 0; truncated = ((self.steps >= self.max_steps) | (f & TRIP_END != 0)) & ~crash

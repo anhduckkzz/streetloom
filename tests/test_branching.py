@@ -64,7 +64,7 @@ def test_recordings_with_branches(tmp_path):
             if i == 30: now = env.save(1)
             if i == 60: env.what_if([None, (-1, 0)], seconds=1)
             if i == 70: want[-1] = env.restore(now, [0, 1])["ego"]      # as after a reset, this is what is seen
-            want.append(env.step([[.1, 0.], [np.nan, 0.]])[0]["ego"].copy())
+            want.append(env.step([[.1, 0.], [np.nan, np.nan]])[0]["ego"].copy())
         with pytest.raises(ValueError, match="before the recording"): env.restore(old)
         env.stop_recording()
     with streetloom.Replay(f) as r: got = [o["ego"].copy() for o in r]

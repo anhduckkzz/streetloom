@@ -68,3 +68,15 @@ def test_mixed_sensor_spaces_and_copy():
         assert np.array_equal(saved, first["rgb"][1])
     finally:
         e.close()
+
+def test_wrong_actions_say_what_is_wrong():
+    e = streetloom.make(worlds=3, cameras=None, device="cpu", **K); e.reset(seed=1)
+    for bad in ([1, 2, 3], np.zeros((1, 3, 2)), 0.5, np.zeros((2, 2))):
+        with pytest.raises(ValueError, match=r"\(3, 2\)"): e.step(bad)
+    for x in (np.nan, np.inf):
+        with pytest.raises(ValueError, match=r"worlds \[1\]"): e.step([[0, 0], [x, 0], [0, 0]])
+    assert e.steps.max() == 0; e.step([.1, 0]); e.step(np.zeros((1, 2))); e.step(np.zeros((3, 2))); e.step([[0, 0], [np.nan, np.nan], [0, 0]]); assert e.steps.max() == 4; e.close()
+    v = VectorEnv(3, **K); v.reset(seed=1); one = DriveEnv(**K); one.reset(seed=1)      # a network that has diverged must not be driven by the built-in driver
+    with pytest.raises(ValueError, match="diverged"): v.step(np.float32([[0, 0], [0, 0], [np.nan, np.nan]]))
+    with pytest.raises(ValueError, match="diverged"): one.step(np.float32([np.nan, np.nan]))
+    v.close(); one.close()

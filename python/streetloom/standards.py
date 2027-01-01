@@ -160,11 +160,11 @@ def write_lanelet2(m, path, origin=None):
                 sign = min((q for q in plates if q[0] == rule), key=lambda q: np.linalg.norm(q[1] - net.lanes[before]["points"][-1]), default=None)
                 if sign and np.linalg.norm(sign[1] - net.lanes[before]["points"][-1]) < 15: r = rel([("way", sign[2], "refers"), ("way", stop(before), "ref_line")] + [("relation", ids[k], "yield") for k in mine], dict(type="regulatory_element", subtype="traffic_sign")); [regs[k].append(r) for k in mine]
     for k, l in net.lanes.items():
-        tags = dict(type="lanelet", subtype="road", location="urban", one_way="yes", participant="vehicle", speed_limit=f"{l['speed_limit'] * 3.6:.0f}" if l["speed_limit"] else None, turn_direction=turn[l["turn"]], streetloom_junction=l["junction"]); rels.append((ids[k], [("way", border(k, "L"), "left"), ("way", border(k, "R"), "right")] + [("relation", r, "regulatory_element") for r in regs[k]], tags))
+        tags = dict(type="lanelet", subtype="road", location="urban", one_way="yes", **{"participant:vehicle": "yes"}, speed_limit=f"{l['speed_limit'] * 3.6:.0f}" if l["speed_limit"] else None, turn_direction=turn[l["turn"]], streetloom_junction=l["junction"]); rels.append((ids[k], [("way", border(k, "L"), "left"), ("way", border(k, "R"), "right")] + [("relation", r, "regulatory_element") for r in regs[k]], tags))
     for c in net.crossings:
         if not any(k in net.lanes for k in c["lanes"]): continue
-        o = [node(p) for p in c["outline"]]; rel([("way", way([o[0], o[1]], dict(type="pedestrian_marking")), "left"), ("way", way([o[3], o[2]], dict(type="pedestrian_marking")), "right")], dict(type="lanelet", subtype="crosswalk", location="urban", one_way="no", participant="pedestrian", speed_limit="10"))
-    for p, w in _pavements(net.walks): rel([("way", way([node(q) for q in beside(p, h)], dict(type="virtual")), n) for h, n in ((w / 2, "left"), (-w / 2, "right"))], dict(type="lanelet", subtype="walkway", location="urban", one_way="no", participant="pedestrian", speed_limit="10"))
+        o = [node(p) for p in c["outline"]]; rel([("way", way([o[0], o[1]], dict(type="pedestrian_marking")), "left"), ("way", way([o[3], o[2]], dict(type="pedestrian_marking")), "right")], dict(type="lanelet", subtype="crosswalk", location="urban", one_way="no", **{"participant:pedestrian": "yes"}, speed_limit="10"))
+    for p, w in _pavements(net.walks): rel([("way", way([node(q) for q in beside(p, h)], dict(type="virtual")), n) for h, n in ((w / 2, "left"), (-w / 2, "right"))], dict(type="lanelet", subtype="walkway", location="urban", one_way="no", **{"participant:pedestrian": "yes"}, speed_limit="10"))
     tag = lambda t: "".join(f"\n    <tag k={quoteattr(k)} v={quoteattr(str(v))}/>" for k, v in t.items() if v is not None)
     with open(path, "w", encoding="utf8", newline="\n") as f:
         f.write(f'<?xml version="1.0" encoding="UTF-8"?>\n{_credit(m)}<osm version="0.6" generator="Streetloom">\n  <MetaInfo format_version="1.0" map_version="1"/>\n' + "\n".join(nodes) + "\n")
@@ -329,14 +329,16 @@ def write_opendrive(m, path, origin=None, signals=None):
         for sign, v in ((-1, rows[0]), (1, rows[1])):
             for i, q in enumerate(v, 1): where[q] = roads[-1], sign * i; done.add(q)
     def st(r, p): s, t, i = _st(r["ref"], p); return min(s * r["len"] / max(length(r["ref"][:, :]), 1e-9), r["len"]), t, float(heading(r["ref"])[min(i, len(r["ref"]) - 1)])
-    paths = _pavements(net.walks); dots = [resample(p, max(2, math.ceil(length(p)) + 1)) for p, _ in paths]; every = np.concatenate(dots) if dots else np.zeros((0, 3)); of_path = np.repeat(np.arange(len(dots)), [len(d) for d in dots]); used = set()
+    paths = _pavements(net.walks); dots = [resample(p, max(2, math.ceil(length(p)) + 1)) for p, _ in paths]; every = np.concatenate(dots) if dots else np.zeros((0, 3)); of_path = np.repeat(np.arange(len(dots)), [len(d) for d in dots]); used = set(); driven = np.concatenate([resample(l["points"], max(2, math.ceil(length(l["points"]) / 2) + 1)) for l in L.values() if l["junction"] is None])
     for r in [r for r in roads if r["junction"] is None]:
         r["walk"] = [None, None]
         for n, v in enumerate(r["rows"]):
-            if not v or not len(every): continue
-            l = L[v[-1]]; b = resample(beside(l["points"], -l["width"] / 2), 11)[1:-1]; h = heading(b); hit = []
+            if not len(every): continue
+            if v: l = L[v[-1]]; b = resample(beside(l["points"], -l["width"] / 2), 11)[1:-1]; h = heading(b); hit = []
+            else: b = resample(r["ref"], 11)[1:-1]; h = heading(b) + math.pi; hit = []                # the left of a road with one direction
             for q, a in zip(b, h):
                 d = every[:, :2] - q[:2]; along, out = np.abs(d @ [math.cos(a), math.sin(a)]), d @ [math.sin(a), -math.cos(a)]; k = np.flatnonzero((along < .8) & (out > 0) & (out < 12) & (np.abs(every[:, 2] - q[2]) < 1.5))
+                if len(k) and not v: g = driven[:, :2] - q[:2]; away = g @ [math.sin(a), -math.cos(a)]; k = k[:0] if ((np.abs(g @ [math.cos(a), math.sin(a)]) < 1.5) & (away > .5) & (away < out[k].min()) & (np.abs(driven[:, 2] - q[2]) < 1.5)).any() else k      # beyond the lanes of another road it is that road's
                 if len(k): k = k[out[k].argmin()]; hit.append((out[k], of_path[k]))
             if len(hit) >= 5:
                 o = float(np.median([d for d, _ in hit])); near = [k for d, k in hit if abs(d - o) < .4]
@@ -367,9 +369,9 @@ def write_opendrive(m, path, origin=None, signals=None):
     for i, c in enumerate(net.crossings):
         r = next((where[k][0] for k in c["lanes"] if k in where and where[k][0]["junction"] is None), None)
         if r is None: continue
-        o = [st(r, p)[:2] for p in c["outline"]]; s, t = np.mean(o, 0)
+        o = [st(r, p)[:2] for p in c["outline"]]; mid = np.mean(np.asarray(c["outline"], float)[:, :2], 0); s, t, h = st(r, mid); R = np.array([[math.cos(h), -math.sin(h)], [math.sin(h), math.cos(h)]]); near = (np.asarray(c["outline"], float)[:, :2] - mid) @ R      # corners by metres from the middle: more tools read these than corners along the road
         if np.ptp([q[0] for q in o]) < .5: continue                                             # beyond the end of the road
-        r["objects"].append(f'<object id="{i}" type="crosswalk" name="crosswalk {i}" s="{F(s)}" t="{F(t)}" zOffset="0" orientation="none" hdg="0" length="{F(np.ptp([q[0] for q in o]))}" width="{F(np.ptp([q[1] for q in o]))}"><outlines><outline id="0" closed="true">' + "".join(f'<cornerRoad id="{j}" s="{F(a)}" t="{F(b)}" dz="0" height="0"/>' for j, (a, b) in enumerate(o)) + "</outline></outlines></object>")
+        r["objects"].append(f'<object id="{i}" type="crosswalk" name="crosswalk {i}" s="{F(s)}" t="{F(t)}" zOffset="0" orientation="none" hdg="0" length="{F(np.ptp([q[0] for q in o]))}" width="{F(np.ptp([q[1] for q in o]))}"><outlines><outline id="0" closed="true">' + "".join(f'<cornerLocal id="{j}" u="{F(a)}" v="{F(b)}" z="0" height="0"/>' for j, (a, b) in enumerate(near)) + "</outline></outlines></object>")
     def marks(k, left, r):
         """Lane marks of one border, with where they begin and end along the road."""
         out, end = [], 0.
@@ -407,7 +409,7 @@ def write_opendrive(m, path, origin=None, signals=None):
         def walk(n, count):
             if not r.get("walk") or not r["walk"][n]: return []
             gap, w = r["walk"][n]; v = [("shoulder", gap)] if gap > .15 else []; return [f'<lane id="{(count + i) * (1 if n else -1)}" type="{kind}" level="false"><width sOffset="0" a="{F(a)}" b="0" c="0" d="0"/>' + ('<height sOffset="0" inner="0.15" outer="0.15"/>' if kind == "sidewalk" else "") + "</lane>" for i, (kind, a) in enumerate(v + [("sidewalk", w)], 1)]
-        if left: out.append("<left>" + "".join(reversed([lane(k, i) for i, k in enumerate(left, 1)] + walk(1, len(left)))) + "</left>")
+        if left or walk(1, 0): out.append("<left>" + "".join(reversed([lane(k, i) for i, k in enumerate(left, 1)] + walk(1, len(left)))) + "</left>")
         out.append('<center><lane id="0" type="none" level="false">' + (marks(right[0], True, r) if right else "") + "</lane></center><right>" + "".join([lane(k, -i) for i, k in enumerate(right, 1)] + walk(0, len(right))) + "</right></laneSection></lanes>")
         out.append("<objects>" + "".join(r["objects"]) + "</objects><signals>" + "".join(sorted(r["signals"], key=lambda q: q.startswith("<signalR"))) + "</signals></road>"); text.append("\n".join(out))
     of = defaultdict(list); names = {q: i for i, q in enumerate(sorted(controllers), 1)}

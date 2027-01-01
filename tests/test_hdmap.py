@@ -90,3 +90,17 @@ def test_a_saved_map_keeps_its_place_and_its_credit(tmp_path):
     for f in files: assert "OpenStreetMap contributors" in open(f, encoding="utf8").read(), f
     for back in (standards.read_lanelet2(files[0]).place, standards.provenance(files[1])["place"], hdmap.Map.load(files[3]).place): assert np.allclose(back, was["place"], atol=1e-6)
     x, y = json.load(open(files[2], encoding="utf8"))["features"][0]["geometry"]["coordinates"][0][:2]; assert abs(x - was["place"][1]) < .02 and abs(y - was["place"][0]) < .02
+
+def test_lanelets_say_who_may_use_them(tmp_path):
+    """The library Lanelet2 takes a lanelet only for who is named in the key: `participant:vehicle` = yes. With `participant` = vehicle nobody may pass."""
+    import xml.etree.ElementTree as E
+    with streetloom.make(map="hills", cameras=None, vehicles=2, pedestrians=2, device="cpu") as e: f = e.map.save(str(tmp_path / "m.osm")); n = len(e.map.lanes)
+    tags = [{t.get("k"): t.get("v") for t in r.findall("tag")} for r in E.parse(f).getroot().findall("relation")]; lets = [t for t in tags if t.get("type") == "lanelet"]; assert not any("participant" in t for t in lets)
+    assert sum(t.get("participant:vehicle") == "yes" for t in lets) == n and all((t.get("participant:vehicle") == "yes") == (t["subtype"] == "road") and (t.get("participant:pedestrian") == "yes") == (t["subtype"] in ("crosswalk", "walkway")) for t in lets)
+
+def test_no_crosswalk_gets_lost_on_the_way(tmp_path):
+    """Roads with one direction have a pavement on both sides. Without the left one nobody can walk over, and six of 46 crosswalks were gone."""
+    def look(m, f=None):
+        with streetloom.make(map=m, cameras=None, vehicles=2, pedestrians=2, device="cpu") as e: f and e.map.save(f); return [np.asarray(c["outline"])[:, :2].mean(0) - e.map.origin[:2] for c in e.map.crossings]
+    f = str(tmp_path / "m.xodr"); a = look("region", f); b = look(f); assert len(a) == len(b) == 46 and max(min(np.linalg.norm(p - q) for q in b) for p in a) < .2
+    text = open(f, encoding="utf8").read(); assert "cornerLocal" in text and "cornerRoad" not in text
