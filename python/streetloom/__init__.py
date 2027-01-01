@@ -59,7 +59,7 @@ LIDARS = {  # the layout of the beams of some sensors, from their public data sh
 _RADAR = dict(points=75, fov=30., tall=30., range=100., cone=None, noise=0., drop=0., reach=100., material=False, air=False, near=0., multipath=False, doppler=False, stray=0., resolution=0., x=2.2, y=0., z=.6, yaw=0., pitch=2., roll=0., label=None)
 RADARS = {"front": dict(points=300, fov=60., tall=12., range=120., **_REAL_RADAR), "corner": dict(points=200, fov=120., tall=12., range=60., **_REAL_RADAR)}
 
-_VOXELS = dict(x=(-40., 40.), y=(-40., 40.), z=(-1., 5.4), size=.4)
+_VOXELS = dict(x=(-40., 40.), y=(-40., 40.), z=(-1., 5.4), size=.4, own_car=False)
 
 def _rangers(what, plain, named, kind):
     """One dict per sensor with every setting, from None, True, a name, a dict (which may start from a `name`) or a list of those."""
@@ -115,7 +115,7 @@ class Env(Branching):
       air (rain and fog weaken returns and make false ones), sweep (one turn takes the whole step, so what moves is distorted).
     `radar`: None, True, a name from RADARS, a dict (points per step, fov, tall, range, noise, drop, material, reach, x, y, z, yaw, pitch, roll) or a list; cone: [(degrees off the axis, metres), ...] for one that sees less far to the sides. `weather`: a name, a list, or "random" (drawn again at every reset).
     `worn_paint`: how much of the paint on the road is gone, 0 to 1, or a pair of which every start draws a value in between. Labels are the same.
-    `voxels`: None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. True is -40 to 40, -40 to 40, -1 to 5.4 and .4.
+    `voxels`: None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. own_car=True puts the car that is driven into it, which is left out otherwise. True is -40 to 40, -40 to 40, -1 to 5.4 and .4.
       A cube counts as filled when a surface runs through it, so closed things are hollow; the car itself is left out. Needs a GPU with ray tracing.
     `neural`: None, a name ("natural", "cityscapes", "vistas"), a file of weights, a function or a dict (weights, amount, steady, half): also gives the pictures repainted by a neural network, see streetloom.neural.
     `device`: "cuda" gives torch tensors in place on the GPU, "cpu" gives numpy arrays. `auto_reset`: finished worlds start over at once and `obs` is already the new start.
@@ -190,7 +190,7 @@ class Env(Branching):
         if bad: raise ValueError(f"unknown voxel setting {bad[0]!r}; choose from {tuple(_VOXELS)}")
         n = [round((d[a][1] - d[a][0]) / d["size"]) if d["size"] > 0 else 0 for a in "xyz"]
         if min(n) < 1 or any(abs(k * d["size"] - (d[a][1] - d[a][0])) > 1e-3 for k, a in zip(n, "xyz")): raise ValueError("x, y and z of voxels must be ranges (from, to) of a whole number of voxels")
-        self.voxels = {**d, "shape": tuple(n)}; return np.array([d["x"][0], d["y"][0], d["z"][0], d["size"], *n], np.float32)
+        self.voxels = {**d, "shape": tuple(n)}; return np.array([d["x"][0], d["y"][0], d["z"][0], d["size"], *n, bool(d["own_car"])], np.float32)
     def _ok(self, code):
         if code: raise RuntimeError(self._lib.ls_error().decode())
     def _weather_ids(self, w):

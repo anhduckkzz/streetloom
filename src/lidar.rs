@@ -17,14 +17,14 @@ impl Ranger {
     pub fn points(&self) -> u32 { self.rays() * self.returns.clamp(1, 2) }
 }
 /// A grid of cubes round the ego, `size` metres wide, from the corner `lo` in its frame (forward, left, up): what class and object is in each.
-#[derive(Clone, Copy, Debug)] pub struct Voxels { pub lo: [f32; 3], pub size: f32, pub n: [u32; 3] }
+#[derive(Clone, Copy, Debug)] pub struct Voxels { pub lo: [f32; 3], pub size: f32, pub n: [u32; 3], /** The ego is in it too. */ pub own: bool }
 impl Voxels {
     pub fn count(&self) -> u64 { self.n.iter().map(|n| *n as u64).product() }
     /// Rays per voxel along each axis: 10 cm apart or closer.
     fn sub(&self) -> u32 { (self.size / 0.1 - 1e-3).ceil().max(1.0) as u32 }
     fn rays(&self) -> u64 { let m = self.n.map(|n| n as u64 * self.sub() as u64); m[0] * m[1] + m[0] * m[2] + m[1] * m[2] }
 }
-#[repr(C)] #[derive(Clone, Copy, Pod, Zeroable)] struct Grid { spots: u64, keys: u64, lo: [f32; 3], size: f32, n: [u32; 3], sub: u32, total: u32, pad: u32 }
+#[repr(C)] #[derive(Clone, Copy, Pod, Zeroable)] struct Grid { spots: u64, keys: u64, lo: [f32; 3], size: f32, n: [u32; 3], sub: u32, total: u32, own: u32 }
 /// Where a sensor is in one world: in the city, relative to the world's anchor (what `Pose` holds for that world), its axes, and the same one step ago.
 #[derive(Clone, Copy)] pub struct Place { pub at: [f64; 3], pub from: [f64; 3], pub rows: [[f32; 3]; 3], /** Now minus before, and the axes before. */ pub moved: [f32; 3], pub old: [[f32; 3]; 3], /** Extinction per metre, rain, wetness. */ pub air: [f32; 3], pub seed: u32 }
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable, Default)] struct Spot { rows: [[f32; 4]; 3], origin: [f32; 4], moving: [f32; 4], old: [[f32; 4]; 3], air: [f32; 3], seed: u32 }
@@ -160,11 +160,11 @@ impl Lidar {
         let cached = [M::HOST_VISIBLE | M::HOST_COHERENT | M::HOST_CACHED, M::HOST_VISIBLE | M::HOST_COHERENT]; let mut read = vec![g.buffer(rays * 16, U::TRANSFER_DST, &cached)?, g.buffer(rays * 8, U::TRANSFER_DST, &cached)?]; let tints = up(bytemuck::cast_slice(&pack.means()), U::STORAGE_BUFFER)?; let tints_at = tints.addr; let mut bufs = vec![bb, ab, tb, tints];
         let grid = if let Some(v) = &voxels { if !(v.size > 0.0 && v.size.is_finite()) || v.count() == 0 || v.count() * worlds as u64 > 1 << 28 || v.rays() > 1 << 28 { return Err("that many voxels do not work: at most 268 million in all worlds together".into()) }
             let total = v.count() * worlds as u64; let size = total * 4 + total.next_multiple_of(4); let ou = ou | U::TRANSFER_DST; out.push(if export { g.buffer_shared(size, ou)? } else { g.buffer(size, ou, &local)? }); read.push(g.buffer(size, U::TRANSFER_DST, &cached)?);
-            let b = up(bytemuck::bytes_of(&Grid { spots: spots.addr + (sensors.len() * worlds as usize * size_of::<Spot>()) as u64, keys: out[2].addr, lo: v.lo, size: v.size, n: v.n, sub: v.sub(), total: total as u32, pad: 0 }), U::STORAGE_BUFFER)?; bufs.push(b); bufs.last().unwrap().addr } else { 0 };
+            let b = up(bytemuck::bytes_of(&Grid { spots: spots.addr + (sensors.len() * worlds as usize * size_of::<Spot>()) as u64, keys: out[2].addr, lo: v.lo, size: v.size, n: v.n, sub: v.sub(), total: total as u32, own: v.own as u32 }), U::STORAGE_BUFFER)?; bufs.push(b); bufs.last().unwrap().addr } else { 0 };
         let params = g.buffer(size_of::<Params>() as u64, U::STORAGE_BUFFER, &host)?; params.slice::<Params>(1)[0] = Params { still: still.addr, moving: moving.addr, poses: poses.addr, mats: rare.tables[0].addr, prims: rare.tables[1].addr, bases: bufs[0].addr, points: out[0].addr, tags: out[1].addr, sensors: bufs[2].addr, dt: dt as f32, size: if city.wrap { city.side as f32 * TILE as f32 } else { 0.0 }, top, slices: SLICES as f32, grid, tints: tints_at };
         let compute = |code: &[u8]| -> R<vk::Pipeline> { let m = g.shader(code)?; let pipe = g.dev.create_compute_pipelines(vk::PipelineCache::null(), &[vk::ComputePipelineCreateInfo::default().layout(pl).stage(vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(m).name(c"main"))], None).map_err(|e| e.1)?[0]; g.dev.destroy_shader_module(m, None); Ok(pipe) };
         let (pipe, mark) = (compute(include_bytes!("../shaders/street/lidar.comp.spv"))?, compute(include_bytes!("../shaders/street/voxel.comp.spv"))?);
-        Ok(Lidar { rare: rare.into(), sensors: sensors.to_vec(), voxels, mark, sweeps, own: sensors.iter().any(|s| s.traits & OWN != 0), spots, blas, like, still, moving, bufs, blocks, inst, poses, params, scratch, out, read, pipe, actors, worlds, statics: city.instances.len() as u32, size: if city.wrap { city.side as f64 * TILE } else { 0.0 }, shade, active: 0.into() })
+        Ok(Lidar { rare: rare.into(), sensors: sensors.to_vec(), voxels, mark, sweeps, own: sensors.iter().any(|s| s.traits & OWN != 0) || voxels.is_some_and(|v| v.own), spots, blas, like, still, moving, bufs, blocks, inst, poses, params, scratch, out, read, pipe, actors, worlds, statics: city.instances.len() as u32, size: if city.wrap { city.side as f64 * TILE } else { 0.0 }, shade, active: 0.into() })
     } }
     /// `anchor`: per world, position of the ego in the city; instance 0 of each world is the ego, which its own sensors do not see. `before`: rows of all actors one
     /// step ago, relative to the tile they are in now. `places`: per sensor and world.

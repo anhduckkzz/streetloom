@@ -15,6 +15,11 @@ def test_every_lidar_point_is_in_a_filled_cube(drive):
         assert len(v) > 30000 and (v > 0).mean() > .99 and (v == np.where(t[:, 0] == 24, 1, t[:, 0])).mean() > .93; car = t[:, 0] == 14; assert car.sum() > 100 and (k[car] == t[car, 1]).mean() > .9
 def test_road_is_under_the_car_and_the_car_is_not_there(drive):
     _, o = drive; assert (o["voxel"][:, 97:103, 98:102, 2] == 1).all() and (o["voxel"][:, 97:103, 98:102, 3:7] == 0).all()
+def test_the_car_is_there_when_asked_for():
+    grid = dict(x=(-6, 6), y=(-3, 3), z=(-1, 3), size=.2); out = []
+    for own in (False, True): env = streetloom.make(cameras=None, voxels=dict(grid, own_car=own), device="cpu"); env.reset(seed=3); [env.step() for _ in range(20)]; o = env.step()[0]; out.append((o["voxel"][0].copy(), o["ego"].copy())); env.close()
+    (a, e), (b, f) = out; new = b != a; assert (e == f).all() and not (a[20:40, 10:20, 7:] > 0).any() and set(np.unique(b[new])) <= {14} and new.sum() > 500
+    x, y, z = np.nonzero(new); assert 3.5 < (np.ptp(x) + 1) * .2 < 5.6 and 1.6 < (np.ptp(y) + 1) * .2 < 2.5 and 1.2 < (np.ptp(z) + 1) * .2 < 2.1      # as long, wide and high as a car
 def test_the_same_again(drive):
     env, o = drive; a = {k: o[k].copy() for k in ("voxel", "voxel_instance")}; b = env._look(); assert all((a[k] == b[k]).all() for k in a)
 def test_labels_of_occ3d(drive):

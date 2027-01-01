@@ -7,6 +7,7 @@ description: What changed between versions.
 - Tools: `go_to` a lane or place beside the car changes lanes and goes on ahead. Before, the destination could lie behind the car.
 - Tools: a single name may stand for a list, as in `until="arrived"`.
 - `world.ego.find_lane()`, for policies that change lanes. Without it nothing differs from 3.2.0.
+- `voxels=dict(own_car=True)` puts the car that is driven into the grid. It is still left out unless asked for.
 - `examples/agent.py` works with APIs in the style of OpenAI.
 
 ## 3.2.0

@@ -1,7 +1,7 @@
 //! What fills the space round the car, drawn as cubes. On the CPU: it is a look at the data, not a picture of the city.
 use streetloom::lidar::Voxels;
 
-pub const GRID: Voxels = Voxels { lo: [-32.0, -32.0, -1.0], size: 0.2, n: [320, 320, 32] };
+pub const GRID: Voxels = Voxels { lo: [-32.0, -32.0, -1.0], size: 0.2, n: [320, 320, 32], own: false };
 const SKY: [f32; 3] = [30.0, 34.0, 40.0];
 /// The car itself is not in the data: a white box in its place.
 fn own(p: [i32; 3]) -> bool { let at = |a: usize| GRID.lo[a] + (p[a] as f32 + 0.5) * GRID.size; at(0).abs() < 2.3 && at(1).abs() < 0.95 && at(2) > 0.2 && at(2) < if at(0) > -1.9 && at(0) < 0.9 { 1.5 } else { 0.9 } }

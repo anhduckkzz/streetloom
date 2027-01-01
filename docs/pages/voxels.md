@@ -37,6 +37,6 @@ env.close()
 ## Good to know
 
 - A cube counts as filled when a surface runs through it. Closed things, such as houses, are hollow.
-- The own car is left out.
+- The own car is left out, as in the datasets. `voxels=dict(own_car=True)` puts it in, for pictures from behind the car.
 - Voxels need a GPU with ray tracing. They take about 2 ms and hardly any memory on top of the default light on an RTX 4060 Laptop; with `quality="light"` they need about 120 MiB of their own.
 - In the [live window](live-window), key 7 shows them.
