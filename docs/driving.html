@@ -70,6 +70,7 @@
 <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
 
 <p><code>me.change_lane(1)</code> moves to the left as soon as there is room, and <code>me.drive_to(x, y)</code> sets a destination. The <code>ignore_</code> settings are yes or no here. They end when the world starts again, and your own actions take no notice of them.</p>
+<p>If you steer into the next lane yourself, the car still counts as off its old lane, because its route is there. <code>me.find_lane()</code> makes the new lane its own. The <a href="agents.html">tools for agents</a> do that by themselves.</p>
 <p>With points instead of pedals, <code>streetloom.pilot.track</code> gives the actions, see <a href="agents.html#levels-of-driving">Levels of driving</a>.</p>
 <p><code>me.reverse = True</code> changes into reverse while the car stands: throttle below 0 then drives backwards, up to 4 m/s, and above 0 brakes.</p>
 <h2 id="tyres">Tyres</h2>

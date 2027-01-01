@@ -34,6 +34,8 @@ env.close()
 
 `me.change_lane(1)` moves to the left as soon as there is room, and `me.drive_to(x, y)` sets a destination. The `ignore_` settings are yes or no here. They end when the world starts again, and your own actions take no notice of them.
 
+If you steer into the next lane yourself, the car still counts as off its old lane, because its route is there. `me.find_lane()` makes the new lane its own. The [tools for agents](agents) do that by themselves.
+
 With points instead of pedals, `streetloom.pilot.track` gives the actions, see [Levels of driving](agents#levels-of-driving).
 
 `me.reverse = True` changes into reverse while the car stands: throttle below 0 then drives backwards, up to 4 m/s, and above 0 brakes.

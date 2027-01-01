@@ -28,7 +28,15 @@
     <div class="lead"><p class="where">Reference</p><button class="copy-page" type="button" data-md="changelog.md">Copy page</button></div>
     <h1>Changelog</h1>
     <p class="about">What changed between versions.</p>
-    <article><h2 id="3-2-0">3.2.0</h2>
+    <article><h2 id="unreleased">Unreleased</h2>
+<ul>
+<li>Tools: a car that was steered by hand or along a path into the next lane now belongs to that lane. Before, it was reported as off its old one, and the task <code>change_lane</code> could not be achieved that way.</li>
+<li>Tools: <code>go_to</code> a lane or place beside the car changes lanes and goes on ahead. Before, the destination could lie behind the car.</li>
+<li>Tools: a single name may stand for a list, as in <code>until="arrived"</code>.</li>
+<li><code>world.ego.find_lane()</code>, for policies that change lanes. Without it nothing differs from 3.2.0.</li>
+<li><code>examples/agent.py</code> works with APIs in the style of OpenAI.</li>
+</ul>
+<h2 id="3-2-0">3.2.0</h2>
 <p>Made for agents. Programs written for 3.1.0 run, unless they use OpenCRG. The same seed gives the same drive and pictures, except through the tools where noted below. The city data stays the same.</p>
 <p><strong>Functions for agents</strong></p>
 <ul>
@@ -226,7 +234,7 @@
     <nav class="near" aria-label="Next pages"><a class="prev" href="limits.html"><small>Previous</small>Limits</a><a class="next" href="license.html"><small>Next</small>Licence and credits</a></nav>
     <footer>Streetloom 3.2.0. MIT licence. <a href="changelog.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#3-2-0">3.2.0</a></li><li class="d2"><a href="#3-1-0">3.1.0</a></li><li class="d2"><a href="#3-0-0">3.0.0</a></li><li class="d2"><a href="#2-1-0">2.1.0</a></li><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#unreleased">Unreleased</a></li><li class="d2"><a href="#3-2-0">3.2.0</a></li><li class="d2"><a href="#3-1-0">3.1.0</a></li><li class="d2"><a href="#3-0-0">3.0.0</a></li><li class="d2"><a href="#2-1-0">2.1.0</a></li><li class="d2"><a href="#2-0-0">2.0.0</a></li><li class="d2"><a href="#0-2-0">0.2.0</a></li><li class="d2"><a href="#0-1-0">0.1.0</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>

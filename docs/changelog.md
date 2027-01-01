@@ -2,6 +2,14 @@
 
 > What changed between versions.
 
+## Unreleased
+
+- Tools: a car that was steered by hand or along a path into the next lane now belongs to that lane. Before, it was reported as off its old one, and the task `change_lane` could not be achieved that way.
+- Tools: `go_to` a lane or place beside the car changes lanes and goes on ahead. Before, the destination could lie behind the car.
+- Tools: a single name may stand for a list, as in `until="arrived"`.
+- `world.ego.find_lane()`, for policies that change lanes. Without it nothing differs from 3.2.0.
+- `examples/agent.py` works with APIs in the style of OpenAI.
+
 ## 3.2.0
 
 Made for agents. Programs written for 3.1.0 run, unless they use OpenCRG. The same seed gives the same drive and pictures, except through the tools where noted below. The city data stays the same.
