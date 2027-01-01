@@ -143,7 +143,12 @@ impl Pack {
     pub fn add_models(&mut self, b: &[u8]) -> R<()> { let m = Models::read(b); let first = self.add_materials(&m.mats); let lets: Vec<Meshlet> = m.lets.iter().map(|l| Meshlet { material: l.material + first, ..*l }).collect(); self.extend(&m.meshes, &lets, &m.verts, &m.tris); Ok(()) }
     /// Puts the vehicles of `tools/cars.py` in place of those of the pack, under the same names and numbers, and drops the old ones' geometry. Kinds the pack does not have are added at its end.
     pub fn new_cars(&mut self) -> R<()> {
-        let Models { mats, meshes: new, lets, verts, tris } = Models::read(include_bytes!("cars.bin"));
+        let Models { mut mats, meshes: new, mut lets, verts, tris } = Models::read(include_bytes!("cars.bin"));
+        // What carries goods is a truck and what carries more than ten people a bus, as in nuScenes, however small it is.
+        for (m, class) in new.iter().filter_map(|m| { let n = m.name.split(|c| *c == 0).next()?; [(&["car_pickup", "car_singlecab", "car_longbed", "car_minitruck", "car_parcel"][..], 15), (&["car_shuttle"], 16)].into_iter().find(|(v, _)| v.iter().any(|v| v.as_bytes() == n)).map(|(_, c)| (m, c)) }) {
+            let mut own = std::collections::HashMap::new();
+            for l in m.lods.iter().filter(|l| l.tris > 0) { for c in &mut lets[l.first as usize..][..l.count as usize] { let k = c.material; if own.values().any(|v| *v == k) || mats[k as usize].class != 14 { continue } c.material = *own.entry(k).or_insert_with(|| { mats.push(Material { class, ..mats[k as usize] }); mats.len() as u32 - 1 }) } }
+        }
         let name = |m: &Mesh| m.name; let place: Vec<Option<usize>> = new.iter().map(|c| self.meshes.iter().position(|m| name(m) == c.name)).collect(); let old: Vec<usize> = place.iter().flatten().copied().collect(); if old.is_empty() { return Err("the pack has no cars".into()) }
         // The old cars lie side by side in the pack: [first, last) of their clusters, and with them of vertices and triangles.
         let used = |m: &Mesh| (m.lods.iter().filter(|l| l.tris > 0).map(|l| l.first).min().unwrap_or(0), m.lods.iter().filter(|l| l.tris > 0).map(|l| l.first + l.count).max().unwrap_or(0));

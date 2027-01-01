@@ -101,3 +101,10 @@ def test_flow_of_kitti_leads_to_the_next_picture(tmp_path):
         inside = ok & (x + u >= 0) & (x + u < 640) & (y + v >= 0) & (y + v < 360); there = cv2.remap(b, x + u, y + v, 1); n += 1
         assert seen.sum() > .7 * inside.sum() and np.median(abs(there - a)[seen]) < .5 * np.median(abs(b - a)[seen]), (k, seen.mean(), inside.mean())
     assert n >= 2
+def test_pictures_and_motion_data_agree_what_a_vehicle_is():
+    from streetloom import motion; seen = set()
+    with streetloom.make(map="region", cameras="front", width=640, height=360, vehicles=3, pedestrians=0, device="cpu", outputs=("rgb", "boxes")) as env:
+        for kind in motion.KINDS:
+            env.reset(seed=1); env.world().clear(); env.world().car(ahead=14, kind=kind, speed=0); b = env.step()[0]["boxes"][0, 0]; b = b[(b[:, 0] >= env.first_actor) & (b[:, 6] > 100)]
+            if len(b): said = streetloom.dataset.CLASSES[int(b[0, 1])]; seen.add(kind); assert said == {"van": "car"}.get(motion._CLASS.get(kind, "car"), motion._CLASS.get(kind, "car")), kind
+    assert len(seen) > 50, sorted(set(motion.KINDS) - seen)

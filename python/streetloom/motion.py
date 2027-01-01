@@ -15,7 +15,7 @@ from .scenario import ADULTS, BRAKE_LAMP, FALLEN, FIELDS, KINDS, LEFT_LAMP, RIGH
 
 STATE = ("x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "lamps", "state", "lane", "s", "lateral")
 _AT = [FIELDS.index(n) for n in STATE]; _KIND, _TYPE = FIELDS.index("kind"), FIELDS.index("type"); _SIZE = [FIELDS.index(n) for n in ("length", "width", "height")]
-_CLASS = {"truck": "truck", "box": "truck", "minitruck": "truck", **dict.fromkeys(("parcel", "flatbed", "tipper", "garbage", "tanker", "fire"), "truck"), **dict.fromkeys(("bus", "minibus", "school", "shuttle", "coach"), "bus"), **dict.fromkeys(("van", "panel", "highroof", "ambulance"), "van"), **dict.fromkeys(("motorbike", "motorbike_woman", "scooter", "scooter_woman"), "motorcycle"), "cyclist": "bicycle", "cyclist_woman": "bicycle", "cyclist_child": "bicycle"}
+_CLASS = {"truck": "truck", "box": "truck", "minitruck": "truck", **dict.fromkeys(("pickup", "singlecab", "longbed", "parcel", "flatbed", "tipper", "garbage", "tanker", "fire"), "truck"), **dict.fromkeys(("bus", "school", "shuttle", "coach"), "bus"), **dict.fromkeys(("van", "minibus", "panel", "highroof", "ambulance"), "van"), **dict.fromkeys(("motorbike", "motorbike_woman", "scooter", "scooter_woman"), "motorcycle"), "cyclist": "bicycle", "cyclist_woman": "bicycle", "cyclist_child": "bicycle"}
 FORMATS = ("waymo", "argoverse2", "openscenario", "osi", "openlabel")
 
 class Track:
