@@ -63,6 +63,25 @@ env.close()
 | `ignore_lights`, `ignore_signs`, `ignore_cars`, `ignore_people` | chance from 0 to 1, drawn again in every lane |
 | `change_lanes` | whether it changes lanes on its own |
 
+## Traffic lights
+
+Lights follow a clock. A world can also be told what they show, and everybody obeys: drivers, people on crossings, pictures, labels and observations.
+
+```python
+env = streetloom.make(cameras=None, vehicles=30, pedestrians=20, device="cpu")
+env.reset(seed=0)
+world = env.world(0)
+light = world.light_ahead()                  # the next one for the car, or None
+if light is not None:
+    world.set_light(light, "red")            # and all that turn together with it
+    print(world.light(light))
+    world.set_light(light, "green")          # the crossing roads turn red
+    world.set_light(light, None)             # by the clock again
+env.close()
+```
+
+It lasts until the world starts again. `env.map.lights` lists all of them with their places.
+
 ## Collisions
 
 Vehicles push each other by their mass, and slide and spin until friction stops them. Cars roll over where their wheels dig in, at a kerb or in soil, and tall ones on asphalt too.

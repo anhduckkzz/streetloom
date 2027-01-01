@@ -11,6 +11,7 @@ The header has "arrays": [[name, type, shape], ...] with types as in numpy ("|u1
   reset      seed, worlds, only             -> the observations
   step       actions (array, optional), images, only  -> the observations, _reward, _terminated, _truncated, _flags, _steps, _ego
   weather    values, world      order  world, what, actor, numbers -> actor      actors  world -> rows, about      lanes  world, radius -> lines      stats -> stats
+  fly        place, at, yaw, pitch (no place: back on the car)     own_car  on     look  only -> the observations     paint  worn, world -> worn     map -> map (array: JSON)
   save       world, forget (numbers no longer needed)  -> moment (a number)     restore  moment, worlds, images, only  -> the observations
   what_if    names, seconds, world, images, option arrays 0, 1 ... (throttle and steering for each step; none for the built-in driver)  -> outcomes, arrays path.0, pictures.0 ...
 

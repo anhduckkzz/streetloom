@@ -14,7 +14,9 @@
 ## Connect
 
 - [Python](https://anhduckkzz.github.io/streetloom/docs/python.md): The full interface: make an environment, reset it, step it, and reach into the world while it runs.
+- [Agents and function calling](https://anhduckkzz.github.io/streetloom/docs/agents.md): Every ability of the simulator as a function with a name, a description and a JSON Schema, for language models, agents and programs in any language.
 - [MCP for AI assistants](https://anhduckkzz.github.io/streetloom/docs/mcp.md): Gives Claude and other assistants a world to act in: they start it, drive it, look at it and collect data, in plain language.
+- [HTTP API](https://anhduckkzz.github.io/streetloom/docs/http-api.md): The tools over plain HTTP, with an OpenAPI description: JSON in, JSON out, from any language.
 - [Command line](https://anhduckkzz.github.io/streetloom/docs/cli.md): Pictures, videos, datasets, maps and servers without writing code.
 - [Configuration files](https://anhduckkzz.github.io/streetloom/docs/configuration.md): A whole run in one file: what to simulate, how long, and what to write. Easy to keep, compare and share.
 - [Remote simulator](https://anhduckkzz.github.io/streetloom/docs/remote.md): Run the simulator on the machine with the GPU and drive it from another one, or from another program.
@@ -42,6 +44,7 @@
 ## Drivers
 
 - [Reinforcement learning](https://anhduckkzz.github.io/streetloom/docs/reinforcement-learning.md): Many worlds at once, Gymnasium environments, rewards, and tensors that never leave the GPU.
+- [Tasks and scores](https://anhduckkzz.github.io/streetloom/docs/tasks.md): Goals with a time limit and a score, to try policies, planners and language model agents on the same footing.
 - [Find failures](https://anhduckkzz.github.io/streetloom/docs/find-failures.md): Lets the simulator look for the situations in which your driver crashes, and tells how late each crash could still have been avoided.
 - [Recording and replay](https://anhduckkzz.github.io/streetloom/docs/recording.md): Keep a drive in a small file and look at it again with other sensors.
 - [Performance and memory](https://anhduckkzz.github.io/streetloom/docs/performance.md): What costs time and memory, and how to get more of both.
@@ -54,7 +57,7 @@
 - [Check labels](https://anhduckkzz.github.io/streetloom/docs/check-labels.md): Measure the work of annotators, of a labelling company or of a network against the truth, and see every mistake.
 - [HD maps](https://anhduckkzz.github.io/streetloom/docs/hd-maps.md): Lanes, how they connect, paint, crossings, lights and signs as data. Save them as Lanelet2, OpenDRIVE or GeoJSON, or survey them by laser.
 - [Recorded drives](https://anhduckkzz.github.io/streetloom/docs/motion.md): Who was where at every step, for motion forecasting and planning. As Waymo Motion, Argoverse 2, OpenSCENARIO, OSI or OpenLABEL.
-- [Standards](https://anhduckkzz.github.io/streetloom/docs/standards.md): OpenDRIVE, OpenSCENARIO, OpenLABEL, OpenCRG, OSI and Lanelet2, and how far each is supported.
+- [Standards](https://anhduckkzz.github.io/streetloom/docs/standards.md): OpenDRIVE, OpenSCENARIO, OpenLABEL, OSI and Lanelet2, and how far each is supported.
 
 ## Networks
 

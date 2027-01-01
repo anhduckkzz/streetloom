@@ -30,7 +30,7 @@ for turn in range(0, 360, 60):
 
 behind.fly_to((car.x, car.y, 120), pitch=-90)      # or straight down from 120 m
 behind.step()
-behind.fly_to()                                    # back on the car
+behind.fly_to()                                    # back on the car, and env.show_own_car() shows or hides the car itself
 behind.close()
 ```
 

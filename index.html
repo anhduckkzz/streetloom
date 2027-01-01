@@ -19,7 +19,7 @@
 <a class="skip" href="#main">Skip to the text</a>
 <header class="top">
   <a class="logo" href="#top"><img class="on-film" src="assets/mark-white.svg" width="34" height="34" alt=""><img class="on-paper" src="assets/mark.svg" width="34" height="34" alt="">Streetloom</a>
-  <nav aria-label="Site"><a href="#sensors">Sensors</a><a href="#maps">Maps</a><a href="#what-if">What if</a><a href="#build">Build on it</a><a href="docs/introduction.html">Docs</a><a href="https://github.com/anhduckkzz/streetloom">GitHub</a><a class="go" href="#install">Install</a></nav>
+  <nav aria-label="Site"><a href="#agents">Agents</a><a href="#sensors">Sensors</a><a href="#maps">Maps</a><a href="#what-if">What if</a><a href="#build">Build on it</a><a href="docs/introduction.html">Docs</a><a href="https://github.com/anhduckkzz/streetloom">GitHub</a><a class="go" href="#install">Install</a></nav>
 </header>
 
 <section class="hero" id="top">
@@ -31,7 +31,7 @@
   </div>
   <div class="hero-text">
     <h1>A whole city on one graphics card</h1>
-    <p>Streetloom is an open-source driving simulator for people who train and test self-driving software. Python goes in. Camera pictures, LiDAR, radar and labels come out.</p>
+    <p>Streetloom is an open-source driving simulator that programs operate: policies, planners, pipelines and AI agents. Calls go in. Camera pictures, LiDAR, radar, labels and events come out.</p>
     <div class="acts"><a class="btn" href="#install">Install Streetloom</a><a class="quiet" href="docs/introduction.html">Read the docs</a></div>
   </div>
   <div class="skies" role="group" aria-label="Weather of the film">
@@ -44,6 +44,22 @@
 <section class="sheet" aria-labelledby="sheet-title">
   <h2 id="sheet-title">Your program drives. The simulator answers.</h2>
   <p>Say how far to steer and how hard to accelerate. Back comes what the sensors of a real test car would have recorded at that moment, with an exact label on every pixel.</p>
+</section>
+
+<section class="agent" id="agents" aria-labelledby="agent-title">
+  <div class="talk">
+    <h2 id="agent-title">Ask in words. An agent makes the calls.</h2>
+    <p>Language models and planners get the city as functions. Time stands still while they think.</p>
+    <p class="wish">“Turn the next light red. Does our car stop? Then let it turn left.”</p>
+    <ol role="group" aria-label="Calls of the session">
+      <li><button type="button" aria-pressed="true"><code>start(map="city", weather="sunset", seed=3, vehicles=45)</code><span>6 m/s, stop line in 42.4 m, light is green</span></button></li>
+      <li><button type="button" aria-pressed="false"><code>set_light("red")<br>drive(40, until=["stopped"])</code><span>Stopped after 10.25 s, 0.8 m before the line</span></button></li>
+      <li><button type="button" aria-pressed="false"><code>set_light("green")<br>go_to(turn="left")</code><span>Destination 36.2 m away</span></button></li>
+      <li><button type="button" aria-pressed="false"><code>drive(40, until=["arrived"])</code><span>Arrived after 25 s, no crash</span></button></li>
+    </ol>
+    <p class="more"><a href="docs/agents.html">All functions</a> for Python, <a href="docs/mcp.html">MCP</a> and <a href="docs/http-api.html">HTTP</a></p>
+  </div>
+  <div class="seen"><img class="now" src="assets/img/agent_0.webp" width="1600" height="900" loading="lazy" alt="The car from behind, on its way to a junction in the evening"><img src="assets/img/agent_1.webp" width="1600" height="900" loading="lazy" alt="The car stands at the line in front of a red light while somebody crosses"><img src="assets/img/agent_2.webp" width="1600" height="900" loading="lazy" alt="The light has turned green, the person is still on the crossing"><img src="assets/img/agent_3.webp" width="1600" height="900" loading="lazy" alt="The car has turned left and drives along the next street"></div>
 </section>
 
 <section class="layers" id="sensors" aria-labelledby="layers-title">
@@ -160,7 +176,7 @@
 <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1000</span><span class="p">):</span>
     <span class="n">actions</span> <span class="o">=</span> <span class="n">policy</span><span class="p">(</span><span class="n">obs</span><span class="p">[</span><span class="s2">&quot;rgb&quot;</span><span class="p">])</span>                       <span class="c1"># a tensor on the graphics card</span>
     <span class="n">obs</span><span class="p">,</span> <span class="n">reward</span><span class="p">,</span> <span class="n">done</span><span class="p">,</span> <span class="n">cut</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">actions</span><span class="p">)</span></code></pre></figure>
-  <div><h2 id="ways-title">Six lines to a moving car</h2><p>The same city answers to an <a href="docs/mcp.html">AI assistant</a>, to a <a href="docs/configuration.html">file you can share</a> and to a <a href="docs/remote.html">program on another machine</a>.</p></div>
+  <div><h2 id="ways-title">Six lines to a moving car</h2><p>The same city answers to a <a href="docs/agents.html">language model that calls functions</a>, to an <a href="docs/mcp.html">AI assistant</a>, to <a href="docs/http-api.html">any language over HTTP</a>, to a <a href="docs/configuration.html">file you can share</a> and to a <a href="docs/remote.html">program on another machine</a>.</p></div>
 </section>
 
 <section class="speed" aria-labelledby="speed-title">
@@ -184,6 +200,6 @@ streetloom<span class="w"> </span>render<span class="w"> </span>street.jpg<span 
 </main>
 <footer>
   <div><a class="logo" href="#top"><img src="assets/mark-white.svg" width="30" height="30" alt="">Streetloom</a><p>Open source under the MIT licence.</p></div>
-  <nav aria-label="More"><a href="docs/quickstart.html">Quickstart</a><a href="docs/changelog.html">New in 3.1.0</a><a href="docs/limits.html">Limits</a><a href="docs/license.html">Licence</a><a href="https://github.com/anhduckkzz/streetloom">GitHub</a></nav>
+  <nav aria-label="More"><a href="docs/quickstart.html">Quickstart</a><a href="docs/changelog.html">New in 3.2.0</a><a href="docs/limits.html">Limits</a><a href="docs/license.html">Licence</a><a href="https://github.com/anhduckkzz/streetloom">GitHub</a></nav>
 </footer>
 </body></html>

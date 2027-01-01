@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP API | Streetloom docs</title>
+<meta name="description" content="The tools over plain HTTP, with an OpenAPI description: JSON in, JSON out, from any language.">
+<meta property="og:title" content="HTTP API">
+<meta property="og:description" content="The tools over plain HTTP, with an OpenAPI description: JSON in, JSON out, from any language.">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="http-api.md">
+<script>document.documentElement.dataset.theme=(function(){try{return localStorage.theme}catch(e){}})()||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="docs">
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../assets/mark.svg" alt="" width="26" height="26">Streetloom</a>
+  <button class="find" type="button" data-search><span>Search the docs</span><kbd>Ctrl K</kbd></button>
+  <nav aria-label="Site"><a href="api.html">API</a><a href="mcp.html">MCP</a><a href="https://github.com/anhduckkzz/streetloom" rel="noopener">GitHub</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
+</header>
+<div class="frame">
+  <nav class="side" id="side" aria-label="Documentation"><h2>Get started</h2><ul><li><a href="introduction.html">Introduction</a></li><li><a href="installation.html">Installation</a></li><li><a href="quickstart.html">Quickstart</a></li><li><a href="concepts.html">Concepts</a></li><li><a href="platforms.html">Colab, Kaggle and servers</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul><h2>Connect</h2><ul><li><a href="python.html">Python</a></li><li><a href="agents.html">Agents and function calling</a></li><li><a href="mcp.html">MCP for AI assistants</a></li><li><a href="http-api.html" aria-current=page>HTTP API</a></li><li><a href="cli.html">Command line</a></li><li><a href="configuration.html">Configuration files</a></li><li><a href="remote.html">Remote simulator</a></li><li><a href="plugins.html">Plugins</a></li></ul><h2>Sensors</h2><ul><li><a href="cameras.html">Cameras</a></li><li><a href="lidar-radar.html">LiDAR and radar</a></li><li><a href="vehicle-sensors.html">Motion and position</a></li><li><a href="rigs.html">Sensor rigs</a></li><li><a href="voxels.html">Voxels and occupancy</a></li><li><a href="neural-rendering.html">Neural rendering</a></li><li><a href="control-signals.html">Control signals</a></li></ul><h2>World</h2><ul><li><a href="maps.html">Maps</a></li><li><a href="traffic.html">Traffic and people</a></li><li><a href="scenarios.html">Scenarios</a></li><li><a href="weather.html">Weather and light</a></li><li><a href="driving.html">The car you drive</a></li><li><a href="what-if.html">What if</a></li></ul><h2>Drivers</h2><ul><li><a href="reinforcement-learning.html">Reinforcement learning</a></li><li><a href="tasks.html">Tasks and scores</a></li><li><a href="find-failures.html">Find failures</a></li><li><a href="recording.html">Recording and replay</a></li><li><a href="performance.html">Performance and memory</a></li></ul><h2>Data and labels</h2><ul><li><a href="datasets.html">Datasets</a></li><li><a href="labels.html">Labels</a></li><li><a href="hard-cases.html">Hard cases</a></li><li><a href="check-labels.html">Check labels</a></li><li><a href="hd-maps.html">HD maps</a></li><li><a href="motion.html">Recorded drives</a></li><li><a href="standards.html">Standards</a></li></ul><h2>Networks</h2><ul><li><a href="models.html">Perception models</a></li><li><a href="pytorch.html">PyTorch</a></li><li><a href="mmdetection3d.html">MMDetection3D</a></li><li><a href="model-formats.html">ONNX, TensorRT and OpenVINO</a></li></ul><h2>Reference</h2><ul><li><a href="api.html">API reference</a></li><li><a href="observations.html">Observations</a></li><li><a href="settings.html">Settings</a></li><li><a href="protocol.html">Network protocol</a></li><li><a href="live-window.html">Live window</a></li><li><a href="limits.html">Limits</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="license.html">Licence and credits</a></li></ul></nav>
+  <main id="content">
+    <div class="lead"><p class="where">Connect</p><button class="copy-page" type="button" data-md="http-api.md">Copy page</button></div>
+    <h1>HTTP API</h1>
+    <p class="about">The tools over plain HTTP, with an OpenAPI description: JSON in, JSON out, from any language.</p>
+    <article><figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>api<span class="w">                      </span><span class="c1"># http://127.0.0.1:7079</span></code></pre></figure>
+
+<p>Each <a href="agents.html#all-tools">tool</a> is an address. The body holds its arguments, the answer its result.</p>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:7079/v1/tools/start<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;Content-Type: application/json&quot;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;map&quot;: &quot;region&quot;, &quot;seed&quot;: 4}&#39;</span>
+curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:7079/v1/tools/drive<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;Content-Type: application/json&quot;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;seconds&quot;: 2, &quot;speed&quot;: 8}&#39;</span>
+curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:7079/v1/tools/look<span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Content-Type: application/json&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;Accept: image/jpeg&quot;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{}&#39;</span><span class="w"> </span>-o<span class="w"> </span>now.jpg</code></pre></figure>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /v1/tools/{name}</code></td>
+<td>calls a tool: <code>{"ok": true, "result": ...}</code>, or status 400 with <code>{"ok": false, "error": "what to change"}</code></td>
+</tr>
+<tr>
+<td><code>GET /v1/tools?style=openai</code></td>
+<td>all tools with their schemas, for <code>anthropic</code>, <code>openai</code>, <code>openai-responses</code> or <code>mcp</code></td>
+</tr>
+<tr>
+<td><code>GET /openapi.json</code></td>
+<td>the description as OpenAPI 3.1, for generated clients and API tools</td>
+</tr>
+<tr>
+<td><code>GET /v1/sessions</code>, <code>DELETE /v1/sessions/{name}</code></td>
+<td>the sessions that are open, and the end of one</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pictures come as base64 in JSON, or as the file itself when the request accepts <code>image/jpeg</code>.</p>
+<h2 id="sessions">Sessions</h2>
+<p>All callers share one world, so a script and an assistant can work on the same scene. Whoever wants a world of their own sends a name in the header <code>Streetloom-Session</code>. <code>--most</code> limits how many there are, 4 unless given. Calls to one session wait for each other.</p>
+<h2 id="from-python-and-the-shell">From Python and the shell</h2>
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">streetloom</span>
+
+<span class="k">with</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">http_api</span><span class="o">.</span><span class="n">Server</span><span class="p">(</span><span class="n">port</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="k">as</span> <span class="n">server</span><span class="p">:</span>          <span class="c1"># beside your program, on a free port</span>
+    <span class="n">client</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">http_api</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">server</span><span class="o">.</span><span class="n">url</span><span class="p">)</span>
+    <span class="n">client</span><span class="o">.</span><span class="n">start</span><span class="p">(</span><span class="nb">map</span><span class="o">=</span><span class="s2">&quot;region&quot;</span><span class="p">,</span> <span class="n">cameras</span><span class="o">=</span><span class="s2">&quot;none&quot;</span><span class="p">,</span> <span class="n">vehicles</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">client</span><span class="o">.</span><span class="n">drive</span><span class="p">(</span><span class="n">seconds</span><span class="o">=</span><span class="mi">2</span><span class="p">)[</span><span class="s2">&quot;car&quot;</span><span class="p">][</span><span class="s2">&quot;speed&quot;</span><span class="p">])</span></code></pre></figure>
+
+<figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>streetloom<span class="w"> </span>call<span class="w"> </span>start<span class="w"> </span><span class="nv">map</span><span class="o">=</span>region<span class="w"> </span><span class="nv">seed</span><span class="o">=</span><span class="m">4</span>
+streetloom<span class="w"> </span>call<span class="w"> </span>drive<span class="w"> </span><span class="nv">seconds</span><span class="o">=</span><span class="m">2</span><span class="w"> </span><span class="nv">speed</span><span class="o">=</span><span class="m">8</span>
+streetloom<span class="w"> </span>call<span class="w"> </span>look<span class="w"> </span><span class="nv">view</span><span class="o">=</span>behind<span class="w"> </span>--out<span class="w"> </span>behind.jpg</code></pre></figure>
+
+<h2 id="security">Security</h2>
+<p>The server listens on this machine only. To open it to others give <code>--host</code> and a token, which callers send as <code>Authorization: Bearer TOKEN</code>; without a token it refuses to start. There is no encryption: use an SSH tunnel or a proxy with TLS across networks you do not trust. Requests from web pages of other sites are turned away. Whoever can call the tools can start simulators and write datasets into the folder <code>streetloom_data</code>, or <code>STREETLOOM_DATA</code>. <code>--groups see time ego</code> offers only some groups of tools.</p>
+<p>For tensors and batches of worlds over a network use <a href="remote.html">Remote</a>, which sends raw arrays.</p></article>
+    <nav class="near" aria-label="Next pages"><a class="prev" href="mcp.html"><small>Previous</small>MCP for AI assistants</a><a class="next" href="cli.html"><small>Next</small>Command line</a></nav>
+    <footer>Streetloom 3.2.0. MIT licence. <a href="http-api.md">This page as Markdown</a></footer>
+  </main>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#sessions">Sessions</a></li><li class="d2"><a href="#from-python-and-the-shell">From Python and the shell</a></li><li class="d2"><a href="#security">Security</a></li></ul></aside>
+</div>
+<dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
+<script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
+</body>
+</html>

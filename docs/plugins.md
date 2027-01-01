@@ -28,7 +28,7 @@ env.close()
 
 ## Kinds
 
-Kind What it is scenario called as f(world, rng) whenever a world starts reward called as f(ego, flags) after every step, returns one number for each world sensor called as f(env, obs), returns an array with one entry for each world network called as f(pictures) with (n, 3, h, w) in [-1, 1], returns the same rig a dict of settings for make(): cameras, lidar, radar map the path of an OpenDRIVE or OpenStreetMap file
+Kind What it is scenario called as f(world, rng) whenever a world starts reward called as f(ego, flags) after every step, returns one number for each world sensor called as f(env, obs), returns an array with one entry for each world network called as f(pictures) with (n, 3, h, w) in [-1, 1], returns the same rig a dict of settings for make(): cameras, lidar, radar map the path of an OpenDRIVE or OpenStreetMap file task a streetloom.tasks.Task: a goal, a time limit and how to check it
 
 ## Built-in ones
 

@@ -2,6 +2,34 @@
 
 > What changed between versions.
 
+## 3.2.0
+
+Made for agents. Programs written for 3.1.0 run, unless they use OpenCRG. The same seed gives the same drive and pictures, except through the tools where noted below. The city data stays the same.
+
+**Functions for agents**
+
+- `streetloom.tools`: every ability as a function with a description and a JSON Schema, checked arguments, and errors that say what to change. `schemas` writes them for the APIs of language models, `Session` calls them, also in a simulator that your program has made. See [Agents and function calling](agents).
+- The MCP server offers all of them, with guides as resources and prompts to begin with. New are `go_to`, `set_driver`, `follow_path`, `road`, `find_actors`, `events`, `set_light`, `stage`, `slippery`, `batch`, `history`, `status`, `start_task`, `task_status` and `find_failures`. `--groups` offers fewer.
+- `streetloom api` serves the same over HTTP with an OpenAPI description, and `streetloom call` calls one from a shell. See [HTTP API](http-api).
+- `drive` holds a speed, drives backwards, and stops early at an event. `look` also shows the car from behind and from above.
+- Crashes come as events that name the other one, the speed of the impact and the side. Lanes changed and left are events too.
+- `streetloom.tasks`: goals with a time limit and a score, for policies and for agents. See [Tasks and scores](tasks).
+- `streetloom skills` and `AGENTS.md`: guides for coding agents.
+- `start` with the same map, size and cameras takes moments instead of seconds.
+- Through the tools, worlds with fewer than 16 vehicles or pedestrians keep room for more, so `place` works in an empty world. Which ones drive there for a seed has changed.
+
+**Python**
+
+- `world.set_light`, `world.light` and `world.light_ahead`: traffic lights that obey. See [Traffic lights](traffic#traffic-lights).
+- `tune`, `brake`, `go_on` and `change_lane` also for the car itself under the built-in driver, and `reverse`. See [The built-in driver](driving#the-built-in-driver).
+- `streetloom.pilot.track` turns points into throttle and steering.
+- `env.show_own_car` for views from outside.
+- Tasks are a kind of plugin.
+
+**Removed**
+
+- `streetloom.opencrg`. The simulator never drove on these surfaces, so the files said nothing about its roads. Everything else from 3.1.0 is still there.
+
 ## 3.1.0
 
 More traffic, damage that shows, and real buildings. Programs written for 3.0.0 run. The same seed gives another drive and other pictures. The city data stays the same.
