@@ -15,6 +15,12 @@ def along(path):
 def nearest(path, x=0., y=0.):
     """How far along a path the place (x, y) is, and its distance to it."""
     p = np.asarray(path, float)[:, :2]; a, d = p[:-1], np.diff(p, axis=0); q = np.array([x, y]); k = np.clip(((q - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1); far = np.hypot(*(a + d * k[:, None] - q).T); i = int(far.argmin()); s = along(p); return float(s[i] + k[i] * (s[i + 1] - s[i])), float(far[i])
+def passed(path):
+    """How many metres of a path lie behind the car: none or less while all of it is ahead. The path may begin behind the car, or end there."""
+    p = np.asarray(path, float)[:, :2]; at = along(p); s, _ = nearest(p) if len(p) > 1 else (0., 0.)
+    def way(a, b): d = b - a; n = float(np.hypot(*d)); return d / n if n > .3 else np.array([1., 0.])      # points that lie closer together have no direction: that of the car
+    if s >= at[-1] - 1e-6: return float(at[-1] - p[-1] @ way(p[max(int(np.searchsorted(at, at[-1] - .5)) - 1, 0)], p[-1]))
+    return s if s > 1e-6 else float(-p[0] @ way(p[0], p[min(int(np.searchsorted(at, .5)), len(p) - 1)]))
 def steer(path, speed, look=None):
     """Steering in [-1, 1] that leads onto a path given in the car's frame. `look`: metres ahead at which the car aims; grows with the speed unless given."""
     p = np.asarray(path, float)[:, :2]; look = look or min(max(3.5, .9 * abs(speed)), 25.); s, _ = nearest(p, 0., 0.); at = along(p); t = min(s + look, at[-1]); x, y = (float(np.interp(t, at, p[:, k])) for k in (0, 1)); x += WHEELBASE / 2; r = x * x + y * y
@@ -32,7 +38,9 @@ def track(points, ego, speed=None, dt=None, stop=False):
     want = None if speed is None else np.broadcast_to(np.asarray(_numpy(speed), float), (len(ego),)); out = np.zeros((len(ego), 2), np.float32)
     for w, (q, e) in enumerate(zip(p[..., :2], ego)):
         v = float(e[3]); q = q if len(q) > 1 and dt is None else np.concatenate([[[0., 0.]], q]); s, _ = nearest(q); left = along(q)[-1] - s
-        if dt is not None: n = min(len(q) - 1, max(1, round(1. / dt))); goal = float(along(q)[n]) / (n * dt)      # mean speed over the next second
+        if dt is not None:
+            n = min(len(q) - 1, max(1, round(1. / dt))); goal = float(along(q)[n]) / (n * dt); gone = passed(q[1:])      # mean speed over the next second
+            if gone > 0: at = along(q[1:]); goal = max(float(at[n - 1]) - gone, 0.) / (n * dt); q = np.concatenate([[[0., 0.]], q[1:][at > gone]]); left = along(q)[-1] if len(q) > 1 else 0.      # the car is past the first points: they are not a way to go
         else: goal = float(want[w])
         need = v * v / (2 * max(left - .2, .05)) if stop else 0.      # m/s² it takes to stand there
         out[w] = -min(need / 8.4, 1.) if need > 2. else pedal(min(goal, (4. * max(left - .2, 0.)) ** .5) if stop else goal, v), steer(q, v) if left > .5 else 0.

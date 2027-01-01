@@ -8,6 +8,7 @@ description: What changed between versions.
 - Tools: a single name may stand for a list, as in `until="arrived"`.
 - `world.ego.find_lane()`, for policies that change lanes. Without it nothing differs from 3.2.0.
 - A car steered from outside, by actions or along a path, stays on its road under a bridge. At about fifteen places of the map `region` it was lifted to half the height of the bridge and reported as off the road. The built-in driver was not affected.
+- `pilot.track` with `dt`: points behind the car no longer count as a way to go. A car that had rolled a few centimetres past the place to stop at used to speed up again.
 - `voxels=dict(own_car=True)` puts the car that is driven into the grid. It is still left out unless asked for.
 - `examples/agent.py` works with APIs in the style of OpenAI.
 

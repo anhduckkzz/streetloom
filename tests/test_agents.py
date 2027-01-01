@@ -66,6 +66,8 @@ def test_pilot_follows_a_path(s):
     city(s, vehicles=0, pedestrians=0); r = s.follow_path([[10, 0], [25, .8], [40, .8], [60, 0]], speed=8, stop=True); assert r["reached_end"] and r["metres_from_end"] < 1.6 and r["largest_distance_from_path"] < .5 and abs(r["car"]["speed"]) < .2, r
     e = np.zeros((2, 15), np.float32); e[:, 3] = 8; p = np.stack([np.linspace(2, 20, 10), np.linspace(0, 6, 10)], 1); a = pilot.track(np.stack([p, p * (1, -1)]), e, speed=8); assert a.shape == (2, 2) and a[0, 1] > .1 and a[0, 1] == pytest.approx(-a[1, 1])
     fast = np.stack([np.arange(1, 7) * 6., np.zeros(6)], 1); assert pilot.track(fast, e, dt=.5)[0, 0] > .5 and pilot.track(fast / 4, e, dt=.5)[0, 0] < -.5 and pilot.track([[3., 0.]], e[:1], speed=8, stop=True)[0, 0] < 0
+    e[:, 3] = .5; stand = np.tile([[-.1, 0.]], (20, 1)); assert (pilot.track(stand, e, dt=.1)[:, 0] < 0).all() and (pilot.track(stand * 30, e, dt=.1) <= 0).all()      # past the place to stop at: brake, do not hurry on
+    e[:, 3] = 8; late = np.stack([np.arange(-4, 40) * .8, np.zeros(44)], 1); assert abs(pilot.track(late, e, dt=.1)[0, 0]) < 1.01 and pilot.track(late, e, dt=.1)[0, 0] < pilot.track(late[5:], e, dt=.1)[0, 0]      # ahead of its time: slower
     with pytest.raises(ValueError): pilot.track(p, e)
 def test_tasks(tmp_path):
     def lane(s): s.command("ego", "lane_left"); s.drive(20)
