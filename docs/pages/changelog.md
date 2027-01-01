@@ -11,6 +11,11 @@ description: What changed between versions.
 - `pilot.track` with `dt`: points behind the car no longer count as a way to go. A car that had rolled a few centimetres past the place to stop at used to speed up again.
 - `voxels=dict(own_car=True)` puts the car that is driven into the grid. It is still left out unless asked for.
 - `examples/agent.py` works with APIs in the style of OpenAI.
+- Sensor rigs, checked against real recordings. Pictures and points of these four differ from 3.2.0:
+  - `ncore` has the cameras and the LiDAR of a Hyperion 8.1. Before, they were those of the older Hyperion 8, whose horizon lies about 200 pixels higher in the 120 degree cameras.
+  - `pandaset`: all cameras were turned 1.7 degrees to the right and sat 17 cm too high, and the pictures had a distortion that the published ones do not have.
+  - `waymo` has the distortion of its lenses, up to 25 pixels in the corners.
+  - `nuplan`: places and beams of the LiDARs are measured, no longer guessed, and everything sits 9 cm lower.
 
 ## 3.2.0
 
