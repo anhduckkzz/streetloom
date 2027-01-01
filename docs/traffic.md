@@ -28,6 +28,8 @@ There are 60 kinds of cars, vans, buses and trucks, each with a shape, size, wei
 | Taxis and services | `taxi`, `cab`, `police`, `ambulance`, `fire` |
 | Two wheels, with a rider | `motorbike`, `motorbike_woman`, `scooter`, `scooter_woman`, `cyclist`, `cyclist_woman`, `cyclist_child` |
 
+In labels, pick-ups, `minitruck` and `parcel` are trucks and `shuttle` is a bus, as in nuScenes; the other vans and people carriers are cars. [Motion data](motion) calls `van`, `panel`, `minibus`, `highroof` and `ambulance` vans.
+
 The same names, and those of plugins, are listed under `vehicles` in `streetloom.plugins.catalog()`. Police cars, ambulances, fire engines and some large trucks are rare in traffic.
 
 ## People

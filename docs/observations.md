@@ -25,7 +25,7 @@ With cameras of different sizes each of these is a list with one array `(W, heig
 
 | Name | Shape | Contents |
 |---|---|---|
-| `lidar` | W, rays, 4 | forward, left, up in metres, intensity; intensity 0 is no return |
+| `lidar` | W, rays, 4 | forward, left, up in metres from the sensor, as it looks, intensity; intensity 0 is no return |
 | `lidar_tag` | W, rays, 2 | class, instance |
 | `radar` | W, points, 4 | velocity away from the radar in m/s, azimuth to the left and altitude in radians, distance; 0 is no return |
 | `radar_tag` | W, points, 2 | class, instance |
