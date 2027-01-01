@@ -38,13 +38,18 @@ env.close()
 
 ## Where the numbers come from
 
-From one published calibration of each dataset. Cars of the same fleet differ by centimetres and tenths of a degree. `streetloom.rigs.APPROXIMATE` lists what had to be estimated, such as the places of the LiDARs of nuPlan.
+From one published calibration of each dataset. Cars of the same fleet differ by centimetres and tenths of a degree. What the calibrations leave out was measured in the published recordings: the places and beams of nuPlan's LiDARs, and how high the rear axle is above the road in nuPlan, Argoverse 2 and PandaSet. `streetloom.rigs.APPROXIMATE` lists what had to be estimated.
+
+## How they are checked
+
+- **In rendered pictures.** The depth of every camera is put back into the world with the published calibration and compared with what other cameras see there. Nearly all sit within 2 cm and 0.1 degrees of their place. `tests/test_rigs.py` does this for five rigs: a camera turned by half a degree or moved by 10 cm fails.
+- **Against real pictures.** LiDAR points of real drives, projected with `streetloom.project`, were laid over the real pictures of nuScenes, Argoverse 2, PandaSet and nuPlan. This also tells whether a dataset publishes its pictures with the distortion of the lens: nuPlan does, PandaSet does not, although its calibration lists one.
 
 ## Differences from the originals
 
 - Every sensor measures at every step. `streetloom.rigs.RATES` has the real rates, for those who want to leave some out.
-- A picture is taken at one instant. Give a camera [`readout`](cameras#effects-of-the-lens) for one that is read row by row.
-- Of the lens distortion the radial part is kept.
+- A picture is taken at one instant. In a real 120 degree camera that reads its rows in 30 ms, something 10 m to the side leans by about 14 pixels at 5 m/s and 42 at 15 m/s. Give a camera [`readout`](cameras#effects-of-the-lens) for one that is read row by row.
+- Of the lens distortion the radial part is kept. What is left out moves the corners of nuPlan by up to 4 pixels and those of Waymo by up to 7, and most of the picture by less than 1.
 - A radar gives as many points as the real one can report at most.
 - LiDARs on the roof see the simulator's own car, which has another shape than the original. Cameras do not see it.
 

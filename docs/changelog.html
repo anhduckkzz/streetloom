@@ -38,6 +38,11 @@
 <li><code>pilot.track</code> with <code>dt</code>: points behind the car no longer count as a way to go. A car that had rolled a few centimetres past the place to stop at used to speed up again.</li>
 <li><code>voxels=dict(own_car=True)</code> puts the car that is driven into the grid. It is still left out unless asked for.</li>
 <li><code>examples/agent.py</code> works with APIs in the style of OpenAI.</li>
+<li>Sensor rigs, checked against real recordings. Pictures and points of these four differ from 3.2.0:</li>
+<li><code>ncore</code> has the cameras and the LiDAR of a Hyperion 8.1. Before, they were those of the older Hyperion 8, whose horizon lies about 200 pixels higher in the 120 degree cameras.</li>
+<li><code>pandaset</code>: all cameras were turned 1.7 degrees to the right and sat 17 cm too high, and the pictures had a distortion that the published ones do not have.</li>
+<li><code>waymo</code> has the distortion of its lenses, up to 25 pixels in the corners.</li>
+<li><code>nuplan</code>: places and beams of the LiDARs are measured, no longer guessed, and everything sits 9 cm lower.</li>
 </ul>
 <h2 id="3-2-0">3.2.0</h2>
 <p>Made for agents. Programs written for 3.1.0 run, unless they use OpenCRG. The same seed gives the same drive and pictures, except through the tools where noted below. The city data stays the same.</p>

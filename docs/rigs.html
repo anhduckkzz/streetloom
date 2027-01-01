@@ -114,12 +114,17 @@
 <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
 
 <h2 id="where-the-numbers-come-from">Where the numbers come from</h2>
-<p>From one published calibration of each dataset. Cars of the same fleet differ by centimetres and tenths of a degree. <code>streetloom.rigs.APPROXIMATE</code> lists what had to be estimated, such as the places of the LiDARs of nuPlan.</p>
+<p>From one published calibration of each dataset. Cars of the same fleet differ by centimetres and tenths of a degree. What the calibrations leave out was measured in the published recordings: the places and beams of nuPlan's LiDARs, and how high the rear axle is above the road in nuPlan, Argoverse 2 and PandaSet. <code>streetloom.rigs.APPROXIMATE</code> lists what had to be estimated.</p>
+<h2 id="how-they-are-checked">How they are checked</h2>
+<ul>
+<li><strong>In rendered pictures.</strong> The depth of every camera is put back into the world with the published calibration and compared with what other cameras see there. Nearly all sit within 2 cm and 0.1 degrees of their place. <code>tests/test_rigs.py</code> does this for five rigs: a camera turned by half a degree or moved by 10 cm fails.</li>
+<li><strong>Against real pictures.</strong> LiDAR points of real drives, projected with <code>streetloom.project</code>, were laid over the real pictures of nuScenes, Argoverse 2, PandaSet and nuPlan. This also tells whether a dataset publishes its pictures with the distortion of the lens: nuPlan does, PandaSet does not, although its calibration lists one.</li>
+</ul>
 <h2 id="differences-from-the-originals">Differences from the originals</h2>
 <ul>
 <li>Every sensor measures at every step. <code>streetloom.rigs.RATES</code> has the real rates, for those who want to leave some out.</li>
-<li>A picture is taken at one instant. Give a camera <a href="cameras.html#effects-of-the-lens"><code>readout</code></a> for one that is read row by row.</li>
-<li>Of the lens distortion the radial part is kept.</li>
+<li>A picture is taken at one instant. In a real 120 degree camera that reads its rows in 30 ms, something 10 m to the side leans by about 14 pixels at 5 m/s and 42 at 15 m/s. Give a camera <a href="cameras.html#effects-of-the-lens"><code>readout</code></a> for one that is read row by row.</li>
+<li>Of the lens distortion the radial part is kept. What is left out moves the corners of nuPlan by up to 4 pixels and those of Waymo by up to 7, and most of the picture by less than 1.</li>
 <li>A radar gives as many points as the real one can report at most.</li>
 <li>LiDARs on the roof see the simulator's own car, which has another shape than the original. Cameras do not see it.</li>
 </ul>
@@ -127,7 +132,7 @@
     <nav class="near" aria-label="Next pages"><a class="prev" href="vehicle-sensors.html"><small>Previous</small>Motion and position</a><a class="next" href="voxels.html"><small>Next</small>Voxels and occupancy</a></nav>
     <footer>Streetloom 3.2.0. MIT licence. <a href="rigs.md">This page as Markdown</a></footer>
   </main>
-  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#change-one">Change one</a></li><li class="d2"><a href="#where-the-numbers-come-from">Where the numbers come from</a></li><li class="d2"><a href="#differences-from-the-originals">Differences from the originals</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="d2"><a href="#change-one">Change one</a></li><li class="d2"><a href="#where-the-numbers-come-from">Where the numbers come from</a></li><li class="d2"><a href="#how-they-are-checked">How they are checked</a></li><li class="d2"><a href="#differences-from-the-originals">Differences from the originals</a></li></ul></aside>
 </div>
 <dialog class="search" aria-label="Search the docs"><input type="text" aria-label="Search the docs" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="hits"><ol id="hits"></ol></dialog>
 <script src="../assets/search.js" defer></script><script src="../assets/site.js" defer></script>
