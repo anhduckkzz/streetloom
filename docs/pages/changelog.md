@@ -15,6 +15,7 @@ description: What changed between versions.
   - Lanelet2: the library now lets vehicles use the lanelets. The tag was `participant=vehicle`, which it reads as nobody; it is `participant:vehicle=yes`.
   - OpenDRIVE: roads with one direction keep their left pavement. Without it, 6 of the 46 crosswalks of `region` were gone when a saved map was opened again.
   - OpenDRIVE: the corners of crosswalks are given by metres from their middle (`cornerLocal`), which more tools read.
+  - OpenDRIVE: lanes meet at junctions within 1 cm. Their edges were up to 13 cm apart (38 cm where roads of different width meet), which the quality checker of ASAM reports as gaps. Files are also about a sixth smaller.
   - Lines that are solid on one side and dashed on the other: a Lanelet2 map was read with the sides swapped, and a saved OpenDRIVE file allowed a change of lanes from neither side.
 - `kitti_flow`: flow and disparity of the first picture were made from the depth of the second one, with `device="cpu"`. They were wrong; make such data again.
 - Worn road paint is as worn as the number says. At .5 only a quarter of the paint used to be gone, at .35 an eighth. Pictures with `worn_paint` look different from before.

@@ -117,3 +117,17 @@ def test_lines_to_be_crossed_from_one_side(tmp_path):
     for p in ("b.osm", "c.xodr"): assert [x[1:] for x in look(tmp_path / p)] == [x[1:] for x in a], p
     import re; said = re.findall(r'<lane id="(-?1)".*?<roadMark [^>]*type="([a-z ]+)"[^>]*laneChange="(\w+)"', (tmp_path / "c.xodr").read_text(), re.S); assert len(said) == 2
     for i, mark, change in said: assert change == ("increase" if (mark == "broken solid") == (int(i) > 0) else "decrease"), (i, mark, change)          # the first word is the side of the middle; numbers of lanes grow to the left
+def test_saved_roads_meet_without_gaps(hills, tmp_path):
+    """The edges of a lane go on where the next lane begins, also from a road with lanes of 3.5 m to one of 3.25 m: the rule `contact_point_no_horizontal_gaps` of ASAM."""
+    R = {r.get("id"): r for r in E.parse(hills.save(str(tmp_path / "m.xodr"))).getroot().iter("road")}; far = []
+    def edges(r, end, lane):
+        g = r.findall("planView/geometry")[-1 if end else 0]; x, y, h = (float(g.get(k)) for k in ("x", "y", "hdg")); c = g[0]; u, v, du, dv = (float(g.get("length")) if end else 0., 0., 1., 0.) if c.tag == "line" else [f(n) for n in "UV" for f in [lambda n: sum(float(c.get(k + n)) for k in ("abcd" if end else "a"))]] + [float(c.get("b" + n)) + (2 * float(c.get("c" + n)) + 3 * float(c.get("d" + n)) if end else 0) for n in "UV"]
+        x, y, h = x + u * math.cos(h) - v * math.sin(h), y + u * math.sin(h) + v * math.cos(h), h + math.atan2(dv, du); way = 1 if lane > 0 else -1; w = {int(l.get("id")): float(l.find("width").get("a")) + (float(l.find("width").get("b")) * float(r.get("length")) if end else 0) for l in r.iter("lane") if l.find("width") is not None}
+        return [np.array([x - t * math.sin(h), y + t * math.cos(h)]) for t in (way * sum(w[way * i] for i in range(1, n + 1)) for n in (abs(lane) - 1, abs(lane)))]
+    for r in R.values():
+        for tag, end in (("predecessor", False), ("successor", True)):
+            k = r.find("link/" + tag)
+            if r.get("junction") == "-1" or k is None or k.get("elementType") != "road": continue
+            for l in r.iter("lane"):
+                if l.find("link/" + tag) is not None: a, b = edges(r, end, int(l.get("id"))), edges(R[k.get("elementId")], k.get("contactPoint") == "end", int(l.find("link/" + tag).get("id"))); far.append(min(max(np.linalg.norm(a[0] - b[i]), np.linalg.norm(a[1] - b[1 - i])) for i in (0, 1)))
+    assert len(far) > 100 and max(far) < .02 and np.mean(np.array(far) < .01) > .95

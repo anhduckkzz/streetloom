@@ -19,7 +19,7 @@ def openapi(url=f"http://127.0.0.1:{PORT}", groups=None):
     """The description of the API, as OpenAPI 3.1."""
     from . import __version__
     ref = lambda n: {"$ref": f"#/components/schemas/{n}"}; body = lambda s: {"application/json": {"schema": s}}; who = [{"name": "Streetloom-Session", "in": "header", "required": False, "schema": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$"}, "description": "A name for a world of your own; without it all callers share one."}]
-    bad = {"400": dict(description="The call was wrong; `error` says what to change", content=body(ref("Error"))), "401": dict(description="The token is missing or wrong", content=body(ref("Error")))}; paths = {}
+    bad = {"400": dict(description="The call was wrong; `error` says what to change", content=body(ref("Error"))), "401": dict(description="The token is missing or wrong", content=body(ref("Error"))), "415": dict(description="Arguments without `Content-Type: application/json`", content=body(ref("Error")))}; paths = {}
     for t in chosen(groups):
         good = body({"type": "object", "properties": {"ok": {"const": True}, "result": ref("Picture") if t.returns is Picture else {"type": "string"} if t.returns is str else {"type": "object"} if t.returns is dict else {}}, "required": ["ok", "result"]})
         if t.returns is Picture: good["image/jpeg"] = {"schema": {"type": "string", "format": "binary"}}
@@ -85,6 +85,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self._may(): return
         m = re.fullmatch(r"/v1/sessions/([\w.-]{1,64})", self.path); self._send(200, dict(ok=True)) if m and self.owner.end(m[1]) else self._no(404, "there is no such session")
+    def do_PUT(self):
+        if self._may(): self._no(405, "calls are made with POST, questions with GET", Allow="GET, POST, DELETE")
+    do_PATCH = do_TRACE = do_OPTIONS = do_PUT
     def do_POST(self):
         if not self._may(): return
         m = re.fullmatch(r"/v1/tools/(\w{1,64})", urlsplit(self.path).path); o = self.owner; size = self.headers.get("Content-Length", "0"); who = self.headers.get("Streetloom-Session", "")

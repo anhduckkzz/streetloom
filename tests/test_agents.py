@@ -98,6 +98,7 @@ def test_http(s):
         d = json.loads(ask(h.url + "/openapi.json")[2]); assert d["openapi"] == "3.1.0" and set(tools.TOOLS) == {p.split("/")[-1] for p in d["paths"] if "/tools/" in p}; assert len(json.loads(ask(h.url + "/v1/tools?style=openai")[2])) == len(tools.TOOLS)
         c = http_api.Client(h.url); c.start(map="region", seed=5, width=320, height=180, vehicles=5, pedestrians=0); assert c.drive(seconds=1)["drove_seconds"] == 1 and s.world.seconds == 1; assert ask(h.url + "/v1/tools/look", b"{}", Accept="image/jpeg", **J)[2][:2] == b"\xff\xd8" and c.look()["type"] == "image"
         with pytest.raises(ValueError, match="did you mean"): c.drive(second=1)
+        with pytest.raises(urllib.error.HTTPError, match="405"): urllib.request.urlopen(urllib.request.Request(h.url + "/v1/tools/status", method="PUT"))
         other = http_api.Client(h.url, session="b"); assert other.status() == {"running": False} and json.loads(ask(h.url + "/v1/sessions")[2]) == ["", "b"]
         with pytest.raises(ValueError, match="sessions are open"): http_api.Client(h.url, session="c").status()
         assert ask(h.url + "/v1/sessions/b", method="DELETE")[0] == 200 and ask(h.url + "/v1/sessions/b", method="DELETE")[0] == 404; u = h.url + "/v1/tools/status"

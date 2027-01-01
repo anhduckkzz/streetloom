@@ -296,9 +296,16 @@ def read_lanelet2(path, origin=None):
 # ---- OpenDRIVE
 _MARK = {"solid": "solid", "dashed": "broken", "double_solid": "solid solid", "double_dashed": "broken broken", "solid_dashed": "solid broken", "dashed_solid": "broken solid", "dots": "botts dots"}
 _SIGN = {"yield": ("205", -1), "stop": ("206", -1), "speed_limit_30": ("274", 30), "speed_limit_40": ("274", 40), "speed_limit_50": ("274", 50), "no_entry": ("267", -1), "one_way": ("220", -1), "no_parking": ("283", -1), "parking": ("314", -1), "pedestrian_crossing": ("350", -1)}
-def _curve(p):
-    """A line as pieces that meet without a kink: for each s, x, y, heading, length, the coefficients of u and v (None: straight) and those of the height; and the line they follow."""
-    p = p[np.r_[True, np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1) > 1e-4]]; d = p[-1, :2] - p[0, :2]; L = float(np.hypot(*d)); off = np.abs((p[:, :2] - p[0, :2]) @ np.array([-d[1], d[0]]) / max(L, 1e-9)).max(); seg = np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1); s = np.r_[0, np.cumsum(seg)]; n = len(p); t = np.gradient(p, s, axis=0, edge_order=2 if n > 2 else 1); t[:, :2] /= np.maximum(np.linalg.norm(t[:, :2], axis=1, keepdims=True), 1e-9); out = []; at = 0.
+def _ends(p):
+    """The direction of a line at its first and at its last point."""
+    p = np.asarray(p, float); p = p[np.r_[True, np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1) > 1e-4], :2]; d = p[-1] - p[0]
+    if np.abs((p - p[0]) @ np.array([-d[1], d[0]])).max() < .01 * max(np.hypot(*d), 1e-9): return (math.atan2(d[1], d[0]),) * 2
+    t = np.gradient(p, np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))], axis=0, edge_order=2); return math.atan2(*t[0, ::-1]), math.atan2(*t[-1, ::-1])
+def _curve(p, first=None, last=None):
+    """A line as pieces that meet without a kink: for each s, x, y, heading, length, the coefficients of u and v (None: straight) and those of the height; and the line they follow. `first`, `last`: its direction at the ends."""
+    p = p[np.r_[True, np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1) > 1e-4]]; d = p[-1, :2] - p[0, :2]; L = float(np.hypot(*d)); off = np.abs((p[:, :2] - p[0, :2]) @ np.array([-d[1], d[0]]) / max(L, 1e-9)).max(); seg = np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1); s = np.r_[0, np.cumsum(seg)]; n = len(p); t = np.gradient(p, s, axis=0, edge_order=2 if n > 2 else 1); t[:, :2] /= np.maximum(np.linalg.norm(t[:, :2], axis=1, keepdims=True), 1e-9); out = []; at = 0.; way = math.atan2(d[1], d[0])
+    for i, a in ((0, first), (-1, last)):
+        if a is not None: t[i, :2] = math.cos(a), math.sin(a); off = max(off, abs(math.remainder(a - way, 2 * math.pi)) * 10)      # a straight line only if it also leaves and arrives straight
     k = sorted({0, n - 1, *range(4, n - 2, 4)})
     for a, b in zip(k[:-1], k[1:]):
         l = float(s[b] - s[a]); h = math.atan2(*(d[::-1] if off < .01 else t[a, 1::-1])); c, q = math.cos(h), math.sin(h); e = p[b, :2] - p[a, :2]; e = np.array([e[0] * c + e[1] * q, e[1] * c - e[0] * q])
@@ -308,7 +315,7 @@ def _curve(p):
         dz = p[b, 2] - p[a, 2]; za, zb = t[a, 2], t[b, 2]; out.append((at, p[a, 0], p[a, 1], h, long, poly, (p[a, 2], za, (3 * dz / long - 2 * za - zb) / long, (za + zb - 2 * dz / long) / long ** 2))); at += long
     return out, at
 def write_opendrive(m, path, origin=None, signals=None):
-    """OpenDRIVE 1.7. Lanes side by side become one road, each way through a junction a road of its own. Lanes keep one width along a road. Which light turns green with which is kept, how long it stays so has no place in the format. `signals`: a dict that is filled with the id of the signal for every light."""
+    """OpenDRIVE 1.7. Lanes side by side become one road, each way through a junction a road of its own. Lanes keep one width along a road; through a junction they go over from the width before to the width after. Which light turns green with which is kept, how long it stays so has no place in the format. `signals`: a dict that is filled with the id of the signal for every light."""
     net = _Net(m); L = net.lanes; F = lambda v: repr(round(float(v), 9) + 0.); road, where, roads = 0, {}, []; done = set()
     def mutual(a, side):
         b = L[a][side]
@@ -328,9 +335,19 @@ def write_opendrive(m, path, origin=None, signals=None):
             if n and not n[1] and n[0] not in done:
                 p, q = beside(L[a]["points"], L[a]["width"] / 2), beside(L[n[0]]["points"], L[n[0]]["width"] / 2)
                 if abs(_st(p, q[len(q) // 2])[1]) < .3: rows[1] = row(n[0])
-        a = rows[0][0]; ref = beside(L[a]["points"], L[a]["width"] / 2); road += 1; geo, long = _curve(ref); roads.append(dict(id=road, rows=rows, ref=ref, geo=geo, len=long, junction=L[a]["junction"], signals=[], objects=[]))
+        a = rows[0][0]; ref = beside(L[a]["points"], L[a]["width"] / 2); road += 1; roads.append(dict(id=road, rows=rows, ref=ref, junction=L[a]["junction"], signals=[], objects=[]))
         for sign, v in ((-1, rows[0]), (1, rows[1])):
             for i, q in enumerate(v, 1): where[q] = roads[-1], sign * i; done.add(q)
+    known = {}; straight = lambda r: len(set(_ends(L[r["rows"][0][0]]["points"]))) == 1                  # the direction in which a lane begins (False) and ends (True): roads that meet must agree on it to meet without a gap
+    for r in sorted(roads, key=lambda r: (r["junction"] is not None, not straight(r))):
+        a = r["rows"][0][0]; l = L[a]; p = np.asarray(l["points"], float); h = list(_ends(p)); wide = [l["width"]] * 2
+        for i, v in enumerate((l["prev"], l["next"])):
+            o = next((n for n in v if (n, not i) in known and np.hypot(*(np.asarray(L[n]["points"])[-1 if not i else 0, :2] - p[-i, :2])) < .05), None)
+            if o is not None: h[i] = known[o, not i]; wide[i] = L[o]["width"] if r["junction"] is not None else wide[i]
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1))] / max(length(p), 1e-9); w = wide[0] + (wide[1] - wide[0]) * np.minimum(s / max(s[-1], 1e-9), 1); g = np.r_[h[0], heading(p)[1:-1], h[1]]; ref = p.copy(); ref[:, 0] -= np.sin(g) * w / 2; ref[:, 1] += np.cos(g) * w / 2
+        r["ref"] = ref; r["wide"] = wide; r["geo"], r["len"] = _curve(ref, *h)
+        for k in r["rows"][0]: known[k, False], known[k, True] = h
+        for k in r["rows"][1]: known[k, False], known[k, True] = h[1] + math.pi, h[0] + math.pi
     def st(r, p): s, t, i = _st(r["ref"], p); return min(s * r["len"] / max(length(r["ref"][:, :]), 1e-9), r["len"]), t, float(heading(r["ref"])[min(i, len(r["ref"]) - 1)])
     paths = _pavements(net.walks); dots = [resample(p, max(2, math.ceil(length(p)) + 1)) for p, _ in paths]; every = np.concatenate(dots) if dots else np.zeros((0, 3)); of_path = np.repeat(np.arange(len(dots)), [len(d) for d in dots]); used = set(); driven = np.concatenate([resample(l["points"], max(2, math.ceil(length(l["points"]) / 2) + 1)) for l in L.values() if l["junction"] is None])
     for r in [r for r in roads if r["junction"] is None]:
@@ -395,6 +412,13 @@ def write_opendrive(m, path, origin=None, signals=None):
     def link(k, forward):
         """What comes after (or before) a lane, as road, lane and which end of that road."""
         v = L[k]["next"] if forward else L[k]["prev"]; return [(where[n][0], where[n][1], "start" if (where[n][1] < 0) == forward else "end") for n in v if n in where]
+    def climbs(v):
+        """The pieces of the height that say something new: where the one before goes on within half a millimetre there is none."""
+        out = [v[0]]
+        for g in v[1:]:
+            q = np.linspace(0, g[4], 9); rise = lambda g, x: g[6][0] + x * (g[6][1] + x * (g[6][2] + x * g[6][3]))
+            if np.abs(rise(out[-1], q + g[0] - out[-1][0]) - rise(g, q)).max() > 5e-4: out.append(g)
+        return out
     text = []; lon = Plane(origin or m.place or ORIGIN)
     for r in roads:
         right, left = r["rows"]; out = [f'<road name="" length="{F(r["len"])}" id="{r["id"]}" junction="{-1 if r["junction"] is None else r["junction"] + 1}" rule="RHT">']; ends = []
@@ -405,10 +429,10 @@ def write_opendrive(m, path, origin=None, signals=None):
             if r["junction"] is None and j: ends.append(f'<{tag} elementType="junction" elementId="{min(j) + 1}"/>')
             elif len({(q[0]["id"], q[2]) for q in v}) == 1: ends.append(f'<{tag} elementType="road" elementId="{v[0][0]["id"]}" contactPoint="{v[0][2]}"/>')
         out.append("<link>" + "".join(ends) + "</link>"); top = max([L[k]["speed_limit"] or 0 for k in right + left], default=0); out.append('<type s="0" type="town">' + (f'<speed max="{F(top)}" unit="m/s"/>' if top else "") + "</type><planView>")
-        for s, x, y, h, l, poly, _ in r["geo"]: out.append(f'<geometry s="{F(s)}" x="{F(x)}" y="{F(y)}" hdg="{F(h)}" length="{F(l)}">' + ("<line/>" if poly is None else '<paramPoly3 pRange="normalized" ' + " ".join(f'{c}{n}="{F(v)}"' for n, q in zip("UV", poly) for c, v in zip("abcd", q)) + "/>") + "</geometry>")
-        out.append("</planView><elevationProfile>" + "".join(f'<elevation s="{F(g[0])}" ' + " ".join(f'{c}="{F(v)}"' for c, v in zip("abcd", g[6])) + "/>" for g in r["geo"]) + "</elevationProfile><lateralProfile/><lanes><laneSection s=\"0\">")
+        for s, x, y, h, l, poly, _ in [(*r["geo"][0][:4], r["len"], None, 0)] if r["geo"][0][5] is None else r["geo"]: out.append(f'<geometry s="{F(s)}" x="{F(x)}" y="{F(y)}" hdg="{F(h)}" length="{F(l)}">' + ("<line/>" if poly is None else '<paramPoly3 pRange="normalized" ' + " ".join(f'{c}{n}="{F(v)}"' for n, q in zip("UV", poly) for c, v in zip("abcd", q)) + "/>") + "</geometry>")
+        out.append("</planView><elevationProfile>" + "".join(f'<elevation s="{F(g[0])}" ' + " ".join(f'{c}="{F(v)}"' for c, v in zip("abcd", g[6])) + "/>" for g in climbs(r["geo"])) + "</elevationProfile><lateralProfile/><lanes><laneSection s=\"0\">")
         def lane(k, i):
-            k_ = [f'<{tag} id="{q[1]}"/>' for tag, fore in (("predecessor", i > 0), ("successor", i < 0)) for q in link(k, fore)[:1] if (r["junction"] is not None or q[0]["junction"] is None)]; return f'<lane id="{i}" type="driving" level="false"><link>{"".join(k_)}</link><width sOffset="0" a="{F(L[k]["width"])}" b="0" c="0" d="0"/>{marks(k, False, r)}' + (f'<speed sOffset="0" max="{F(L[k]["speed_limit"])}" unit="m/s"/>' if L[k]["speed_limit"] else "") + "</lane>"
+            k_ = [f'<{tag} id="{q[1]}"/>' for tag, fore in (("predecessor", i > 0), ("successor", i < 0)) for q in link(k, fore)[:1] if (r["junction"] is not None or q[0]["junction"] is None)]; return f'<lane id="{i}" type="driving" level="false"><link>{"".join(k_)}</link><width sOffset="0" a="{F(r["wide"][0] if r["junction"] is not None else L[k]["width"])}" b="{F((r["wide"][1] - r["wide"][0]) / r["len"] if r["junction"] is not None else 0)}" c="0" d="0"/>{marks(k, False, r)}' + (f'<speed sOffset="0" max="{F(L[k]["speed_limit"])}" unit="m/s"/>' if L[k]["speed_limit"] else "") + "</lane>"
         def walk(n, count):
             if not r.get("walk") or not r["walk"][n]: return []
             gap, w = r["walk"][n]; v = [("shoulder", gap)] if gap > .15 else []; return [f'<lane id="{(count + i) * (1 if n else -1)}" type="{kind}" level="false"><width sOffset="0" a="{F(a)}" b="0" c="0" d="0"/>' + ('<height sOffset="0" inner="0.15" outer="0.15"/>' if kind == "sidewalk" else "") + "</lane>" for i, (kind, a) in enumerate(v + [("sidewalk", w)], 1)]
