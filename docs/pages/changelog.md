@@ -16,6 +16,9 @@ description: What changed between versions.
   - OpenDRIVE: roads with one direction keep their left pavement. Without it, 6 of the 46 crosswalks of `region` were gone when a saved map was opened again.
   - OpenDRIVE: the corners of crosswalks are given by metres from their middle (`cornerLocal`), which more tools read.
   - Lines that are solid on one side and dashed on the other: a Lanelet2 map was read with the sides swapped, and a saved OpenDRIVE file allowed a change of lanes from neither side.
+- Worn road paint is as worn as the number says. At .5 only a quarter of the paint used to be gone, at .35 an eighth. Pictures with `worn_paint` look different from before.
+- Labels call nobody `lying` who has only begun to fall and still stands.
+- The hard case `crowd` walks with more people, so that it finds crowds in the city too.
 - `reward="lawful"`: as the default, but metres gained above the speed limit count against the car. The default does not know the limit.
 - Actions of a wrong shape or with nan or infinite numbers are refused, and the error says what is expected. A whole row of nan still hands that world to the built-in driver in `env.step`, but not in the Gymnasium environments: there a network that had diverged used to be driven, and well, by the built-in driver.
 - Tools: `find_frames` and `check_labels` name the datasets there are if the one asked for does not exist, and a seed below 0 is refused.

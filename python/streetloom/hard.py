@@ -22,7 +22,7 @@ CASES = {
     "cut_vehicle": Case("A vehicle within 15 m that the edge of the picture cuts", _any(lambda t, c: t["cls"] in VEHICLES and t["distance"] < 15 and _edge(t, c)), dict(vehicles=100)),
     "far_person": Case("A person farther than 50 m", _any(lambda t, c: t["cls"] == "person" and t["distance"] > 50), dict(pedestrians=120)),
     "far_light": Case("A traffic light seen from the front, farther than 60 m", _any(lambda t, c: t["cls"] == "traffic light" and t.get("color") and t["distance"] > 60)),
-    "crowd": Case("Eight people or more in one picture", _any(lambda t, c: t["cls"] == "person", 8), dict(pedestrians=200)),
+    "crowd": Case("Eight people or more in one picture", _any(lambda t, c: t["cls"] == "person", 8), dict(pedestrians=500)),
     "child": Case("A child within 40 m", _any(lambda t, c: t.get("age") == "child" and t["distance"] < 40), dict(pedestrians=120)),
     "lying": Case("Somebody who has fallen within 50 m", _any(lambda t, c: t.get("lying") and t["cls"] in ("person", "bicycle", "motorcycle") and t["distance"] < 50), dict(scenario=("person_falls", "cyclist_falls"))),
     "worn_lines": Case("Road paint of which half or more is gone", lambda row: row.get("worn_paint", 0) >= .5, dict(worn_paint=(.5, .9))),

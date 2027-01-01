@@ -79,3 +79,13 @@ def test_masks_lanes_tracks_maps():
     a = [[(600, 300), (300, 700)], [(650, 300), (1000, 700)]]; far = [[(x + 60, y) for x, y in a[0]], a[1]]; assert quality.lanes(a, a) == dict(accuracy=1., fp=0., fn=0.) and quality.lanes(a, far)["fn"] == .5 and quality.lanes(a, a[:1], rule="culane") == dict(precision=1., recall=.5, f1=pytest.approx(2 / 3))
     t = {i: [(1, [i, 0, i + 50, 50]), (2, [300 - i, 0, 350 - i, 50])] for i in range(20)}; s = {i: [(k + (10 if k == 1 and i > 9 else 0), b) for k, b in v] for i, v in t.items()}; g = quality.tracks(t, s); assert g["switches"] == 1 and g["mota"] == pytest.approx(1 - 1 / 40) and g["idf1"] == pytest.approx(.75) and quality.tracks(t, t)["idf1"] == 1
     v = [dict(cls="divider", points=np.array([[0, 0.], [30, 0]])), dict(cls="crossing", points=np.array([[5, 0.], [5, 4]]))]; w = [dict(q, points=q["points"] + [0, .7]) for q in v]; assert quality.maps(v, v)["map"] == 1; r = quality.maps(v, w)["classes"]["divider"]; assert r["offset"] == pytest.approx(.7) and r["ap"] == {"0.5": 0., "1.0": 1., "1.5": 1.}
+
+def test_as_much_paint_is_gone_as_asked_for():
+    """`worn_paint` is the part of the paint that is missing. It used to take away half of that at .5, and a third at .35."""
+    V = (0., .35, .5, .8, 1.); gone = []
+    with streetloom.make(map="city", cameras="front", width=960, height=540, outputs=("rgb", "depth", "semantic"), device="cpu", vehicles=0, pedestrians=0) as e:
+        for seed in (1, 2, 3, 4):
+            e.set_paint(0.); o = {k: np.array(v[0, 0]) for k, v in e.reset(seed=seed).items() if k in ("depth", "semantic")}; near = (streetloom.roads.mark_image(e.camera_list[0], o["depth"], o["semantic"], e.map.around(e.world(0).ego, 60)) >= 0) & (o["depth"] < 25); I = []
+            for w in V: e.set_paint(w); I.append(np.array(e.reset(seed=seed)["rgb"][0, 0]).astype(float).mean(-1)[near])
+            ok = I[0] - I[-1] > 25; gone.append([(I[0] - i)[ok].sum() / (I[0] - I[-1])[ok].sum() for i in I])
+    assert np.abs(np.mean(gone, 0) - V).max() < .12, np.mean(gone, 0)

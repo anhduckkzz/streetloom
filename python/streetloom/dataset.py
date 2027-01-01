@@ -226,8 +226,9 @@ class Dataset:
         """What only people, bicycles and motorcycles have: `age`, `lying`, `ridden`. The rider becomes an object of its own, with the same number."""
         t = things[-1]; a = actors[k] if 0 <= k < len(actors) else None
         if a is None: return
-        if kind == 12: t["age"] = "child" if a[13] >= ADULTS else "adult"; t["lying"] = bool(int(a[15]) & FALLEN); return
-        t["ridden"] = not int(a[15]) & WRECK; t["lying"] = not t["ridden"]
+        flat = t["size"][2] < min(1.1, .8 * max(t["size"][:2]))          # a fall takes a moment: who still stands does not lie
+        if kind == 12: t["age"] = "child" if a[13] >= ADULTS else "adult"; t["lying"] = bool(int(a[15]) & FALLEN) and flat; return
+        t["ridden"] = not int(a[15]) & WRECK; t["lying"] = not t["ridden"] and flat
         if sem is None or 13 not in self.classes: return
         x0, y0, x1, y1 = (int(v) for v in (math.floor(t["box"][0]), math.floor(t["box"][1]), math.ceil(t["box"][2]), math.ceil(t["box"][3]))); mine = ids[y0:y1, x0:x1] == t["id"]; part = sem[y0:y1, x0:x1]
         def tight(c):

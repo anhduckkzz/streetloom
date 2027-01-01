@@ -201,8 +201,8 @@ uint reach_mask;
 #if defined(PHOTO) || defined(TRACED)
 #include "photo.glsl"
 #endif
-// Paint that traffic has worn off: how much of it is left at a place, and the road that shows instead. `gone`: 0 as new, 1 only traces.
-float left_over(vec2 at, float gone) { float n = vnoise(at * 1.3) * .40 + vnoise(at * 7.0) * .33 + vnoise(at * 31.0) * .27, t = mix(-.1, .80, gone); return smoothstep(t - .10, t + .10, n) * (1.0 - .55 * gone); }
+// Paint that traffic has worn off: how much of it is left at a place, and the road that shows instead. `gone`: the part of all paint that is missing; 1 leaves traces. The curve of `t` makes it so, for the spread of this noise.
+float left_over(vec2 at, float gone) { float n = vnoise(at * 1.3) * .40 + vnoise(at * 7.0) * .33 + vnoise(at * 31.0) * .27, x = gone - .5, t = .4318 + x * (.3131 + x * (.0731 + x * .6989)); return smoothstep(t - .10, t + .10, n) * (1.0 - .55 * gone); }
 vec3 bare(vec2 at) { return vec3(.128, .125, .120) * (.72 + .30 * vnoise(at * 29.0) + .26 * vnoise(at * 97.0)); }
 // What has happened to a road since it was laid: x worn, y litter at the kerb, z mended with smooth asphalt, w sealed with tar. `at`: place in the city; `px`: size of a pixel there.
 float rand(uint k) { return float(hash(k) >> 8) / 16777216.0; }

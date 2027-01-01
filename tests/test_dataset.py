@@ -118,3 +118,12 @@ def test_children_bicycles_and_the_fallen(tmp_path):
     names = {c["token"]: c["name"] for c in load(f, "nuscenes", "v1.0-mini", "category.json")} if os.path.isdir(os.path.join(f, "nuscenes", "v1.0-mini")) else None
     labels = " ".join(open(os.path.join(f, "kitti", "training", "label_2", n)).read() for n in os.listdir(os.path.join(f, "kitti", "training", "label_2"))); assert "Cyclist" in labels and "Pedestrian" in labels
     assert "vehicle.bicycle" in str(names) or names is None
+
+def test_hard_cases_show_what_they_say(tmp_path):
+    """Crowds are found in the city of one's own accord, and who is called lying does not stand upright: a fall takes a moment."""
+    import json
+    K = dict(width=480, height=270); assert streetloom.hard.generate(tmp_path / "crowd", "crowd", frames=2, seed=5, **K) == 2
+    assert streetloom.hard.generate(tmp_path / "lying", "lying", frames=6, seed=5, apart=.2, **K) == 6; n = 0
+    for l in open(tmp_path / "lying" / "frames.jsonl"):
+        for t in (t for c in json.loads(l)["cameras"] for t in c["objects"] if t.get("lying")): n += 1; assert t["size"][2] < 1.2 and t["size"][2] < max(t["size"][:2])
+    assert n >= 6
