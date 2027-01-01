@@ -25,6 +25,7 @@ The header has "arrays": [[name, type, shape], ...] with types as in numpy ("|u1
   reset      seed, worlds, only             -> the observations
   step       actions (array, optional), images, only  -> the observations, _reward, _terminated, _truncated, _flags, _steps, _ego
   weather    values, world      order  world, what, actor, numbers -> actor      actors  world -> rows, about      lanes  world, radius -> lines      stats -> stats
+  fly        place, at, yaw, pitch (no place: back on the car)     own_car  on     look  only -> the observations     paint  worn, world -> worn     map -> map (array: JSON)
   save       world, forget (numbers no longer needed)  -> moment (a number)     restore  moment, worlds, images, only  -> the observations
   what_if    names, seconds, world, images, option arrays 0, 1 ... (throttle and steering for each step; none for the built-in driver)  -> outcomes, arrays path.0, pictures.0 ..."""
 _SKIP = ("pack", "validate", "device")
@@ -146,6 +147,7 @@ class Server:
         if op == "step":
             obs, reward, end, cut, info = env.step(arrays.get("actions"), images=bool(head.get("images", True))); return {}, [*_flat(obs, only), ("_reward", reward), ("_terminated", end), ("_truncated", cut), ("_flags", info["flags"]), ("_steps", info["steps"]), ("_ego", info["ego_before_reset"])]
         if op == "weather": env.set_weather(*head["values"], world=head.get("world")); return {}, ()
+        if op == "own_car": env.show_own_car(bool(head.get("on", True))); return {}, ()
         if op == "fly": env.fly_to(head.get("place"), head.get("at"), float(head.get("yaw", 0.)), float(head.get("pitch", 0.))); return {}, ()
         if op == "look": return {}, list(_flat(env.look(), only))
         if op == "paint": env.set_paint(float(head["worn"]), head.get("world")) if head.get("worn") is not None else None; return dict(worn=env.worn(w)), ()
@@ -230,6 +232,7 @@ class RemoteEnv(Branching):
         return [Outcome(**o, path=v[f"path.{i}"], pictures=list(v.get(f"pictures.{i}", ()))) for i, o in enumerate(a["outcomes"])]
     def set_weather(self, sky="clear", wet=0., rain=0., fog=0., night=0., world=None): self._ask("weather", values=[sky, wet, rain, fog, night], world=world)
     def fly_to(self, place=None, at=None, yaw=0., pitch=0.): f = lambda v: None if v is None else [float(x) for x in v]; self._ask("fly", place=f(place), at=f(at), yaw=float(yaw), pitch=float(pitch))
+    def show_own_car(self, on=True): self._ask("own_car", on=bool(on))
     def look(self): return _nested(self._ask("look", only=self.only)[1])
     def set_paint(self, worn, world=None): self._ask("paint", worn=float(worn), world=world)
     def worn(self, world=0): return self._ask("paint", world=world)[0]["worn"]

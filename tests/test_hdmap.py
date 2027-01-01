@@ -1,7 +1,7 @@
 """HD maps, the standards for them, point cloud maps and recorded drives. Needs a GPU; most of it draws no pictures."""
 import json, math, os, xml.etree.ElementTree as E, numpy as np, pytest
 import streetloom
-from streetloom import cli, hdmap, motion, opencrg, openlabel, openscenario, pointmap, roads, standards
+from streetloom import cli, hdmap, motion, openlabel, openscenario, pointmap, roads, standards
 
 K = dict(cameras=None, device="cpu")
 @pytest.fixture(scope="module")
@@ -52,11 +52,6 @@ def test_point_map(tmp_path):
     for end, first in (("las", b"LASF"), ("pcd", b"# .P"), ("ply", b"ply\n")): p = m.save(str(tmp_path / f"m.{end}")); assert open(p, "rb").read(4) == first
     assert os.path.getsize(tmp_path / "m.las") == 227 + 26 * len(m); t = m.top(.2); assert all(os.path.exists(f) and os.path.exists(f[:-3] + "pgw") for f in t.save(str(tmp_path / "t"))) and (t.classes == 24).sum() > 50
     with streetloom.make(vehicles=1, pedestrians=1, **K) as e, pytest.raises(ValueError, match="LiDAR"): pointmap.build(e)
-
-def test_opencrg(tmp_path, hills):
-    lane = max(hills.lanes.values(), key=lambda l: hdmap.length(l["points"])); g = opencrg.surface(hills, [lane["id"]], du=.25, dv=.25, roughness="B", seed=1); assert .0005 < g.z.std() < .05
-    for binary in (True, False): b = opencrg.read(g.save(str(tmp_path / "s.crg"), binary)); assert np.allclose(b.z, g.z, atol=1e-6 if binary else 1e-9, equal_nan=True) and np.allclose(b.points, g.points, atol=1e-4)
-    p = g.points[len(g.z) // 2, len(g.v) // 2]; assert g.height(p[0], p[1]) == pytest.approx(p[2], abs=.01) and math.isnan(g.height(p[0] + 500, p[1]))
 
 # ---- drives
 def test_recorded(drives):

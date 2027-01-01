@@ -109,14 +109,17 @@ def test_mcp(tmp_path):
     env = {**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(streetloom.__file__)), "STREETLOOM_DATA": str(tmp_path)}
     async def go():
         async with stdio_client(StdioServerParameters(command=sys.executable, args=["-m", "streetloom", "mcp"], env=env)) as (r, w), ClientSession(r, w) as c:
-            await c.initialize(); have = {t.name for t in (await c.list_tools()).tools}; assert {"start", "drive", "look", "describe", "place", "command", "make_dataset", "find_frames", "options", "set_weather", "stop", "what_if", "remember", "go_back", "check_labels", "export_map", "wear_road_paint"} == have
+            await c.initialize(); have = {t.name: t for t in (await c.list_tools()).tools}; assert set(have) == set(streetloom.tools.TOOLS); assert all(t.description for t in have.values()) and have["start_task"].inputSchema["properties"]["cameras"]["enum"] == ["front", "surround", "none"]
             async def call(tool, /, **k): v = await c.call_tool(tool, k); return v, (v.content[0].text if v.content and v.content[0].type == "text" else None)
+            r = await c.read_resource("streetloom://guide"); assert "follow_path" in r.contents[0].text; r = await c.get_prompt("drive_yourself", {"task": "turn_left"}); assert "turn_left" in r.messages[0].content.text
+            v, t = await call("drive", secs=2); assert "did you mean 'seconds'" in t, t
             v, t = await call("drive"); assert getattr(v, "isError", getattr(v, "is_error", False)) and "call start first" in t
             v, t = await call("start", map="region", seed=2, width=320, height=180, vehicles=10, pedestrians=5); assert json.loads(t)["car"]["speed"] >= 0, t
             v, t = await call("place", kind="child", ahead=20, left=3, name="kid"); assert abs(json.loads(t)["ahead"] - 20) < 1.5; v, t = await call("command", who="kid", action="walk", value=2, ahead=20, left=-3); assert json.loads(t)["done"] == "walk"
             v, t = await call("drive", seconds=1); assert json.loads(t)["drove_seconds"] == 1.0 and any(x.get("name") == "kid" and x["left"] < 2.5 for x in json.loads(t)["nearby"]), t
             v, t = await call("remember", name="here"); assert json.loads(t)["all"] == ["here"]; v, before = await call("describe"); v, t = await call("what_if", options={"brake": [-1, 0], "as usual": None}, seconds=1); assert "brake" in t and "as usual" in t; v, t = await call("describe"); assert t == before
             await call("drive", seconds=1); v, t = await call("go_back", name="here"); assert t == before; v, t = await call("go_back", name="there"); assert "no moment" in t
+            v, t = await call("batch", calls=[{"tool": "place", "arguments": {"kind": "bus", "ahead": 30}}, {"tool": "look"}]); assert json.loads(t)["done"] == 2 and v.content[1].type == "image"
             for kind in ("rgb", "semantic", "map"): v, _ = await call("look", kind=kind); assert v.content[0].type == "image" and len(v.content[0].data) > 2000
             v, t = await call("make_dataset", name="d", frames=3); assert json.loads(t)["frames"] == 3; v, t = await call("find_frames", name="d", classes=["car"]); assert "found" in t
             v, t = await call("check_labels", name="d", labels="d"); assert json.loads(t)["classes"]["all"]["recall"] == 1 and not json.loads(t)["mistakes"], t

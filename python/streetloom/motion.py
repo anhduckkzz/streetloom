@@ -35,7 +35,7 @@ class Track:
 class Drive:
     """What happened in one world between two starts: `tracks` (the ego is the first), `times`, `map`, `dt`, `weather`, `scenario`, `seed`, `events` and `clock`, what the clock of the traffic lights showed at the first step."""
     def __init__(self, env, w, number):
-        world = env.world(w); world._stale = True; self.map, self.dt, self.world, self.number, self.clock = env.map, env.dt, w, number, world.time; self.seed, self.weather = env._seeds[w], None; self.scenario = getattr(world, "story", None); self.tracks, self.events, self.times, self._open, self._at, self._now = [], [], [], {}, None, set(); self.hz = 1 / env.dt; self.name = f"drive_{number:05d}"
+        world = env.world(w); world._stale = True; self.map, self.dt, self.world, self.number, self.clock = env.map, env.dt, w, number, world.time; self.seed, self.weather = env._seeds[w], None; self.scenario = getattr(world, "story", None); self.tracks, self.events, self.times, self._open, self._at, self._now = [], [], [], {}, None, set(); self._lamps = {}; self.hz = 1 / env.dt; self.name = f"drive_{number:05d}"
         from . import WEATHER
         sky = int(world._read_about()[6]); self.weather = WEATHER[sky] if sky >= 0 else "own"
     def __repr__(self): return f"<Drive {self.number}: {len(self.times)} steps, {self.seconds:.1f} s, {len(self.tracks)} participants, {self.weather}>"
@@ -45,6 +45,7 @@ class Drive:
         from .dataset import EVENTS
         world._stale = True; a = world.actors.copy(); size, k = world.size, len(self.times); off = np.array(self.map.origin); p = a[:, 2:4] - off
         if self._at is None: self._at = p[0]
+        if world.lights_set: self._lamps[k] = {n: world.light(n) for n in self.map.lights}
         p = p - np.round((p - self._at) / size) * size if self.map.repeats else p; self._at = p[0].copy(); a[:, 2:4] = p; self.times.append(round(k * self.dt, 6))
         for i in np.flatnonzero(a[:, _KIND]):
             t = self._open.get(i); r = a[i]; what = "person" if r[_KIND] == 2 else KINDS[int(r[_TYPE])]
@@ -58,12 +59,12 @@ class Drive:
     def _speeds(self, t):
         if getattr(t, "_v", None) is None: t.__dict__["_v"] = t.velocity(self.dt)
         return t.__dict__["_v"]
-    def color(self, light, step): """What a traffic light shows at a step."""; return self.map.color(light, self.clock + step * self.dt)
+    def color(self, light, step): """What a traffic light shows at a step."""; set_ = self._lamps.get(step); return set_[light] if set_ and light in set_ else self.map.color(light, self.clock + step * self.dt)
     def cut(self, start, stop, hz=None):
         """The part from second `start` to `stop`, at `hz` steps a second."""
         n = max(1, round(1 / self.dt / hz)) if hz else 1
         if hz and abs(n * self.dt * hz - 1) > 1e-6: raise ValueError(f"{hz} steps a second do not go into steps of {self.dt} s")
-        a = round(start / self.dt); steps = np.arange(a, min(round(stop / self.dt), len(self.times)), n); d = object.__new__(Drive); d.__dict__.update(self.__dict__); d.dt = self.dt * n; d.clock = self.clock + a * self.dt; d.times = [round(i * d.dt, 6) for i in range(len(steps))]; d.tracks = []; d.events = [dict(e, time=round(e["time"] - a * self.dt, 6)) for e in self.events if a * self.dt <= e["time"] < stop]; d.name = f"{self.name}_{round(start * 10):05d}"
+        a = round(start / self.dt); steps = np.arange(a, min(round(stop / self.dt), len(self.times)), n); d = object.__new__(Drive); d.__dict__.update(self.__dict__); d._lamps = {(k - a) // n: v for k, v in self._lamps.items() if k >= a and (k - a) % n == 0}; d.dt = self.dt * n; d.clock = self.clock + a * self.dt; d.times = [round(i * d.dt, 6) for i in range(len(steps))]; d.tracks = []; d.events = [dict(e, time=round(e["time"] - a * self.dt, 6)) for e in self.events if a * self.dt <= e["time"] < stop]; d.name = f"{self.name}_{round(start * 10):05d}"
         for t in self.tracks:
             ok = np.isin(t.steps, steps)
             if ok.any() or t.slot == 0: q = Track(t.id, t.slot, t.kind, t.cls, t.size); q.steps = (t.steps[ok] - a) // n; q.states = t.states[ok]; d.tracks.append(q)

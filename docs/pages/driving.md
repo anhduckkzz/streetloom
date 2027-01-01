@@ -16,6 +16,27 @@ Actions may be a list, a numpy array or a tensor of shape `(worlds, 2)`. One row
 
 `env.step()` without an action lets it drive: it follows the route, keeps to the rules and reacts to others. It is a good partner for collecting data and a baseline to beat. It is not perfect, and some [scenarios](scenarios) are made so that nobody can avoid them.
 
+You can tell it how to drive, for each world:
+
+```python
+import streetloom
+
+env = streetloom.make(cameras=None, device="cpu")
+env.reset(seed=0)
+me = env.world(0).ego
+me.tune(max_speed=8, gap=2, change_lanes=False)      # the settings of Car.tune, except offset
+me.brake(4)                                          # to a stand at 4 m/s²
+for _ in range(60): env.step()
+me.go_on()
+env.close()
+```
+
+`me.change_lane(1)` moves to the left as soon as there is room, and `me.drive_to(x, y)` sets a destination. The `ignore_` settings are yes or no here. They end when the world starts again, and your own actions take no notice of them.
+
+With points instead of pedals, `streetloom.pilot.track` gives the actions, see [Levels of driving](agents#levels-of-driving).
+
+`me.reverse = True` changes into reverse while the car stands: throttle below 0 then drives backwards, up to 4 m/s, and above 0 brakes.
+
 ## Tyres
 
 When you drive, the car is worked out 500 times a second:

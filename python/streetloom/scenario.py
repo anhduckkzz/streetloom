@@ -23,8 +23,9 @@ KINDS = ("sedan", "coupe", "hatch", "wagon", "suv", "mini", "taxi", "pickup", "v
          "cyclist", "cyclist_woman", "cyclist_child")   # the last three are people on bicycles
 ADULTS = 8   # `type` of a person: from this number on they are children
 FIELDS = ("kind", "id", "x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "length", "width", "height", "type", "lamps", "state", "lane", "s", "lateral", "extra")
+LIGHT_COLORS = ("green", "yellow", "red")
 BRAKE_LAMP, LEFT_LAMP, RIGHT_LAMP = 1, 2, 4; PLACED, OFF_LANE, WRECK, CHANGING, FALLEN = 1, 2, 4, 8, 16
-_PLACE, _AHEAD, _HIDE, _RELEASE, _WILL, _LANE, _SPEED, _POSE, _PERSON, _WALK, _ROUTE, _PATCH, _CLEAR, _TIME, _LOOK, _FALL, _GROUND = range(17)
+_PLACE, _AHEAD, _HIDE, _RELEASE, _WILL, _LANE, _SPEED, _POSE, _PERSON, _WALK, _ROUTE, _PATCH, _CLEAR, _TIME, _LOOK, _FALL, _GROUND, _LIGHT, _GEAR = range(19)
 _WILLS = dict(max_speed=0, braking=1, gap=2, room=3, offset=4, ignore_lights=5, ignore_signs=6, ignore_cars=7, ignore_people=8, change_lanes=9, briskness=10)
 
 class Actor:
@@ -57,6 +58,18 @@ class Ego(Actor):
     def place(self, x, y, yaw, speed=0.): return self._order(_POSE, x, y, yaw, speed)
     def drive_to(self, x, y): """Plans the route to a place. The autopilot follows it, and so does the route in the observations."""; return self._order(_ROUTE, x, y)
     def set_speed(self, v): return self._order(_SPEED, v)
+    def tune(self, **k):
+        """How the built-in driver drives the ego, as `Car.tune`, until the world starts again. The ignore_ settings are yes or no, and there is no offset. Your own actions take no notice of it."""
+        return Car.tune(self, **k)
+    def brake(self, hard=6., to=0.): """The built-in driver slows down at `hard` m/s² to the speed `to` and keeps it."""; return Car.brake(self, hard, to)
+    def go_on(self): return Car.go_on(self)
+    def change_lane(self, to, warn=0.): """The built-in driver moves to the lane on the left (1) or right (-1) as soon as there is room. It forgets where `drive_to` was leading."""; return self._order(_LANE, to, 1. - warn)
+    @property
+    def reverse(self): """Whether the ego is in reverse gear: then throttle below 0 drives it backwards, up to 4 m/s, and above 0 brakes. To be set while it stands; needs tyres=True. The built-in driver never uses it."""; return bool(self.world._ask(_GEAR, None))
+    @reverse.setter
+    def reverse(self, on):
+        if on and not getattr(self.world.env, "_made", {}).get("tyres", True): raise ValueError("reverse needs tyres=True")
+        self._order(_GEAR, 1 if on else 0)
 
 class Car(Actor):
     def tune(self, **k):
@@ -113,6 +126,33 @@ class World:
         c = self._new(Car, _AHEAD, 0, ahead, lane, speed, self._kind(kind)) if at is None else self._new(Car, _PLACE, 0, *at, speed, self._kind(kind), yaw); return c.tune(**tune) if tune else c
     def person(self, start, to=None, pace=0., who=None): """Someone who walks from `start` to `to`. With pace 0 they stand until `walk` is called. `who`: "adult", "child" or the number of a character."""; return self._new(Person, _PERSON, 0, *start, *(to or start), pace, {"adult": -1, "child": -2}.get(who, who))
     def slippery(self, at, radius=5., grip=.15): """A round patch with its own grip: 1 dry asphalt, 0.7 wet, 0.3 snow, 0.1 ice. Needs tyres=True."""; self.env.order(self.index, _PATCH, 0, *at, radius, grip)
+    def _ask(self, what, *v): """An order that changes nothing, so a recording need not know."""; return getattr(self.env, "_query", self.env.order)(self.index, what, 0, *v)
+    def _lamp(self, number):
+        m = self.env.map; l = m.lights.get(number) or next((v for v in m.lights.values() if v["arm"] == number), None)
+        if l is None: raise ValueError(f"there is no traffic light {number}")
+        return l
+    def light(self, number): """green, yellow or red: what a traffic light shows now, by its number in `env.map.lights` or in the boxes."""; l = self._lamp(number); return LIGHT_COLORS[self._ask(_LIGHT, l["junction"], l["phase"], None)]
+    def set_light(self, number, color, others=True):
+        """Sets a traffic light to "green", "yellow" or "red", and with it all that change together with it; None: by the clock again. It stays so until the world starts again. `others`: those of the crossing roads turn red for a green
+        light, and follow the clock again with None."""
+        if color is not None and color not in LIGHT_COLORS: raise ValueError(f"a light is {', '.join(LIGHT_COLORS)} or None")
+        l = self._lamp(number); j = self.env.map.junctions[l["junction"]]
+        for p in range(j["phases"]):
+            if p == l["phase"]: self.env.order(self.index, _LIGHT, 0, j["id"], p, -1 if color is None else LIGHT_COLORS.index(color))
+            elif others and color in (None, "green"): self.env.order(self.index, _LIGHT, 0, j["id"], p, -1 if color is None else 2)
+        self._stale = True
+    @property
+    def lights_set(self): """How many groups of traffic lights do not follow the clock."""; return self._ask(_LIGHT, -1, -1)
+    def light_ahead(self):
+        """Number of the traffic light that the ego comes to next, as in `env.map.lights`, or None if the next junction has none."""
+        m = self.env.map; e = self.ego; lane = m.lanes.get(int(e.lane))
+        for _ in range(6):
+            if lane is None or lane["junction"] is not None and lane["id"] != int(e.lane): return None
+            own = [n for n in m.lights_of(lane["id"]) if n in m.lights] if lane["junction"] is None else []
+            if own: return min(own, key=lambda n: float(np.hypot(*m._wrap(np.asarray(m.lights[n]["point"][:2]) - (e.x, e.y)))))
+            if not lane["next"] or lane["junction"] is None and any(m.lanes[n]["junction"] is not None for n in lane["next"]): return None
+            lane = m.lanes[lane["next"][0]]
+        return None
     def clear(self, cars=True, people=True): """Removes everybody."""; self.env.order(self.index, _CLEAR, 0, (1 if cars else 0) + (2 if people else 0)); self._stale = True
     def when(self, condition, action, again=False): """Before each step `condition(world)` is asked; when it holds, `action()` is called, once unless `again`."""; self._triggers.append((condition, action, again))
 

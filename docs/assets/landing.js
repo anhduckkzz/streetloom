@@ -8,8 +8,10 @@ addEventListener("error",function(e){var v=e.target;if(v.tagName==="VIDEO"&&/_wi
 function play(v){if(!v.getAttribute("src")&&v.dataset.film)v.src=reel(v.dataset.film);var p=v.play();if(p)p.catch(function(){})}
 /* the artifact viewer blocks downloads from the page itself, so there the files come from the website */
 if(/claude/.test(location.hostname))all(".take").forEach(function(a){a.href="https://anhduckkzz.github.io/streetloom/"+a.getAttribute("href");a.target="_blank";a.rel="noopener"});
+/* the session of an agent: each call shows what the city looked like after it */
+(function(){var b=all(".talk button"),p=all(".seen img");b.forEach(function(x,i){x.onclick=function(){b.forEach(function(y,k){y.setAttribute("aria-pressed",k===i);p[k].classList.toggle("now",k===i)})}})})();
 /* the bar at the top turns to paper once the film is behind it */
-var bar=$(".top"),paper=[".sheet",".atlas",".seat",".formats",".whatif",".build",".speed"].map(function(s){return $(s)});
+var bar=$(".top"),paper=[".sheet",".agent",".atlas",".seat",".formats",".whatif",".build",".speed"].map(function(s){return $(s)});
 var night=[".rig",".scenes",".ways-in",".install"].map(function(s){return $(s)});
 function under(e){var r=e.getBoundingClientRect();return r.top<66&&r.bottom>66}
 function top(){bar.classList.toggle("paper",paper.some(under));bar.classList.toggle("night",night.some(under)||$(".rig").getBoundingClientRect().top<130&&$(".rig").getBoundingClientRect().top>0);}

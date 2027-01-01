@@ -134,7 +134,58 @@ def motion(a):
     with make(worlds=a.worlds, cameras=None, device="cpu", map=a.map, scenario=story, vehicles=a.vehicles, pedestrians=a.pedestrians) as env: d = mo.record(env, a.seconds, seed=a.seed)
     print(f"{mo.save(d, a.folder, a.format, stride=a.stride)} scenarios in {a.folder}")
 def serve(a): from . import remote; remote.serve(a.host, a.port, a.token, a.most)
-def mcp(a): from . import mcp_server; mcp_server.main(a.http, a.port)
+def mcp(a): from . import mcp_server; mcp_server.main(a.http, a.port, a.groups)
+def api(a):
+    from .http_api import Server
+    s = Server(host=a.host, port=a.port, token=a.token, most=a.most, groups=a.groups); print(f"{s.url}  description: {s.url}/openapi.json", flush=True)
+    try: s.run()
+    except KeyboardInterrupt: pass
+    finally: s.http.server_close()
+def tools(a):
+    import json
+    from . import plugins
+    from .tools import GROUPS, TOOLS, chosen, schemas
+    plugins.load()
+    if a.format: print(json.dumps(schemas(a.format, a.groups, a.names), indent=1)); return
+    for n in a.names:
+        if n not in TOOLS: raise ValueError(plugins.unknown("tool", n, TOOLS))
+    if a.names:
+        for t in chosen(a.groups, a.names): print(f"{t.name}: {t.about}"); [print(f"  {k}{'' if k in t.schema.get('required', ()) else ' (optional)'}: {v.get('description') or ''}{' one of ' + ', '.join(map(str, v['enum'])) if 'enum' in v else ''}".rstrip(": ")) for k, v in t.schema["properties"].items()]
+        return
+    for g in dict.fromkeys(t.group for t in chosen(a.groups)): print(f"{g}: {GROUPS.get(g, '')}"); [print(f"  {t.name:<16} {t.about.split('. ')[0].rstrip('.')}") for t in chosen([g])]
+def call(a):
+    """One tool of a running `streetloom api`, or a file of calls in a world of its own."""
+    import base64, json
+    from .http_api import Client
+    from .tools import TOOLS, Session, to_json
+    def given(name, rows):
+        out = {}
+        for r in rows:
+            k, eq, v = r.partition("=")
+            if not eq: raise ValueError(f"{r}: write arguments as name=value")
+            text = name in TOOLS and TOOLS[name].schema["properties"].get(k, {}).get("type") in ("string", ["string", "null"])
+            try: out[k] = v if text else json.loads(v)
+            except ValueError: out[k] = v
+        return out
+    def show(r):
+        if isinstance(r, dict) and r.get("type") == "image":
+            with open(a.out, "wb") as f: f.write(base64.b64decode(r["data"]))
+            r = dict(picture=a.out, width=r.get("width"), height=r.get("height"))
+        print(r if isinstance(r, str) else json.dumps(to_json(r), indent=1))
+    if bool(a.tool) == bool(a.file): raise ValueError("give the name of a tool, or --file with calls")
+    if a.tool: show(Client(a.url, a.token, a.session).call(a.tool, given(a.tool, a.arguments))); return
+    with open(a.file, encoding="utf8") as f: calls = json.load(f)
+    with Session() as s: r = to_json(s.batch(calls["calls"] if isinstance(calls, dict) else calls)); [show(x.get("result", x.get("error"))) for x in r["results"]]; return 0 if r["done"] == len(r["results"]) and not r["left_out"] else 1
+def task(a):
+    from . import tasks
+    r = tasks.evaluate(_policy(a.policy), None if a.names == ["all"] else a.names, a.seeds, _policy(a.agent), say=print, weather=a.weather, **({"cameras": a.cameras} if a.cameras else {}), **({"map": a.map} if a.map else {})); print(r)
+    if a.out: r.save(a.out); print(a.out)
+def skills(a):
+    from . import skills as k
+    if a.do_ == "list": [print(f"{n}: {k.about(n)}") for n in k.names()]
+    elif not a.what: raise ValueError("name the guide to show" if a.do_ == "show" else "name the folder, such as .claude/skills")
+    elif a.do_ == "show": print(k.read(a.what))
+    else: new = k.install(a.what, a.replace); print("\n".join(new) if new else "all there already; --replace writes them again")
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -158,7 +209,12 @@ def main(argv=None):
     s.add_parser("check", help="compare labels that others made with the truth (streetloom check --help)")
     s.add_parser("dataset", help="make a dataset, or search in one (streetloom dataset make --help)")
     q = add(serve, "let programs on other machines drive (see streetloom.connect)"); q.add_argument("--host", default="127.0.0.1"); q.add_argument("--port", type=int, default=7077); q.add_argument("--token", help="or in the environment variable STREETLOOM_TOKEN"); q.add_argument("--most", type=int, default=4, help="how many may be connected at once")
-    q = add(mcp, "serve the simulator to AI assistants over the Model Context Protocol"); q.add_argument("--http", action="store_true", help="over HTTP on this machine instead of standard input and output"); q.add_argument("--port", type=int, default=7078)
+    q = add(mcp, "serve the simulator to AI assistants over the Model Context Protocol"); q.add_argument("--http", action="store_true", help="over HTTP on this machine instead of standard input and output"); q.add_argument("--port", type=int, default=7078); q.add_argument("--groups", nargs="+", metavar="GROUP", help="only these groups of tools, see streetloom tools")
+    q = add(api, "serve the tools over HTTP, with an OpenAPI description"); q.add_argument("--host", default="127.0.0.1"); q.add_argument("--port", type=int, default=7079); q.add_argument("--token", help="or in the environment variable STREETLOOM_TOKEN"); q.add_argument("--most", type=int, default=4, help="how many sessions may be open at once"); q.add_argument("--groups", nargs="+", metavar="GROUP", help="only these groups of tools")
+    q = add(tools, "list the tools for agents, or print their schemas for a language model"); q.add_argument("names", nargs="*", help="show these in full"); q.add_argument("--format", choices=("anthropic", "openai", "openai-responses", "mcp"), help="JSON for this interface"); q.add_argument("--groups", nargs="+", metavar="GROUP")
+    q = add(call, "call a tool of a running streetloom api, or run a file of calls"); q.add_argument("tool", nargs="?"); q.add_argument("arguments", nargs="*", metavar="NAME=VALUE"); q.add_argument("--file", help="calls as JSON, as the tool history writes them; needs no server"); q.add_argument("--url", default=os.environ.get("STREETLOOM_URL", "http://127.0.0.1:7079")); q.add_argument("--token"); q.add_argument("--session", default="", help="a name for a world of your own"); q.add_argument("--out", default="look.jpg", help="where a picture goes")
+    q = add(task, "try a driver or an agent on tasks with a goal and a score"); q.add_argument("names", nargs="+", help="all, or names"); q.add_argument("--policy", metavar="MODULE:FUNCTION", help="called with the observations, returns throttle and steering; without it the built-in driver is tried"); q.add_argument("--agent", metavar="MODULE:FUNCTION", help="called once for each try with a session, uses its tools"); q.add_argument("--seeds", type=int, default=3); q.add_argument("--weather", default="clear"); q.add_argument("--map"); q.add_argument("--cameras", choices=("front", "surround"), help="pictures for the policy"); q.add_argument("--out", help="write the results as .json")
+    q = add(skills, "guides for AI coding agents"); q.add_argument("do_", nargs="?", default="list", choices=("list", "show", "install"), metavar="list|show|install"); q.add_argument("what", nargs="?", help="a name, or the folder to install into"); q.add_argument("--replace", action="store_true")
     a = p.parse_args(argv)
     try: return a.f(a) or 0
     except (ValueError, TypeError, OSError, RuntimeError, ImportError) as e: print(f"streetloom: {e}", file=sys.stderr); return 1

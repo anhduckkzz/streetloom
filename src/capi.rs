@@ -30,6 +30,8 @@ unsafe fn slice<'a, T>(p: *const T, n: usize) -> &'a [T] { std::slice::from_raw_
 #[no_mangle] pub unsafe extern "C" fn ls_worn(e: *mut Engine, world: u32, v: f32) -> i32 { guard(-1, || { let e = &mut *e; e.weather.get_mut(world as usize).ok_or("no such world")?.worn = v.clamp(0.0, 1.0); Ok(0) }) }
 /// Puts the first camera of the first world anywhere in the world: x, y, z in metres, yaw and pitch in radians. Null: back on the car.
 #[no_mangle] pub unsafe extern "C" fn ls_watch(e: *mut Engine, v: *const f64) -> i32 { guard(-1, || { (*e).watch = if v.is_null() { None } else { let v = slice(v, 5); Some(([v[0], v[1], v[2]], v[3], v[4])) }; Ok(0) }) }
+/// Whether cameras see the ego from the next picture on.
+#[no_mangle] pub unsafe extern "C" fn ls_show_ego(e: *mut Engine, on: u32) -> i32 { guard(-1, || { if let Some(r) = (*e).renderer() { r.show_ego.set(on != 0) } Ok(0) }) }
 /// Moves every world by one time step. `actions`: (acceleration, steering) per world in [-1, 1], or null for the autopilot; not a number: the autopilot of that world.
 #[no_mangle] pub unsafe extern "C" fn ls_step(e: *mut Engine, actions: *const f32) -> i32 { guard(-1, || { let e = &mut *e; let n = e.weather.len() * 2; e.step(if actions.is_null() { None } else { Some(slice(actions, n)) }); Ok(0) }) }
 /// Keeps the present of a world and gives its number, above 0, or -1.

@@ -188,6 +188,7 @@ class Dataset:
                 things.append(dict(id=int(b[0]), cls=self.classes[kind], box=_r(b[2:6], 1), full=_r(full, 1), pixels=int(b[6]), visibility=round(min(1., b[6] / (_FILL[kind] * space)), 2), center=_r(b[11:14]), size=_r(b[14:17]), yaw=round(b[17], 4), speed=round(b[18], 2), distance=round(b[19], 2)))
                 if kind in (7, 8):
                     t = things[-1]; what = e.map.shows(t["id"], g.yaw + math.atan2(t["center"][1] - k["y"], t["center"][0] - k["x"]), clock)
+                    if what and kind == 7 and world.lights_set: what = world.light(t["id"])
                     if what: t["color" if kind == 7 else "type"] = what
                 if kind in (12, 18, 19): self._more(things, who, int(b[0]) - first, kind, ids, sem)
             cams.append(dict(label=self.labels[c], file=file, width=W, height=H, lens=k["lens"], K=self._K[c], distortion=k["k"], place=[k["x"], k["y"], k["z"]], rotation=np.round(self._R[c], 7).tolist(), objects=things)); pictures.append(rgb); seen.append((file, rgb, W, H, things, ids, sem))

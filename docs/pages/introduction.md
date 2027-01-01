@@ -16,11 +16,13 @@ obs["rgb"].shape                                                     # (1, 1, 72
 
 ## Ways to connect
 
-The same simulator, with the same names for maps, weather and scenarios, can be reached in five ways.
+The same simulator, with the same names for maps, weather and scenarios, can be reached in many ways. None of them is a side door: a person at a keyboard is one more user.
 
 ::: cards
 - [Python](python) `make`, `reset`, `step`. Tensors stay on the GPU. The full interface.
-- [MCP](mcp) Seventeen tools for AI assistants: start a world, drive, look, place a child behind a van, write a dataset.
+- [Agents and function calling](agents) Every ability as a function with a schema, for language models and planners: from "turn left" down to the pedals.
+- [MCP](mcp) The same functions for AI assistants: start a world, drive, look, place a child behind a van, write a dataset.
+- [HTTP API](http-api) The same functions for any language, described by OpenAPI.
 - [Command line](cli) Pictures, videos and datasets without writing code.
 - [Configuration files](configuration) A whole run in one TOML file that you can keep and compare.
 - [Remote](remote) The GPU in one machine, your program in another.
@@ -38,8 +40,9 @@ The same simulator, with the same names for maps, weather and scenarios, can be 
 | World | OpenDRIVE and OpenStreetMap roads, traffic, people, ten kinds of weather, 18 dangerous situations |
 | Datasets | COCO, YOLO, KITTI, nuScenes, Cityscapes, BDD100K, CULane and [many more](labels), video, and questions with answers for vision-language models |
 | Maps | the [HD map](hd-maps) as data, as Lanelet2, OpenDRIVE or GeoJSON, and as a surveyed point cloud |
-| Standards | [OpenDRIVE, OpenSCENARIO, OpenLABEL, OpenCRG, OSI](standards) |
+| Standards | [OpenDRIVE, OpenSCENARIO, OpenLABEL, OSI](standards) |
 | Networks | datasets for PyTorch, and networks in ONNX, TensorRT, OpenVINO and TorchScript |
+| Agents | [tasks with a goal and a score](tasks), events that name who was hit, lights and traffic that obey calls |
 | Tests | a moment continued in several ways, and a search for the situations in which your driver crashes |
 
 ## What it is careful about

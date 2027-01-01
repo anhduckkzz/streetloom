@@ -5,7 +5,7 @@
 # Streetloom
 
 **A whole city on one graphics card.**<br>
-An open-source driving simulator for people who train and test self-driving software.
+An open-source driving simulator that programs operate: policies, planners, pipelines and AI agents.
 
 [**Website**](https://anhduckkzz.github.io/streetloom/) &nbsp;|&nbsp; [**Documentation**](https://anhduckkzz.github.io/streetloom/docs/introduction.html) &nbsp;|&nbsp; [**Quickstart**](https://anhduckkzz.github.io/streetloom/docs/quickstart.html) &nbsp;|&nbsp; [**Download**](https://github.com/anhduckkzz/streetloom/releases/latest)
 
@@ -15,7 +15,7 @@ An open-source driving simulator for people who train and test self-driving soft
 
 <p align="center"><i>One drive, repeated exactly. Only the weather changes. Rendered live with the default settings.</i></p>
 
-Streetloom is a Python package with an engine in Rust and Vulkan. You call `make`, `reset` and `step`, and get camera pictures, LiDAR, radar, labels and vectors, already on the GPU. It is built for programs first: policies that learn, pipelines that collect data, AI assistants that ask what happens next. A window for people is there too.
+Streetloom is a Python package with an engine in Rust and Vulkan. You call `make`, `reset` and `step`, and get camera pictures, LiDAR, radar, labels and vectors, already on the GPU. It is built for programs: policies that learn, pipelines that collect data, AI agents that act. Everything it can do is a function with a schema, in Python, over MCP and over HTTP.
 
 ## What comes out
 
@@ -30,7 +30,7 @@ Streetloom is a Python package with an engine in Rust and Vulkan. You call `make
 | **Known cars** | the sensor sets of nuPlan, Argoverse 2, Waymo, nuScenes, KITTI-360, PandaSet and others: `make(rig="nuscenes")` |
 | **Labels** | [some thirty formats](https://anhduckkzz.github.io/streetloom/docs/labels.html), such as COCO, YOLO, KITTI, nuScenes, Cityscapes, BDD100K and CULane; video, and questions with answers for vision-language models |
 | **Maps** | [lanes, topology, paint, lights and signs as data](https://anhduckkzz.github.io/streetloom/docs/hd-maps.html), as Lanelet2, OpenDRIVE and GeoJSON, and as a point cloud |
-| **Standards** | [OpenSCENARIO in and out, OpenLABEL, OSI, OpenCRG](https://anhduckkzz.github.io/streetloom/docs/standards.html) |
+| **Standards** | [OpenSCENARIO in and out, OpenLABEL, OSI](https://anhduckkzz.github.io/streetloom/docs/standards.html) |
 
 The picture comes in three qualities with the same labels: `fast` is the default, `light` takes about 40 % less time, `photo` follows light over several surfaces. The car you drive stands on four springs, and its wheels turn, lock and spin [on their own](https://anhduckkzz.github.io/streetloom/docs/driving.html#tyres).
 
@@ -70,6 +70,23 @@ streetloom render street.jpg --map region --weather sunset
 streetloom dataset make out --frames 200 --formats coco,yolo --scenario all
 ```
 
+## Let an agent drive
+
+```sh
+claude mcp add streetloom -- streetloom mcp      # an assistant gets the simulator as tools
+streetloom api                                   # the same tools over HTTP, with an OpenAPI description
+```
+
+```python
+s = streetloom.tools.Session()                   # or in Python, by method or by name
+s.start(map="region", seed=4)
+s.place("bus", ahead=40, name="bus")
+s.call("drive", {"seconds": 6, "until": ["crash"]})     # what happened, who was hit, and the new situation
+tools = streetloom.tools.schemas("anthropic")    # the list for a language model; "openai" too
+```
+
+Time stands still while the agent thinks. It can say "turn left", change the manner of the built-in driver, hand over a path as points, or work the pedals. It can set traffic lights, place people and vehicles, go back in time, and be judged on [tasks with a score](https://anhduckkzz.github.io/streetloom/docs/tasks.html). Read [Agents and function calling](https://anhduckkzz.github.io/streetloom/docs/agents.html).
+
 ## Stop time and try all the ways it could go
 
 ```python
@@ -93,7 +110,9 @@ Every option starts from the same moment, with the same traffic and all sensors,
 | Make the dataset you could not collect | [Datasets](https://anhduckkzz.github.io/streetloom/docs/datasets.html) |
 | Test how well an annotation team works | [Check labels](https://anhduckkzz.github.io/streetloom/docs/check-labels.html) |
 | Run a detector on the live pictures, in ONNX, TensorRT, OpenVINO or PyTorch | [Models](https://anhduckkzz.github.io/streetloom/docs/models.html), `examples/yolo.py` |
-| Let an AI assistant drive: `claude mcp add streetloom -- streetloom mcp` | [MCP](https://anhduckkzz.github.io/streetloom/docs/mcp.html) |
+| Give an AI assistant a city to act in | [MCP](https://anhduckkzz.github.io/streetloom/docs/mcp.html) |
+| Build an agent with function calling | [Agents](https://anhduckkzz.github.io/streetloom/docs/agents.html), `examples/agent.py` |
+| Call it from any language | [HTTP API](https://anhduckkzz.github.io/streetloom/docs/http-api.html) |
 | Keep the GPU in one machine and your program in another | [Remote](https://anhduckkzz.github.io/streetloom/docs/remote.html) |
 | Add scenarios, rewards, sensors and networks by name | [Plugins](https://anhduckkzz.github.io/streetloom/docs/plugins.html) |
 
@@ -115,19 +134,20 @@ The city is larger than that. Only the parts of textures that a camera sees are 
 
 It is a rendered world, and networks notice. [Limits](https://anhduckkzz.github.io/streetloom/docs/limits.html) lists what is simplified or missing; read it before you rely on a result.
 
-## Drive it yourself
+## A window for people
 
-On Windows, take `streetloom.exe` and the five city files from the [release page](https://github.com/anhduckkzz/streetloom/releases/latest), put the city files into a folder called `assets` beside the program, and double-click it. No Python needed. The autopilot drives; W A S D or the arrow keys take over, P gives the car back, H lists the keys. Drop an OpenDRIVE file on the window to drive on it. The picture has the pixels of your screen, up to 4K; F11 is full screen.
+To look around a map yourself: on Windows, take `streetloom.exe` and the five city files from the [release page](https://github.com/anhduckkzz/streetloom/releases/latest), put the city files into a folder called `assets` beside the program, and double-click it. No Python needed. The autopilot drives; W A S D or the arrow keys take over, P gives the car back, H lists the keys. Drop an OpenDRIVE file on the window to drive on it. The picture has the pixels of your screen, up to 4K; F11 is full screen.
 
 ## In this repository
 
 | Folder | Contents |
 |---|---|
 | `src`, `shaders` | the engine: simulation, renderer, sensors, live window |
-| `python/streetloom` | the package, with command line, MCP server and dataset writers |
+| `python/streetloom` | the package, with the tools for agents, MCP and HTTP servers, command line and dataset writers |
 | `docs` | documentation as Markdown and the website; `python docs/build.py` builds both (needs `markdown` and `pygments`) |
 | `examples`, `notebooks` | a driver, training, failure search, perception networks; Colab and Kaggle |
 | `maps`, `tools` | the maps that come along, and how maps and city data are made |
+| `AGENTS.md` | for AI coding agents that use or change this repository |
 | `tests` | `pytest tests` and `cargo test --release` |
 
 ## Versions

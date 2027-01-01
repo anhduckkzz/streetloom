@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "streetloom"
-version = "3.1.0"
+version = "3.2.0"
 description = "Driving simulator that needs little video memory, for reinforcement learning, planning, perception and AI agents"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -32,7 +32,7 @@ package-dir = {"" = "python"}
 packages = ["streetloom"]
 
 [tool.setuptools.package-data]
-streetloom = ["maps/*.xodr", "*.dll", "*.so"]
+streetloom = ["maps/*.xodr", "skill_files/*/SKILL.md", "*.dll", "*.so"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

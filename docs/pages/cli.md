@@ -16,6 +16,9 @@ streetloom map city city.osm                                    # the HD map as 
 streetloom motion drives --format waymo --worlds 32             # drives for motion forecasting
 streetloom check out their_labels.json                          # how good labels are
 streetloom export natural natural.engine --half                 # a network for TensorRT
+streetloom tools                                                # functions for agents, and --format for a language model
+streetloom task all --policy my_driver:policy --seeds 5         # goals and a score
+streetloom api                                                  # the functions over HTTP
 streetloom init run.toml && streetloom run run.toml --set env.weather=rain
 ```
 

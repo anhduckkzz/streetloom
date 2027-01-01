@@ -62,6 +62,8 @@ The address is then `http://127.0.0.1:7078/mcp`. It can only be reached from the
 If the program cannot find `streetloom`, give the full path of the command. `where streetloom` on Windows and `which streetloom` elsewhere print it. With a virtual environment, that is the one in its `Scripts` or `bin` folder.
 :::
 
+Every tool costs some of the assistant's context. `streetloom mcp --groups world time see` offers only some [groups](agents#all-tools).
+
 ## Things to ask for
 
 - "Start the region map at sunset and drive for ten seconds. Describe what you pass."
@@ -69,7 +71,9 @@ If the program cannot find `streetloom`, give the full path of the command. `whe
 - "Compare how far the camera sees a pedestrian in clear weather and in thick fog."
 - "Drive until something surprising happens, then compare braking, swerving left and swerving right from that moment."
 - "Make a dataset of 300 frames with children running into the road, in YOLO format, and show me five of the nearest."
-- "Drive yourself: look, decide on throttle and steering, and try to reach the next junction."
+- "Start the task turn_left and drive it yourself. What is your score?"
+- "Turn every light ahead of us red and see whether anybody runs it."
+- "Where does the built-in driver crash most often, and what would have helped?"
 
 ## How a session goes
 
@@ -85,11 +89,35 @@ drive(seconds=2, throttle=0.2, steering=0.0)
 describe(nearest=5)
 ```
 
+Assistants can also give the car a destination with `go_to`, a path with `follow_path`, or several calls at once with `batch`. [Agents and function calling](agents) explains the levels of driving and the events.
+
 ![What look returned after such a session.](mcp_bus.webp)
 
-## Tools
+## Tools, resources and prompts
 
-::: auto tools
+The tools are [those of every other way in](agents#all-tools), with the same names and arguments. Those that change nothing are marked as read-only, so a program can allow them without asking.
+
+| Resource | |
+|---|---|
+| `streetloom://guide` | how to work with the tools |
+| `streetloom://skills/{name}` | guides for testing a driver, datasets, scenarios and Python |
+| `streetloom://options` | all names to choose from |
+| `streetloom://situation` | the running world as numbers |
+
+The prompts `explore`, `test_driver` and `drive_yourself` are ready-made requests to begin with.
+
+## Join a running program
+
+An assistant can work in a simulator that your program has made, and see and change what your code sees.
+
+```python notest
+import streetloom
+
+env = streetloom.make(map="region", cameras="front", device="cpu", auto_reset=False)
+env.reset(seed=1)
+session = streetloom.tools.Session(env)
+streetloom.mcp_server.build(session).run(transport="streamable-http")
+```
 
 ## What it may do
 

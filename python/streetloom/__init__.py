@@ -35,7 +35,7 @@ from . import control, rigs, voxel
 from .control import draw_lanes, edges, lane_plan
 from .rigs import RIGS, rig
 
-__version__ = "3.1.0"
+__version__ = "3.2.0"
 WEATHER = ("clear", "morning", "cloudy", "sunset", "mist", "night", "rain", "night_rain", "after_rain", "storm")
 EGO = ("x", "y", "yaw", "speed", "acceleration", "steer", "lateral", "heading_error", "speed_limit", "light", "stop_distance", "progress", "yaw_rate", "side_speed", "grip")  # light: 0 none, 1 green, 2 yellow, 3 red
 ROUTE, OBJECTS = 20, (32, 8)  # shapes in one world: points of the route, objects
@@ -87,7 +87,7 @@ class _Info(C.Structure): _fields_ = [("uuid", C.c_ubyte * 16), ("name", C.c_cha
 def _library():
     from .assets import library
     l = C.CDLL(library()); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 4; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None
-    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_wheels=[C.c_uint, C.c_void_p], ls_watch=[C.c_void_p], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
+    for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_wheels=[C.c_uint, C.c_void_p], ls_watch=[C.c_void_p], ls_show_ego=[C.c_uint], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
     l.ls_map.restype = C.c_longlong
     return l
 
@@ -135,7 +135,7 @@ class Env(Branching):
     def __init__(self, worlds=1, cameras="surround", width=1280, height=720, antialias=True, vehicles=60, pedestrians=60, lidar=None, radar=None, device="cuda", weather="clear", tiles=8, map_seed=1, dt=.05, max_steps=2000, auto_reset=True, shadows=True, shadow_resolution=2048, sun_shadows="auto", ambient_occlusion=True, indirect_light=True, view_distance=480., lod_pixels=.7, pack=None, reward=None, validate=False, vram_budget=None, full_textures=False, outputs=("rgb", "depth", "semantic", "instance"), map=None, tyres=True, scenario=None, max_boxes=64, voxels=None, neural=None, sensors=None, quality="fast", passes=128, look=None, cyclists=.07, motorbikes=.06, own_car=False, worn_paint=0., driver_aids=True):
         from .assets import find_map; map = find_map(map)
         self._made = {k: v for k, v in locals().items() if k not in ("self", "reward", "scenario", "neural", "sensors", "find_map")}
-        from . import plugins; self.scenario = plugins._scenario(scenario); reward = plugins._reward(reward); self._sensors = plugins._sensors(sensors); self._samples = {}; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
+        from . import plugins; self.scenario = plugins._scenario(scenario); self.own_car = bool(own_car); reward = plugins._reward(reward); self._sensors = plugins._sensors(sensors); self._samples = {}; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
         self._h = None; self._lib = _library(); cams = {"surround": SURROUND, "front": FRONT, None: []}.get(cameras, cameras) if cameras is None or isinstance(cameras, str) else cameras
         if isinstance(cams, str): raise ValueError(f"unknown camera set {cams!r}")
         if device not in ("cuda", "cpu"): raise ValueError("device must be 'cuda' or 'cpu'")
@@ -218,6 +218,9 @@ class Env(Branching):
         if at is None: turn = np.radians([yaw, pitch])
         else: d = np.asarray(at, np.float64) - p; turn = np.array([np.arctan2(d[1], d[0]), np.arctan2(d[2], np.hypot(d[0], d[1]))])
         self._ok(self._lib.ls_watch(self._h, np.array([*p, *turn], np.float64).ctypes.data))
+    def show_own_car(self, on=True):
+        """Whether cameras see the car that is driven, from the next picture on. Starts as `own_car` says. Switch it on for views from outside after `fly_to`, and off again for cameras in the car."""
+        self._ok(self._lib.ls_show_ego(self._h, int(on)))
     def look(self):
         """Takes the pictures of the present again, without moving time: after `fly_to` or a change of the weather."""
         return self._look()
@@ -244,9 +247,11 @@ class Env(Branching):
         if self._tape: self._tape.note(*event)
     def order(self, world, what, actor=0, *numbers):
         """The lowest level of control, used by streetloom.scenario. `what`: see src/sim/orders.rs. Returns the actor's number."""
+        k = self._query(world, what, actor, *numbers); self._note("O", world, what, actor, np.array([np.nan if n is None else n for n in numbers], np.float64)); return k
+    def _query(self, world, what, actor=0, *numbers):
         v = np.array([np.nan if n is None else n for n in numbers], np.float64); k = self._lib.ls_order(self._h, world, what, actor, v.ctypes.data, len(v))
         if k < 0: raise ValueError(self._lib.ls_error().decode())
-        self._note("O", world, what, actor, v); return k
+        return k
     def _actors(self, world, rows, about): self._ok(self._lib.ls_actors(self._h, world, rows.ctypes.data, len(rows), about.ctypes.data))
     def world(self, i=0):
         """World `i` for scenarios: its cars, people and triggers."""
@@ -327,7 +332,7 @@ class Env(Branching):
 
 def __getattr__(name):
     if name in ("Dataset", "dataset"): import importlib; m = importlib.import_module(".dataset", __name__); return m if name == "dataset" else m.Dataset
-    if name in ("plugins", "assets", "config", "neural", "scenario", "osm", "hdmap", "roads", "labels", "standards", "motion", "openlabel", "openscenario", "opencrg", "quality", "hard", "pointmap", "replay", "remote", "cli", "branching", "search", "models", "sensors", "torch_data"): import importlib; return importlib.import_module("." + name, __name__)
+    if name in ("plugins", "assets", "config", "neural", "scenario", "osm", "hdmap", "roads", "labels", "standards", "motion", "openlabel", "openscenario", "quality", "hard", "pointmap", "replay", "remote", "cli", "branching", "search", "models", "sensors", "torch_data", "tools", "tasks", "pilot", "http_api", "mcp_server", "skills"): import importlib; return importlib.import_module("." + name, __name__)
     if name == "connect": from .remote import connect; return connect
     if name == "Replay": from .replay import Replay; return Replay
     raise AttributeError(f"module 'streetloom' has no attribute {name!r}")

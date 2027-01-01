@@ -24,7 +24,7 @@ import difflib, importlib, os, warnings
 import numpy as np
 
 KINDS = {"scenario": "called as f(world, rng) whenever a world starts", "reward": "called as f(ego, flags) after every step, returns one number for each world", "sensor": "called as f(env, obs), returns an array with one entry for each world",
-         "network": "called as f(pictures) with (n, 3, h, w) in [-1, 1], returns the same", "rig": "a dict of settings for make(): cameras, lidar, radar", "map": "the path of an OpenDRIVE or OpenStreetMap file"}
+         "network": "called as f(pictures) with (n, 3, h, w) in [-1, 1], returns the same", "rig": "a dict of settings for make(): cameras, lidar, radar", "map": "the path of an OpenDRIVE or OpenStreetMap file", "task": "a streetloom.tasks.Task: a goal, a time limit and how to check it"}
 GROUP = "streetloom.plugins"
 _own = {k: {} for k in KINDS}; _loaded = False; failed = {}   # failed: plugins that could not be loaded, and why
 
@@ -34,6 +34,7 @@ def register(kind, name, value, replace=False):
     if not isinstance(name, str) or not name: raise ValueError("a plugin needs a name")
     if kind in ("scenario", "reward", "sensor", "network") and not callable(value): raise TypeError(f"a {kind} is a function, {KINDS[kind]}")
     if kind == "rig" and not isinstance(value, dict): raise TypeError("a rig is a dict")
+    if kind == "task": from .tasks import Task; value = value if isinstance(value, Task) else (_ for _ in ()).throw(TypeError("a task is a streetloom.tasks.Task"))
     if not replace and (name in _own[kind] or name in _builtin(kind)): raise ValueError(f"there is already a {kind} called {name!r}; replace=True puts this one in its place")
     _own[kind][name] = value; return value
 def unregister(kind, name): _own[kind].pop(name, None)
@@ -71,6 +72,7 @@ def _builtin(kind):
     if kind == "sensor": from .sensors import Gnss, Inertial, Wheels; return {"bev": _bev, "imu": _imu, "inertial": Inertial(), "gnss": Gnss(), "wheels": Wheels()}
     if kind == "network": from .neural import WEIGHTS; return dict(WEIGHTS)
     if kind == "rig": from .rigs import RIGS; return {k: None for k in RIGS}
+    if kind == "task": from .tasks import TASKS; return dict(TASKS)
     if kind == "map": from .assets import maps; return maps()
 def load(*modules):
     """Loads all installed plugins once, those named in STREETLOOM_PLUGINS, and `modules`. A broken installed plugin only warns; see `failed`."""
