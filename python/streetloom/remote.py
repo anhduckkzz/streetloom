@@ -21,7 +21,7 @@ PORT = 7077; VERSION = 1; MOMENTS = 4096; HEAD, BODY = 16 << 20, 64 << 20      #
 PROTOCOL = """A message, in both directions: length of the header (4 bytes, big endian), the header (JSON, UTF-8), then the arrays one after the other (little endian, C order).
 The header has "arrays": [[name, type, shape], ...] with types as in numpy ("|u1", "<f4", "<i4", "<i8", ...). Requests have "op"; answers have "ok", and "error" if it is false.
   hello      token, version                 -> version, names
-  make       settings, map (array, optional: a file), map_type  -> worlds, cameras, dt, cars, people, max_steps, voxels
+  make       settings, map (array, optional: a file), map_type  -> worlds, cameras, lidars, radars, width, height, dt, cars, people, max_steps, voxels
   reset      seed, worlds, only             -> the observations
   step       actions (array, optional), images, only  -> the observations, _reward, _terminated, _truncated, _flags, _steps, _ego
   weather    values, world      order  world, what, actor, numbers -> actor      actors  world -> rows, about      lanes  world, radius -> lines      stats -> stats
@@ -112,7 +112,7 @@ class Server:
                 try:
                     if op == "make":
                         if env: env.close(); env = None
-                        moments.clear(); env = self._make(head, arrays); answer = dict(worlds=env.worlds, cameras=env.camera_list, dt=env.dt, cars=env._cars, people=env._people, max_steps=env.max_steps, voxels=env.voxels, gpu=env.gpu), ()
+                        moments.clear(); env = self._make(head, arrays); answer = dict(worlds=env.worlds, cameras=env.camera_list, dt=env.dt, cars=env._cars, people=env._people, max_steps=env.max_steps, voxels=env.voxels, gpu=env.gpu, lidars=env.lidars, radars=env.radars, width=env.width, height=env.height), ()
                     elif env is None: raise ValueError("make a simulator first")
                     else: answer = self._do(env, op, head, arrays, moments)
                     _send(c, dict(ok=True, **answer[0]), answer[1])
@@ -197,7 +197,7 @@ class RemoteEnv(Branching):
                 extra["map_type"] = "osm" if os.fspath(m).lower().endswith((".osm", ".json")) else "xodr"
             a, _ = self._ask("make", send, settings=settings, **extra)
         except BaseException: self.close(); raise
-        self.worlds, self.camera_list, self.dt, self._cars, self._people, self.max_steps, self.voxels, self.gpu = (a[k] for k in ("worlds", "cameras", "dt", "cars", "people", "max_steps", "voxels", "gpu")); self.cameras = len(self.camera_list); self.steps = np.zeros(self.worlds, np.int64); self._worlds = {}; self._gone = []; self._back = None, []
+        self.worlds, self.camera_list, self.dt, self._cars, self._people, self.max_steps, self.voxels, self.gpu = (a[k] for k in ("worlds", "cameras", "dt", "cars", "people", "max_steps", "voxels", "gpu")); self.lidars, self.radars, self.width, self.height = a.get("lidars"), a.get("radars"), a.get("width"), a.get("height"); self.cameras = len(self.camera_list); self.steps = np.zeros(self.worlds, np.int64); self._worlds = {}; self._gone = []; self._back = None, []
     def _ask(self, op, arrays=(), **head):
         if self._sock is None: raise ConnectionError("the connection is closed")
         with self._lock:

@@ -11,6 +11,7 @@ description: What changed between versions.
 - `pilot.track` with `dt`: points behind the car no longer count as a way to go. A car that had rolled a few centimetres past the place to stop at used to speed up again.
 - Machines with several NVIDIA cards: the simulator draws on the card that PyTorch uses, or on the first of `CUDA_VISIBLE_DEVICES`; `device="cuda:1"` names one. Before, it always drew on the first card. A process for the second card could not use `device="cuda"`, and could not make a second simulator at all.
 - `streetloom.cloud(obs, env.lidars)` joins the scans of several LiDARs into one cloud in the frame of the car.
+- `connect` gives an environment that knows its `lidars`, `radars`, `width` and `height`, as a local one does.
 - `voxels=dict(own_car=True)` puts the car that is driven into the grid. It is still left out unless asked for.
 - `examples/agent.py` works with APIs in the style of OpenAI.
 - Files checked with the original tools of each format, not only with our own:
