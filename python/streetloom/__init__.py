@@ -27,7 +27,7 @@ Sensors of known datasets: make(rig="nuscenes"), see RIGS and streetloom.rigs.
 Scenarios (placing and steering single cars and people): streetloom.scenario. Recording a drive and playing it back: Env.record, streetloom.Replay.
 Images on the CPU too are that memory itself: copy what you want to read after the Env is closed or gone, or Python crashes.
 """
-import ctypes as C, os, sys
+import ctypes as C, os, re, sys
 import numpy as np
 from . import cameras as _cameras
 from .cameras import LENSES, LOOKS, TONES, corners, event_list, project
@@ -48,7 +48,7 @@ BOX = ("id", "class", "x0", "y0", "x1", "y1", "pixels", "full_x0", "full_y0", "f
 
 _LIDAR = dict(beams=64, steps=1024, lower=-25., upper=10., angles=None, fov=360., start=None, range=100., noise=0., drop=0., reach=100., material=False, air=False, sweep=False, aside=None, near=0., divergence=0., returns=1, own_car=False, multipath=False, stray=0., resolution=0., jitter=0., x=0., y=0., z=1.9, yaw=0., pitch=0., roll=0., label=None)
 from . import _rangers as _rangers_
-from ._rangers import layout
+from ._rangers import cloud, layout
 from ._rangers import REAL as _REAL, REAL_RADAR as _REAL_RADAR
 LIDARS = {  # the layout of the beams of some sensors, from their public data sheets; everything realistic is on
     "vlp16": dict(beams=16, steps=1800, lower=-15., upper=15., range=100., reach=60., **{**_REAL, "near": .5}),
@@ -86,7 +86,7 @@ class _Info(C.Structure): _fields_ = [("uuid", C.c_ubyte * 16), ("name", C.c_cha
 
 def _library():
     from .assets import library
-    l = C.CDLL(library()); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 4; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None
+    l = C.CDLL(library()); l.ls_error.restype = C.c_char_p; l.ls_create.restype = C.c_void_p; l.ls_create.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p] + [C.c_void_p] * 4; l.ls_destroy.argtypes = [C.c_void_p]; l.ls_destroy.restype = None; l.ls_gpu.argtypes = [C.c_char_p]; l.ls_gpu.restype = None
     for f, a in dict(ls_keep=[C.c_uint], ls_put_back=[C.c_uint, C.c_uint], ls_forget=[C.c_uint], ls_reset=[C.c_uint, C.c_ulonglong, C.c_int], ls_weather=[C.c_uint, C.c_void_p], ls_worn=[C.c_uint, C.c_float], ls_wheels=[C.c_uint, C.c_void_p], ls_watch=[C.c_void_p], ls_show_ego=[C.c_uint], ls_step=[C.c_void_p], ls_observe=[C.c_uint], ls_state=[C.c_void_p] * 4, ls_buffer=[C.c_uint, C.c_void_p], ls_info=[C.c_void_p], ls_boxes=[C.c_uint, C.c_void_p], ls_order=[C.c_uint, C.c_uint, C.c_uint, C.c_void_p, C.c_uint], ls_actors=[C.c_uint, C.c_void_p, C.c_uint, C.c_void_p], ls_lanes=[C.c_uint, C.c_double, C.c_void_p, C.c_uint], ls_map=[C.c_void_p, C.c_ulonglong]).items(): getattr(l, f).argtypes = [C.c_void_p, *a]
     l.ls_map.restype = C.c_longlong
     return l
@@ -118,7 +118,7 @@ class Env(Branching):
     `voxels`: None, True or a dict: x, y, z (ranges in metres in the car's frame: forward, left, up from the road) and size, the edge of a cube. own_car=True puts the car that is driven into it, which is left out otherwise. True is -40 to 40, -40 to 40, -1 to 5.4 and .4.
       A cube counts as filled when a surface runs through it, so closed things are hollow; the car itself is left out. Needs a GPU with ray tracing.
     `neural`: None, a name ("natural", "cityscapes", "vistas"), a file of weights, a function or a dict (weights, amount, steady, half): also gives the pictures repainted by a neural network, see streetloom.neural.
-    `device`: "cuda" gives torch tensors in place on the GPU, "cpu" gives numpy arrays. `auto_reset`: finished worlds start over at once and `obs` is already the new start.
+    `device`: "cuda" gives torch tensors in place on the GPU, "cpu" gives numpy arrays. Where a machine has several cards, "cuda" is the one that torch uses at the moment, "cuda:1" the second; "cpu" draws on the first that CUDA_VISIBLE_DEVICES names. `auto_reset`: finished worlds start over at once and `obs` is already the new start.
     `vram_budget`: limit in MiB for all GPU memory of the simulator; a clear error is raised when it is too small. `full_textures`: load every texture instead of only what the cameras see.
     `map`: a name ("city", "region", "hills"), an OpenDRIVE file (.xodr) or an OpenStreetMap file (.osm, see streetloom.osm, which also has options for it) to drive on instead of the repeating city; `tiles` is then ignored and `map_seed` picks buildings and furniture.
     `tyres`: the ego has an engine with gears, and slides when it asks too much of its tyres, on wet roads sooner; without it the car always follows its wheels.
@@ -138,14 +138,15 @@ class Env(Branching):
         from . import plugins; self.scenario = plugins._scenario(scenario); self.own_car = bool(own_car); reward = plugins._reward(reward); self._sensors = plugins._sensors(sensors); self._samples = {}; self._tape = None; self._worlds = {}; self._ready = False; self._cars = vehicles; self._people = pedestrians
         self._h = None; self._lib = _library(); cams = {"surround": SURROUND, "front": FRONT, None: []}.get(cameras, cameras) if cameras is None or isinstance(cameras, str) else cameras
         if isinstance(cams, str): raise ValueError(f"unknown camera set {cams!r}")
-        if device not in ("cuda", "cpu"): raise ValueError("device must be 'cuda' or 'cpu'")
+        device = str(device)
+        if not re.fullmatch(r"cpu|cuda(:\d+)?", device): raise ValueError("device must be 'cuda', one of several cards such as 'cuda:1', or 'cpu'")
         outputs = (outputs,) if isinstance(outputs, str) else tuple(outputs); bad = [n for n in outputs if n not in IMAGES]
         if bad or not outputs: raise ValueError(f"outputs must be some of {IMAGES}")
         if neural and not (cams and "rgb" in outputs): raise ValueError("neural needs cameras and the output 'rgb'")
         from .neural import Painter; self._painter = Painter(**(neural if isinstance(neural, dict) else dict(weights=neural))) if neural else None
         if self._painter and self._painter.steady and "flow" not in outputs: raise ValueError("steady needs the output 'flow'")
         self.worlds, self.cameras, self.width, self.height, self.max_steps, self.auto_reset, self.dt = worlds, len(cams), width, height, max_steps, auto_reset, dt; self.max_boxes = max_boxes; self.camera_list = [_cameras.settle(k if look is None or k.get("look") else {"look": look, **k}, width, height) for k in cams]; self.weather, self.worn_paint, self._paint = weather, worn_paint, {}; self._reward = reward; self._weather_ids(weather)
-        self.lidars, self.radars = _rangers(lidar, _LIDAR, LIDARS, "lidar"), _rangers(radar, _RADAR, RADARS, "radar"); rays = self.lidars + self.radars; grid = self._grid(voxels); seen = bool(cams or rays or voxels); cuda = device == "cuda" and seen
+        self.lidars, self.radars = _rangers(lidar, _LIDAR, LIDARS, "lidar"), _rangers(radar, _RADAR, RADARS, "radar"); rays = self.lidars + self.radars; grid = self._grid(voxels); seen = bool(cams or rays or voxels); cuda = device != "cpu" and seen
         if quality not in QUALITIES: raise ValueError(f"quality must be one of {QUALITIES}")
         if not 1 <= int(passes) <= 4096: raise ValueError("passes must be from 1 to 4096")
         if not 0 <= cyclists <= 1: raise ValueError("cyclists must be from 0 to 1")
@@ -156,6 +157,7 @@ class Env(Branching):
         if not pack: self._h = None; raise FileNotFoundError("the city data is not there yet; download it once (1.55 GB) with: streetloom download city")
         table = np.array([["points" in r, *(r[k] for k in ("x", "y", "z", "yaw", "pitch", "roll")), r.get("beams", 2 * len(r.get("cone", []))), r.get("steps", r["rays"]), r.get("start", 0.), r["fov"], r.get("tall", 0.), r["range"], r["noise"], r["drop"], r["reach"], *_rangers_.row(r)] for r in rays] or [[0.]], np.float32); beams = np.array(_rangers_.beams(rays) or [0.], np.float32)
         from .osm import opened
+        from ._cuda import card; self._lib.ls_gpu(card(device if cuda else "cpu"))
         with opened(map) as file:
             if file and str(file).lower().endswith(".xodr") and os.path.exists(file): from .standards import provenance; self._source = provenance(file)
             self._h = self._lib.ls_create(C.byref(c), os.fsencode(pack), os.fsencode(file) if file else None, full.ctypes.data, table.ctypes.data, beams.ctypes.data, grid.ctypes.data if grid is not None else None)

@@ -21,6 +21,14 @@ def row(r):
     return [traits, r["near"], *r.get("divergence", (0., 0.)), r.get("returns", 1), r["stray"], r["resolution"], r.get("jitter", 0.), 0.]
 def beams(rays): return [v for r in rays for v in ([*r["angles"], *r["aside"]] if "angles" in r else [q[i] for i in (0, 1) for q in r["cone"]])]
 
+def cloud(obs, lidars, world=0):
+    """What all LiDARs of one world see, as one cloud: (points, tags). Points are (n, 4): metres forward, left and up from the point of the road below the car, and the intensity; rays without an echo are left out. Tags are (n, 2): class, instance. `obs` counts from each sensor; `lidars` is `env.lidars`, which says where they sit. Tensors stay tensors."""
+    import numpy as np
+    many = isinstance(obs["lidar"], list); P, T = ([v[world] for v in (obs[k] if many else [obs[k]])] for k in ("lidar", "lidar_tag")); out, tags = [], []
+    if len(P) != len(lidars): raise ValueError(f"the observation has {len(P)} LiDARs, the list {len(lidars)}")
+    for p, t, l in zip(P, T, lidars): ok = p[:, 3] > 0; q = p[ok]; q = q.copy() if isinstance(q, np.ndarray) else q.clone(); [q[:, i].__iadd__(float(l[k])) for i, k in enumerate("xyz")]; out.append(q); tags.append(t[ok])
+    if isinstance(out[0], np.ndarray): return np.concatenate(out), np.concatenate(tags)
+    import torch; return torch.cat(out), torch.cat(tags)
 def layout(lidar, dt=.05):
     """What a LiDAR's points are, in the order in which they come. A dict of arrays, one value for each point: `ring` (0 is the highest beam), `column`, `echo` (0 the strongest, 1 the last), `time` (seconds since the
     turn began, all 0 without `sweep`), `azimuth` (degrees to the left) and `elevation`. `lidar`: one of `env.lidars`; `dt`: `env.dt`."""

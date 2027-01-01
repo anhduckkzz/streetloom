@@ -75,6 +75,13 @@ def test_more_people_fall_than_there_was_room_for():
         o = env.step(stop)[0]
     p = cloud(o); tag = o["lidar_tag"][0]; seen = p[(p[:, 3] > 0) & (tag[:, 0] == 12)][:, :2]; near = [int((np.linalg.norm(seen - [q.ahead, q.left], axis=1) < 1.2).sum()) for q in w.people()]; assert len(near) == 20 and min(near) > 0, near; env.close()
 
+def test_cloud_joins_lidars_in_the_frame_of_the_car():
+    """The road is at height 0 for the LiDAR on the roof and for the one in the bumper, and rays without an echo are gone."""
+    with streetloom.make(map="city", cameras=None, device="cpu", vehicles=5, pedestrians=0, lidar=[dict(beams=32, steps=512, z=2.), dict(beams=16, steps=512, lower=-15, upper=5, x=2.3, z=.6)]) as env:
+        obs = env.reset(seed=1); p, t = streetloom.cloud(obs, env.lidars); n = [int((v[0][:, 3] > 0).sum()) for v in obs["lidar"]]
+        assert len(p) == len(t) == sum(n) and min(n) > 1000 and (p[:, 3] > 0).all()
+        for a, b in ((0, n[0]), (n[0], sum(n))): q = p[a:b][t[a:b, 0] == 1]; q = q[np.hypot(q[:, 0], q[:, 1]) < 12]; assert len(q) > 50 and abs(np.median(q[:, 2])) < .06
+        with pytest.raises(ValueError, match="LiDARs"): streetloom.cloud(obs, env.lidars[:1])
 def test_layout_names_every_point():
     """Rings, columns and directions of `layout` are those of the points; every beam of this LiDAR looks a little to the side, as on the real one."""
     env = streetloom.make(lidar=[dict(name="os1_128", real=False, noise=0., drop=0., sweep=False, material=False, air=False, divergence=0., multipath=False, stray=0., resolution=0., jitter=0., own_car=False)], vehicles=20, pedestrians=5, **K); p = np.array(cloud(env.reset(seed=4))); l = streetloom.layout(env.lidars[0], env.dt); env.close(); hit = p[:, 3] > 0

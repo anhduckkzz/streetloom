@@ -32,6 +32,9 @@ unsafe fn bare_driver(info: &vk::InstanceCreateInfo, able: &dyn Fn(&VkInstance) 
     None
 }
 
+/// The card to draw with, by its UUID, where the machine has several. A card that Vulkan does not know changes nothing.
+pub static WANTED: std::sync::Mutex<Option<[u8; 16]>> = std::sync::Mutex::new(None);
+
 impl Gpu {
     /// With mesh shaders, buffer addresses and bindless textures.
     pub fn new(validate: bool) -> R<Gpu> { unsafe {
@@ -54,8 +57,9 @@ impl Gpu {
         } else { None };
         // Prefer a discrete GPU: laptops usually expose the integrated one too.
         let rank = |p: &vk::PhysicalDevice| match inst.get_physical_device_properties(*p).device_type { vk::PhysicalDeviceType::DISCRETE_GPU => 0, vk::PhysicalDeviceType::INTEGRATED_GPU => 1, _ => 2 };
+        let wanted = *WANTED.lock().unwrap_or_else(|e| e.into_inner());
         let pd = inst.enumerate_physical_devices()?.into_iter().filter(|p| inst.get_physical_device_properties(*p).api_version >= vk::API_VERSION_1_3)
-            .min_by_key(rank).ok_or("no Vulkan 1.3 GPU found")?;
+            .min_by_key(|p| { let mut id = vk::PhysicalDeviceIDProperties::default(); inst.get_physical_device_properties2(*p, &mut vk::PhysicalDeviceProperties2::default().push_next(&mut id)); (wanted != Some(id.device_uuid), rank(p)) }).ok_or("no Vulkan 1.3 GPU found")?;
         let mut drv = vk::PhysicalDeviceDriverProperties::default(); let mut ids = vk::PhysicalDeviceIDProperties::default(); let mut asp = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
         let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut drv).push_next(&mut ids).push_next(&mut asp);
         inst.get_physical_device_properties2(pd, &mut p2);

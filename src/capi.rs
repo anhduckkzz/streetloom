@@ -12,6 +12,8 @@ fn guard<T>(bad: T, f: impl FnOnce() -> crate::gpu::R<T>) -> T {
 }
 unsafe fn slice<'a, T>(p: *const T, n: usize) -> &'a [T] { std::slice::from_raw_parts(p, n) }
 #[no_mangle] pub extern "C" fn ls_error() -> *const c_char { LAST.with(|l| l.borrow().as_ptr()) }
+/// The card that the next simulators draw with: 16 bytes, its UUID. Null: the first that fits.
+#[no_mangle] pub unsafe extern "C" fn ls_gpu(uuid: *const [u8; 16]) { *crate::gpu::WANTED.lock().unwrap_or_else(|e| e.into_inner()) = uuid.as_ref().copied() }
 /// `map`: an OpenDRIVE file, or null for the repeating city. `cams`: 44 numbers per camera (x, y, z, yaw, pitch, roll, field of view, width, height,
 /// lens as in `lens::LensCfg` or 0 for none, 2 focal lengths, 2 for the centre, 6 coefficients, then as in `eyes::Film` up to `event`, seconds the shutter is open, `flare`, `drops`, `soft`, `fringe`, `sharpen`, `jpeg`, `glare`, `bayer`, seconds from the first row to the last). `rangers`: 25 floats per LiDAR
 /// or radar (1 for radar, x, y, z, yaw, pitch, roll, beams, steps, then as in `lidar::Ranger` from `start` to `traits`, then `near`, the two of `cone`, `returns`, `stray`, `grain`, `jitter` and 0). `beams`: of each of them the elevations and, for a LiDAR, how far each beam points aside. `voxels`: null, or lowest corner (3), edge, how many along each axis (3), and 1 to have the ego in it.

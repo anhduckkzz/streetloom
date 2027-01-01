@@ -29,8 +29,11 @@ env = streetloom.make(cameras=None, device="cpu", lidar=[
 ])
 obs = env.reset(seed=0)
 [scan.shape for scan in obs["lidar"]]   # a list, one entry for each sensor
+points, tags = streetloom.cloud(obs, env.lidars)   # all of them in one cloud, without rays that hit nothing
 env.close()
 ```
+
+Each scan counts from its own sensor, with the axes of the car. `streetloom.cloud` adds where the sensors sit, so its heights count from the road. Do the same before you give several scans to one network.
 
 | Setting | Meaning |
 |---|---|
