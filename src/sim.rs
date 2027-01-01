@@ -125,7 +125,7 @@ impl Town {
         let p = if lane { self.placed(g.plan[0], g.s, 0.0, &g.swap) } else { self.path(g.plan[0]).pose(g.s) }; let (sn, c) = g.yaw.sin_cos(); if lane && g.slip.0.hypot(g.slip.1) < 0.05 { (g.z, g.slope, g.bank, g.sway.twist) = (p.z, p.slope, p.bank, 0.0); return }
         // The plane of the lane, corrected by the ground under the four wheels.
         let (dx, dy) = (wrap(g.x - p.x, self.size), wrap(g.y - p.y, self.size)); let (ps, pc) = p.yaw.sin_cos(); let plane = |x: f64, y: f64| p.z + (x * pc + y * ps) * p.slope + (y * pc - x * ps) * p.bank; let _ = (sn, c);
-        let fresh = !lane && g.z == 0.0; let near = dx.hypot(dy) < 15.0; let z = g.z; let ground = |x: f64, y: f64| (if fresh { self.net.top(g.x + x, g.y + y) } else { self.net.stand(g.x + x, g.y + y, z) }).filter(|q| (q - z).abs() < 1.5 || fresh).unwrap_or_else(|| if near { plane(dx + x, dy + y) } else { z });
+        let near = dx.hypot(dy) < 15.0; let z = g.z; let ground = |x: f64, y: f64| self.net.stand(g.x + x, g.y + y, z).filter(|q| (q - z).abs() < 1.5).unwrap_or_else(|| if near { plane(dx + x, dy + y) } else { z });
         let s = body::stand(g.yaw, &self.cast.cars[0], &ground); (g.z, g.slope, g.bank, g.sway.twist) = (s[0], s[1], s[2], s[3])
     }
     /// Sorts the cars along their paths and lists who can touch a junction.
@@ -392,5 +392,13 @@ impl Sim {
     #[test] fn manual_ego_is_judged() { for net in [|| Net::grid(8), net::tests::hills as fn() -> Net] { let mut s = sim_on(net(), 1, 0, 0); let mut f = 0; for _ in 0..200 { s.step(Some(&[1.0, 1.0])); f |= s.worlds[0].flags } assert!(f & OFF_ROAD != 0); let mut s = sim_on(net(), 4, 40, 0); let mut f = 0; let mut others = 0; for _ in 0..4000 { s.step(Some(&[-1.0, 0.0, -1.0, 0.0, -1.0, 0.0, -1.0, 0.0])); others += s.audit().0; for w in &s.worlds { f |= w.flags } } assert_eq!((f, others), (0, 0), "a parked ego must not be hit") } }
     #[test] fn wheels_find_road_on_every_lane() { let n = net::tests::hills(); let mut bad = vec![]; for (i, p) in n.paths.iter().enumerate() { let mut s = 2.0; while s < p.len - 2.0 { let o = p.pose(s); let (sn, c) = o.yaw.sin_cos(); for (a, b) in [(1.55, 0.825), (1.55, -0.825), (-1.55, 0.825), (-1.55, -0.825)] { let q = (o.x + c * a - sn * b, o.y + sn * a + c * b); if !n.ground(q.0, q.1).is_some_and(|g| g.1) { bad.push((i, p.junction, p.width, (s * 100.0).round() / 100.0, a, b, n.ground(q.0, q.1))) } } s += 0.02 } } println!("{} bad places {:?}", bad.len(), &bad[..bad.len().min(12)]); assert!(bad.is_empty()) }
     /// On its wheels: the car's body follows the road, up and down hill.
+    /// Whoever takes the wheel on a road at the height 0 under a bridge stays on that road.
+    #[test] fn under_a_bridge() {
+        let m = crate::xodr::read(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/maps/region.xodr")).unwrap()).unwrap(); let (mut s, mut tried) = (sim_on(Net::from_map(&m).unwrap(), 1, 0, 0), 0);
+        for i in 0..s.town.net.paths.len() as u32 { let p = s.town.path(i); let len = p.len; if p.junction.is_some() || len < 30.0 { continue } let mut at = 10.0; while at < len - 15.0 { let q = s.town.path(i).pose(at); let n = &s.town.net; at += 4.0; if q.z != 0.0 || !n.quads_at(q.x, q.y).any(|k| k.height(q.x.rem_euclid(n.size), q.y.rem_euclid(n.size)).is_some_and(|h| h > 4.0)) { continue }
+            tried += 1; let g = &mut s.worlds[0].ego; *g = Ego { s: at - 4.0, prev: NONE, x: q.x, y: q.y, yaw: q.yaw, v: 8.0, brisk: 0.85, ..Ego::default() }; g.plan.push_back(i);
+            for _ in 0..3 { s.step(Some(&[0.0, 0.0])); let w = &s.worlds[0]; assert!(w.flags & OFF_ROAD == 0 && w.ego.z.abs() < 0.3, "path {i} at {at}: z {} flags {}", w.ego.z, w.flags) } } }
+        println!("{tried} places under bridges"); assert!(tried > 10)
+    }
     #[test] fn ego_stays_on_the_ground() { let mut s = sim_on(net::tests::hills(), 4, 0, 0); let (mut worst, mut steep) = (0f64, 0f64); for _ in 0..4000 { s.step(None); for w in &s.worlds { let g = &w.ego; worst = worst.max((g.z - s.town.net.ground(g.x, g.y).unwrap().0).abs()); steep = steep.max(g.slope.abs()) } } println!("off the ground by {:.1} mm at most, steepest {:.1} %", worst * 1e3, steep * 100.0); assert!(worst < 0.03 && steep > 0.02) }
 }
