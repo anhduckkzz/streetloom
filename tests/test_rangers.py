@@ -30,12 +30,20 @@ def test_exact_lidar_repeats_and_real_one_loses_points():
 def test_sweep_moves_points_with_the_car():
     out = {}
     for sweep in (False, True):
-        env = streetloom.make(lidar=dict(beams=48, steps=2048, sweep=sweep), vehicles=8, pedestrians=0, **K); env.reset(seed=2); w = env.world(); w.clear(); w.ego.set_speed(0.); c = w.car(ahead=20, speed=12, change_lanes=False); o = env.step([[0, 0]])[0]; o = env.step([[0, 0]])[0]
+        env = streetloom.make(lidar=dict(beams=48, steps=2048, sweep=sweep, start=0), vehicles=8, pedestrians=0, **K); env.reset(seed=2); w = env.world(); w.clear(); w.ego.set_speed(0.); c = w.car(ahead=20, speed=12, change_lanes=False); o = env.step([[0, 0]])[0]; o = env.step([[0, 0]])[0]
         p = o["lidar"][0]; m = p[:, 3] > 0; mine = m & (o["lidar_tag"][0, :, 1] == int(c.id)); out[sweep] = (p[mine], c.speed, c.ahead, p[m & ~mine], w.ego.speed); env.close()
     a, b = out[False][0], out[True][0]; assert len(a) > 50 and len(b) > 50; v = out[True][1]
     # straight ahead the sweep begins and ends: right of the middle just begun (the car was a whole step back), left of it just ended
     right = lambda p: p[(p[:, 1] < -.1) & (p[:, 1] > -.7), 0].min(); left = lambda p: p[(p[:, 1] > .1) & (p[:, 1] < .7), 0].min()
     assert left(b) == pytest.approx(left(a), abs=.03); assert right(a) - right(b) == pytest.approx(v * .05, abs=.06); assert np.allclose(np.sort(out[False][3][:, 3])[-20:], np.sort(out[True][3][:, 3])[-20:], atol=1e-3)
+def test_turns_begin_behind_and_in_rigs_where_the_real_ones_do():
+    """No seam ahead: both sides of the middle are of the same moment. The LiDAR of nuScenes passes the middle of each camera when that camera took its picture, and both of Argoverse 2 turn to the right."""
+    made = lambda **k: streetloom.make(vehicles=0, pedestrians=0, device="cpu", **k); when = lambda l, e, a: np.median((y := streetloom.layout(l, e.dt))["time"][np.abs((y["azimuth"] - a + 180) % 360 - 180) < 1]) * 1e3 - 50
+    with made(lidar=dict(sweep=True), cameras=None) as e: assert when(e.lidars[0], e, 0) == pytest.approx(-25, abs=.1)
+    with made(rig="nuscenes", rig_scale=.1) as e: assert [when(e.lidars[0], e, a) for a in (55, 0, -55, -110, 180, 110)] == pytest.approx([-43, -35.5, -27.6, -20, -10, -.5], abs=3)
+    with made(rig="argoverse2", rig_scale=.1) as e:
+        o = e.step()[0]; assert [l["fov"] for l in e.lidars] == [360, -360]
+        for p, l in zip(o["lidar"], e.lidars): y = streetloom.layout(l, e.dt); q = p[0]; ok = q[:, 3] > 0; a = np.degrees(np.arctan2(q[:, 1], q[:, 0])); assert np.percentile(np.abs((a - y["azimuth"] + 180) % 360 - 180)[ok], 90) < .05
 def test_sweep_of_a_moving_ego_still_gives_true_ranges():
     """Every point, put where the sensor was when it was measured, must lie where the exact scan of a standing world has something: on the ground plane."""
     env = streetloom.make(lidar=dict(beams=8, steps=1024, lower=-20, upper=-10, sweep=True), vehicles=0, pedestrians=0, **K); env.reset(seed=2); env.world().ego.set_speed(15.); env.step([[0, 0]]); o = env.step([[0, 0]])[0]; p = o["lidar"][0]; road = o["lidar_tag"][0, :, 0] == 1

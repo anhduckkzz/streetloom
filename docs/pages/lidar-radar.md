@@ -39,7 +39,7 @@ Each scan counts from its own sensor and in its axes: x is where the sensor look
 |---|---|
 | `beams`, `steps` | beams above each other, and points of one turn |
 | `lower`, `upper` or `angles` | elevation of the beams in degrees, evenly spread or one by one |
-| `fov`, `start`, `range` | how far round, where it starts, how far it reaches |
+| `fov`, `start`, `range` | how far round, where it starts (degrees to the left), how far it reaches. Without `start` the middle column looks ahead and the seam lies behind. A `fov` below 0 turns to the left |
 | `aside` | degrees each beam points to the side of the others, as in most spinning sensors; the known layouts have theirs |
 | `x`, `y`, `z`, `yaw`, `pitch`, `roll`, `label` | place and name |
 
@@ -62,7 +62,7 @@ Each of these can be set alone. `real=True` turns on all of them except `returns
 | `resolution`, `jitter` | steps of the distance in metres; unsteadiness of the motor, as a share of one step |
 | `material`, `reach` | intensity and losses depend on surface and angle; `reach` is where a surface that reflects 10 % still returns every other pulse |
 | `air` | rain and fog weaken returns and make false ones |
-| `sweep` | one turn takes the whole step, so moving things are distorted |
+| `sweep` | one turn takes the whole step, so moving things are distorted: each point counts from where the sensor was when it was measured, as in raw recordings. At 10 m/s what stands ahead is some 0.3 m off the exact boxes, which are those of the end of the turn |
 
 ### Which point is which
 

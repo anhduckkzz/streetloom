@@ -124,6 +124,9 @@ RIGS = {  # cameras: label, x, y, z (from the road under the rear axle), yaw, pi
         LIDAR_TOP 2.6 0 4.18 0 0 0 pccr
         """,
 }
+START = {  # where the turn begins, in degrees to the left as the sensor looks, and whether it turns the other way round: read from the order and the times of the points in real recordings. The others begin behind the car
+    ("nuscenes", "LIDAR_TOP"): dict(start=90.), ("nuplan", "LIDAR_TOP"): dict(start=90.), ("argoverse2", "up_lidar"): dict(start=140.6), ("argoverse2", "down_lidar"): dict(start=35.4, fov=-360.),       # upside down, yet both turn to the right
+}
 MIDDLE = ("pccr_r1", "pccr_r9")  # these are measured from the middle of the car
 APPROXIMATE = {
     "nuplan": "which way the LiDARs are turned about their own axis; CAM_L1 and CAM_R1 are those of another car of the fleet than the rest, up to 3 cm and 1 degree off",
@@ -168,7 +171,7 @@ def rig(name, scale=1.):
     out = dict(cameras=[], lidar=[], radar=[]); axle = 0. if name in MIDDLE else AXLE
     for line in RIGS[name].strip().splitlines():
         label, *v = line.split(); at = dict(zip(("x", "y", "z", "yaw", "pitch", "roll"), map(float, v))); at["x"] = round(at["x"] + axle, 3); at["label"] = label
-        if len(v) == 7: m = MODELS[v[6]]; out["radar" if "points" in m else "lidar"].append({**m, **at}); continue
+        if len(v) == 7: m = MODELS[v[6]]; out["radar" if "points" in m else "lidar"].append({**m, **START.get((name, label), {}), **at}); continue
         w, h = (max(2, round(float(a) * scale / 2) * 2) for a in v[6:8]); f, cx, cy, *k = map(float, v[8:]); sx, sy = w / float(v[6]), h / float(v[7]); cam = dict(at, width=w, height=h, focal=(f * sx, f * sy), center=(cx * sx, cy * sy), k=k)
         if sx == sy: cam["focal"] = f * sx
         full = k.pop() if len(k) == 5 else None

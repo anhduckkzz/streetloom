@@ -70,7 +70,7 @@ def _rangers(what, plain, named, kind):
         if n is not None and n not in named: raise ValueError(f"unknown {kind} {n!r}; choose from {tuple(named)}")
         d = {**plain, **(named[n] if n else {}), **({} if not k.pop("real", False) else _REAL if kind == "lidar" else _REAL_RADAR), **k}; bad = [q for q in d if q not in plain]
         if bad: raise ValueError(f"unknown {kind} setting {bad[0]!r}; choose from {tuple(plain)}")
-        if kind == "lidar": d["angles"] = [float(a) for a in (d["angles"] if d["angles"] is not None else np.linspace(d["upper"], d["lower"], int(d["beams"])))]; d["beams"] = len(d["angles"]); _rangers_.settle(d); d["start"] = (0. if d["fov"] >= 360 else d["fov"] / 2) if d["start"] is None else d["start"]; d["rays"] = d["beams"] * int(d["steps"]) * d["returns"]
+        if kind == "lidar": d["angles"] = [float(a) for a in (d["angles"] if d["angles"] is not None else np.linspace(d["upper"], d["lower"], int(d["beams"])))]; d["beams"] = len(d["angles"]); _rangers_.settle(d); d["start"] = d["fov"] / 2 if d["start"] is None else d["start"]; d["rays"] = d["beams"] * int(d["steps"]) * d["returns"]
         else:
             d["rays"] = int(d["points"]); c = d["cone"] = [(float(a), float(r)) for a, r in d["cone"] or []]
             if any(r <= 0 for _, r in c) or any(b[0] <= a[0] for a, b in zip(c, c[1:])): raise ValueError("cone needs growing angles and ranges above 0")
@@ -110,7 +110,7 @@ class Env(Branching):
       look (a whole camera by name, one of LOOKS: machine, hdr, ccd, log, phone, action, dashcam, cinema; other settings win over it).
     `look`: the same for all cameras that name none themselves.
     `lidar`: None, True (exact, 64 x 1024), a name from LIDARS, a dict or a list of those for several. Dict: `name` to start from, beams, steps, lower, upper or
-      angles (elevation of each beam), fov, start (first column, degrees to the left), range, x, y, z, yaw, pitch, roll. What makes it realistic, all of it with real=True: noise (metres),
+      angles (elevation of each beam), fov, start (first column, degrees to the left; half of fov if not given, so the middle column looks ahead and the seam lies behind; a fov below 0 turns to the left instead of to the right), range, x, y, z, yaw, pitch, roll. What makes it realistic, all of it with real=True: noise (metres),
       drop (share lost at random), material (intensity and losses depend on surface and angle; reach: distance at which a surface that reflects 10 % still returns every other pulse),
       air (rain and fog weaken returns and make false ones), sweep (one turn takes the whole step, so what moves is distorted).
     `radar`: None, True, a name from RADARS, a dict (points per step, fov, tall, range, noise, drop, material, reach, x, y, z, yaw, pitch, roll) or a list; cone: [(degrees off the axis, metres), ...] for one that sees less far to the sides. `weather`: a name, a list, or "random" (drawn again at every reset).
