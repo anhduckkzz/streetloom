@@ -75,7 +75,7 @@
 
 <p><code>copy=False</code> hands out the simulator's own memory, which the next step overwrites. It saves a copy when you process pictures at once.</p>
 <h2 id="reward">Reward</h2>
-<p>The default is metres of progress along the route, less 0.05 for each metre beside the middle of the lane, 20 for a crash and 5 for a red light. <code>reward="progress"</code> and <code>"comfort"</code> are other choices, and a function is a third:</p>
+<p>The default is metres of progress along the route, less 0.05 for each metre beside the middle of the lane, 20 for a crash and 5 for a red light. The default does not know the speed limit, so an agent learns to speed. <code>reward="lawful"</code> takes off twice what was gained above the limit. <code>"progress"</code> and <code>"comfort"</code> are other choices, and so is a function:</p>
 <figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="o">,</span><span class="w"> </span><span class="nn">streetloom</span>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">reward</span><span class="p">(</span><span class="n">ego</span><span class="p">,</span> <span class="n">flags</span><span class="p">):</span>

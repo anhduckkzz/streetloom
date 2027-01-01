@@ -49,8 +49,10 @@
 <span class="p">])</span>
 <span class="n">obs</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <span class="p">[</span><span class="n">scan</span><span class="o">.</span><span class="n">shape</span> <span class="k">for</span> <span class="n">scan</span> <span class="ow">in</span> <span class="n">obs</span><span class="p">[</span><span class="s2">&quot;lidar&quot;</span><span class="p">]]</span>   <span class="c1"># a list, one entry for each sensor</span>
+<span class="n">points</span><span class="p">,</span> <span class="n">tags</span> <span class="o">=</span> <span class="n">streetloom</span><span class="o">.</span><span class="n">cloud</span><span class="p">(</span><span class="n">obs</span><span class="p">,</span> <span class="n">env</span><span class="o">.</span><span class="n">lidars</span><span class="p">)</span>   <span class="c1"># all of them in one cloud, without rays that hit nothing</span>
 <span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
 
+<p>Each scan counts from its own sensor, with the axes of the car. <code>streetloom.cloud</code> adds where the sensors sit, so its heights count from the road. Do the same before you give several scans to one network.</p>
 <div class="table"><table>
 <thead>
 <tr>

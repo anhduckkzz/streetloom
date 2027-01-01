@@ -40,7 +40,7 @@ Several LiDARs or radars give lists.
 
 | Column | Name | Unit |
 |---|---|---|
-| 0, 1 | `x`, `y` | metres on the map |
+| 0, 1 | `x`, `y` | metres on the map; on `city`, which repeats, they start again at its edge, see [maps](maps#coordinates) |
 | 2 | `yaw` | radians |
 | 3, 4 | `speed`, `acceleration` | m/s, m/s² |
 | 5 | `steer` | share of full steering |

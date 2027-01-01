@@ -90,6 +90,6 @@ Colab ran driver 580.82, Python 3.13 and glibc 2.39; Kaggle ran Ubuntu 24.04 and
 ## Tips for notebooks
 
 - The city is downloaded again in every new session, which takes about half a minute. To keep it, set `STREETLOOM_HOME` to a folder on Google Drive, or add it as a Kaggle dataset and set `STREETLOOM_PACK`.
-- Kaggle's second T4 stays free for training. The simulator uses the first one.
+- Kaggle has two T4. The simulator draws on the card that PyTorch uses at the moment, so one process for each card works as usual, with `torch.cuda.set_device` or `CUDA_VISIBLE_DEVICES`. `device="cuda:1"` names a card, and leaves the first free for training.
 - A closed environment frees its video memory at once. In notebooks call `env.close()` before you make the next one.
 - Show a video with `streetloom render drive.mp4` and `IPython.display.Video("drive.mp4", embed=True)`.

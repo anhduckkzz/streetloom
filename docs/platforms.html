@@ -147,7 +147,7 @@ streetloom<span class="w"> </span>doctor</code></pre></figure>
 <h2 id="tips-for-notebooks">Tips for notebooks</h2>
 <ul>
 <li>The city is downloaded again in every new session, which takes about half a minute. To keep it, set <code>STREETLOOM_HOME</code> to a folder on Google Drive, or add it as a Kaggle dataset and set <code>STREETLOOM_PACK</code>.</li>
-<li>Kaggle's second T4 stays free for training. The simulator uses the first one.</li>
+<li>Kaggle has two T4. The simulator draws on the card that PyTorch uses at the moment, so one process for each card works as usual, with <code>torch.cuda.set_device</code> or <code>CUDA_VISIBLE_DEVICES</code>. <code>device="cuda:1"</code> names a card, and leaves the first free for training.</li>
 <li>A closed environment frees its video memory at once. In notebooks call <code>env.close()</code> before you make the next one.</li>
 <li>Show a video with <code>streetloom render drive.mp4</code> and <code>IPython.display.Video("drive.mp4", embed=True)</code>.</li>
 </ul></article>

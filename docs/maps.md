@@ -85,3 +85,5 @@ ox, oy = world.origin                       # where (0, 0) of the OpenDRIVE file
 print(world.ego.x - ox, world.ego.y - oy)   # the car in the coordinates of the file
 env.close()
 ```
+
+`city` repeats: a car that leaves it on one side comes in on the other, and its `x` or `y` jumps by `env.map.size`. Everything in the frame of the car goes on without a jump. To compare places, take the short way round: `d - np.round(d / env.map.size) * env.map.size`. `hills`, `region` and maps of your own do not repeat (`env.map.repeats` is false).

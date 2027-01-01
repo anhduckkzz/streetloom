@@ -101,6 +101,8 @@ streetloom<span class="w"> </span>map<span class="w"> </span>company.osm<span cl
 <ul>
 <li>The point cloud, <code>near</code> and saved files share one system, the metres of the map file. The rows of <code>env.map</code> itself are in metres of the city: subtract <code>env.map.origin</code> to get from one to the other.</li>
 <li>A saved lanelet has one line type for each border. Where the paint changes along a lane, the longest counts.</li>
+<li>Lanelet2 lets a car change lanes only where two lanes share a whole border. Lanes that run side by side for a part of their way are saved without that change.</li>
+<li>In a saved OpenDRIVE file, parking bays are a strip of even width between lane and pavement. They do not get narrower before a crosswalk, so the crosswalk there reaches farther when the file is opened again.</li>
 <li>Curves are sampled every half metre, straights every two.</li>
 </ul></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="check-labels.html"><small>Previous</small>Check labels</a><a class="next" href="motion.html"><small>Next</small>Recorded drives</a></nav>

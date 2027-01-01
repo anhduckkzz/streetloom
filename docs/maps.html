@@ -120,7 +120,9 @@
 <span class="n">world</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">world</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">ox</span><span class="p">,</span> <span class="n">oy</span> <span class="o">=</span> <span class="n">world</span><span class="o">.</span><span class="n">origin</span>                       <span class="c1"># where (0, 0) of the OpenDRIVE file lies</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">world</span><span class="o">.</span><span class="n">ego</span><span class="o">.</span><span class="n">x</span> <span class="o">-</span> <span class="n">ox</span><span class="p">,</span> <span class="n">world</span><span class="o">.</span><span class="n">ego</span><span class="o">.</span><span class="n">y</span> <span class="o">-</span> <span class="n">oy</span><span class="p">)</span>   <span class="c1"># the car in the coordinates of the file</span>
-<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure></article>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span></code></pre></figure>
+
+<p><code>city</code> repeats: a car that leaves it on one side comes in on the other, and its <code>x</code> or <code>y</code> jumps by <code>env.map.size</code>. Everything in the frame of the car goes on without a jump. To compare places, take the short way round: <code>d - np.round(d / env.map.size) * env.map.size</code>. <code>hills</code>, <code>region</code> and maps of your own do not repeat (<code>env.map.repeats</code> is false).</p></article>
     <nav class="near" aria-label="Next pages"><a class="prev" href="control-signals.html"><small>Previous</small>Control signals</a><a class="next" href="traffic.html"><small>Next</small>Traffic and people</a></nav>
     <footer>Streetloom 3.2.0. MIT licence. <a href="maps.md">This page as Markdown</a></footer>
   </main>

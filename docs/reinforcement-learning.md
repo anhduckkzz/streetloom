@@ -45,7 +45,7 @@ obs["rgb"].device                        # cuda:0, a tensor of its own that you 
 
 ## Reward
 
-The default is metres of progress along the route, less 0.05 for each metre beside the middle of the lane, 20 for a crash and 5 for a red light. `reward="progress"` and `"comfort"` are other choices, and a function is a third:
+The default is metres of progress along the route, less 0.05 for each metre beside the middle of the lane, 20 for a crash and 5 for a red light. The default does not know the speed limit, so an agent learns to speed. `reward="lawful"` takes off twice what was gained above the limit. `"progress"` and `"comfort"` are other choices, and so is a function:
 
 ```python
 import numpy as np, streetloom

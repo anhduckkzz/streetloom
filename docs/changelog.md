@@ -10,8 +10,23 @@
 - `world.ego.find_lane()`, for policies that change lanes. Without it nothing differs from 3.2.0.
 - A car steered from outside, by actions or along a path, stays on its road under a bridge. At about fifteen places of the map `region` it was lifted to half the height of the bridge and reported as off the road. The built-in driver was not affected.
 - `pilot.track` with `dt`: points behind the car no longer count as a way to go. A car that had rolled a few centimetres past the place to stop at used to speed up again.
+- Machines with several NVIDIA cards: the simulator draws on the card that PyTorch uses, or on the first of `CUDA_VISIBLE_DEVICES`; `device="cuda:1"` names one. Before, it always drew on the first card. A process for the second card could not use `device="cuda"`, and could not make a second simulator at all.
+- `streetloom.cloud(obs, env.lidars)` joins the scans of several LiDARs into one cloud in the frame of the car.
 - `voxels=dict(own_car=True)` puts the car that is driven into the grid. It is still left out unless asked for.
 - `examples/agent.py` works with APIs in the style of OpenAI.
+- Files checked with the original tools of each format, not only with our own:
+  - Lanelet2: the library now lets vehicles use the lanelets. The tag was `participant=vehicle`, which it reads as nobody; it is `participant:vehicle=yes`.
+  - OpenDRIVE: roads with one direction keep their left pavement. Without it, 6 of the 46 crosswalks of `region` were gone when a saved map was opened again.
+  - OpenDRIVE: the corners of crosswalks are given by metres from their middle (`cornerLocal`), which more tools read.
+  - OpenDRIVE: lanes meet at junctions within 1 cm. Their edges were up to 13 cm apart (38 cm where roads of different width meet), which the quality checker of ASAM reports as gaps. Files are also about a sixth smaller.
+  - Lines that are solid on one side and dashed on the other: a Lanelet2 map was read with the sides swapped, and a saved OpenDRIVE file allowed a change of lanes from neither side.
+- `kitti_flow`: flow and disparity of the first picture were made from the depth of the second one, with `device="cpu"`. They were wrong; make such data again.
+- Worn road paint is as worn as the number says. At .5 only a quarter of the paint used to be gone, at .35 an eighth. Pictures with `worn_paint` look different from before.
+- Labels call nobody `lying` who has only begun to fall and still stands.
+- The hard case `crowd` walks with more people, so that it finds crowds in the city too.
+- `reward="lawful"`: as the default, but metres gained above the speed limit count against the car. The default does not know the limit.
+- Actions of a wrong shape or with nan or infinite numbers are refused, and the error says what is expected. A whole row of nan still hands that world to the built-in driver in `env.step`, but not in the Gymnasium environments: there a network that had diverged used to be driven, and well, by the built-in driver.
+- Tools: `find_frames` and `check_labels` name the datasets there are if the one asked for does not exist, and a seed below 0 is refused.
 - Sensor rigs, checked against real recordings. Pictures and points of these four differ from 3.2.0:
   - `ncore` has the cameras and the LiDAR of a Hyperion 8.1. Before, they were those of the older Hyperion 8, whose horizon lies about 200 pixels higher in the 120 degree cameras.
   - `pandaset`: all cameras were turned 1.7 degrees to the right and sat 17 cm too high, and the pictures had a distortion that the published ones do not have.
