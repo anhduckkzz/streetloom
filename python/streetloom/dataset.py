@@ -278,17 +278,18 @@ class Dataset:
         if p[:, 2].min() < .1: return None
         x, y = p[:, 0] / p[:, 2] * k["focal"][0] + k["center"][0], p[:, 1] / p[:, 2] * k["focal"][1] + k["center"][1]; return x.min(), y.min(), x.max(), y.max()
     def _nusc_sample(self, row, R, at, pictures, obs, w):
-        data = []; seen = {}; stamp = 1_600_000_000_000_000 + int(row["scene"][-5:]) * 1_000_000_000 + round(row["time"] * 1e6)
+        """The frames of nuScenes: the car's has its origin on the road below the rear axle; a LiDAR has x to its right, y forward and z up, and leans as it is mounted."""
+        from .rigs import AXLE; axle = np.array([AXLE, 0., 0.]); aside = np.array([[0., -1, 0], [1, 0, 0], [0, 0, 1]]).T; data = []; seen = {}; stamp = 1_600_000_000_000_000 + int(row["scene"][-5:]) * 1_000_000_000 + round(row["time"] * 1e6)
         for c, (cam, rgb) in enumerate(zip(row["cameras"], pictures)):
-            ch = cam["label"]; file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.jpg"; self._picture("nuscenes/" + file, rgb); data.append((ch, "camera", file, cam["height"], cam["width"], cam["place"], self._R[c], cam["K"]))
+            ch = cam["label"]; file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.jpg"; self._picture("nuscenes/" + file, rgb); data.append((ch, "camera", file, cam["height"], cam["width"], (np.array(cam["place"]) - axle).tolist(), self._R[c], cam["K"]))
             for t in cam["objects"]:
                 if _NUSC[next(q for q, v in CLASSES.items() if v == t["cls"])] and (t["id"] not in seen or t["visibility"] > seen[t["id"]]["visibility"]): seen[t["id"]] = t
         hits = {}
         for i, l in enumerate(self.env.lidars):
-            p, tag = obs["lidar"], obs["lidar_tag"]; p, tag = (_host((a[i] if isinstance(a, list) else a)[w]) for a in (p, tag)); ring = _layout(l)["ring"]; top = np.array([l["x"], l["y"], l["z"]]); ok = p[:, :3].any(1); ch = l.get("label") or ("LIDAR_TOP" if i == 0 else f"LIDAR_{i}"); file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.pcd.bin"
-            np.concatenate([p[ok, :3], p[ok, 3:4] * 255, ring[ok, None]], 1).astype(np.float32).tofile(self._path("nuscenes", *file.split("/"))); data.append((ch, "lidar", file, 0, 0, top.tolist(), np.eye(3), []))
+            p, tag = obs["lidar"], obs["lidar_tag"]; p, tag = (_host((a[i] if isinstance(a, list) else a)[w]) for a in (p, tag)); ring = _layout(l)["ring"]; top = np.array([l["x"], l["y"], l["z"]]) - axle; L = turned(*(math.radians(l[q]) for q in ("yaw", "pitch", "roll"))) @ aside; ok = p[:, :3].any(1); ch = l.get("label") or ("LIDAR_TOP" if i == 0 else f"LIDAR_{i}"); file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.pcd.bin"
+            np.concatenate([p[ok, :3] @ L, p[ok, 3:4] * 255, ring[ok, None]], 1).astype(np.float32).tofile(self._path("nuscenes", *file.split("/"))); data.append((ch, "lidar", file, 0, 0, top.tolist(), L, []))
             for k, n in zip(*np.unique(tag[ok, 1], return_counts=True)): hits[int(k)] = hits.get(int(k), 0) + int(n)
-        return dict(frame=row["frame"], stamp=stamp, R=R, at=at, data=data, objects=list(seen.values()), hits=hits, views=[c["objects"] for c in row["cameras"]])
+        return dict(frame=row["frame"], stamp=stamp, R=R, at=at, pose=at + R @ axle, axle=axle, data=data, objects=list(seen.values()), hits=hits, views=[c["objects"] for c in row["cameras"]])
     def _nusc_scene(self, s):
         T = self._nusc.setdefault(s["split"], {k: [] for k in ("sample", "sample_data", "ego_pose", "sample_annotation", "instance", "scene", "log", "calibrated_sensor", "sensor")}); S = s["samples"]; name = s["name"]; tok = [_token("sample", q["frame"]) for q in S]; near = lambda v, i: v[i] if 0 <= i < len(v) else ""
         T["log"].append(dict(token=_token("log", name), logfile=name, vehicle="streetloom", date_captured="2020-01-01", location="streetloom")); T["scene"].append(dict(token=_token("scene", name), log_token=_token("log", name), nbr_samples=len(S), first_sample_token=tok[0], last_sample_token=tok[-1], name="scene-" + name, description=", ".join([s["weather"], *([str(s["scenario"])] if s["scenario"] else []), *(e["event"] for e in s["events"])]))); tracks = {}
@@ -298,7 +299,7 @@ class Dataset:
                 sensor, calib = _token("sensor", ch), _token("calib", ch, name)
                 if all(v["token"] != sensor for v in T["sensor"]): T["sensor"].append(dict(token=sensor, channel=ch, modality=kind))
                 if i == 0: T["calibrated_sensor"].append(dict(token=calib, sensor_token=sensor, translation=_r(place, 6), rotation=quaternion(R), camera_intrinsic=K))
-                data = lambda j: _token("data", S[j]["frame"], ch) if 0 <= j < len(S) else ""; pose = data(i); T["ego_pose"].append(dict(token=pose, timestamp=q["stamp"], rotation=quaternion(q["R"]), translation=_r(q["at"], 5)))
+                data = lambda j: _token("data", S[j]["frame"], ch) if 0 <= j < len(S) else ""; pose = data(i); T["ego_pose"].append(dict(token=pose, timestamp=q["stamp"], rotation=quaternion(q["R"]), translation=_r(q["pose"], 5)))
                 T["sample_data"].append(dict(token=data(i), sample_token=tok[i], ego_pose_token=pose, calibrated_sensor_token=calib, timestamp=q["stamp"], fileformat="jpg" if kind == "camera" else "pcd", is_key_frame=True, height=h, width=w, filename=file, prev=data(i - 1), next=data(i + 1)))
             for t in q["objects"]: tracks.setdefault(t["id"], []).append((i, t))
         for k, v in tracks.items():
@@ -308,22 +309,22 @@ class Dataset:
                 T["sample_annotation"].append(dict(token=ann[j], sample_token=tok[i], instance_token=one, visibility_token=str(1 + (see > .4) + (see > .6) + (see > .8)), attribute_tokens=[_token("attribute", what)], translation=_r(q["R"] @ np.array(t["center"]) + q["at"], 4), size=[t["size"][1], t["size"][0], t["size"][2]], rotation=quaternion(q["R"] @ turned(t["yaw"])), prev=near(ann, j - 1), next=near(ann, j + 1), num_lidar_pts=q["hits"].get(k, 0), num_radar_pts=0))
         if "mmdet3d" in self.formats: self._mmdet3d(S, tok, tracks, self._infos.setdefault(s["split"], []))
     def _mmdet3d(self, S, tok, tracks, out):
-        """Boxes are given in the frame of the first LiDAR, or of the car if there is none: x forward, y left, z up."""
+        """Boxes are given in the frame of the first LiDAR (x to its right, y forward, z up), or of the car if there is none (x forward, y left, z up, from the road below the rear axle)."""
         fast = {}; full = lambda R, t: np.concatenate([np.concatenate([np.asarray(R, float), np.reshape(t, (3, 1))], 1), [[0., 0, 0, 1]]]); kind = lambda t: "pedestrian" if t["cls"] == "person" else t["cls"]
         for k, v in tracks.items():      # speed over the ground from where it was and will be, as the tools of nuScenes do
             w = [S[i]["R"] @ np.array(t["center"]) + S[i]["at"] for i, t in v]
             for j, (i, _) in enumerate(v):
                 a, b = max(j - 1, 0), min(j + 1, len(v) - 1); dt = (S[v[b][0]]["stamp"] - S[v[a][0]]["stamp"]) / 1e6; fast[i, k] = S[i]["R"].T @ ((w[b] - w[a]) / dt) if 0 < dt < 1.5 * (b - a) else np.full(3, np.nan)
         for i, q in enumerate(S):
-            lidar = next((d for d in q["data"] if d[1] == "lidar"), None); top = np.array(lidar[5]) if lidar else np.zeros(3); base = lambda f: f.split("/")[-1]
-            info = dict(sample_idx=len(out), token=tok[i], timestamp=q["stamp"] / 1e6, ego2global=full(q["R"], q["at"]).tolist(), images={}, instances=[], cam_instances={})
-            if lidar: info["lidar_points"] = dict(num_pts_feats=5, lidar_path=base(lidar[2]), lidar2ego=full(np.eye(3), top).tolist())
+            lidar = next((d for d in q["data"] if d[1] == "lidar"), None); top, L = (np.array(lidar[5]), lidar[6]) if lidar else (np.zeros(3), np.eye(3)); into = lambda t: L.T @ (np.array(t["center"]) - q["axle"] - top); faces = lambda t: math.atan2(*(L.T @ [math.cos(t["yaw"]), math.sin(t["yaw"]), 0.])[1::-1]); base = lambda f: f.split("/")[-1]
+            info = dict(sample_idx=len(out), token=tok[i], timestamp=q["stamp"] / 1e6, ego2global=full(q["R"], q["pose"]).tolist(), images={}, instances=[], cam_instances={})
+            if lidar: info["lidar_points"] = dict(num_pts_feats=5, lidar_path=base(lidar[2]), lidar2ego=full(L, top).tolist())
             for t in q["objects"]:
-                n = q["hits"].get(t["id"], 0); label = _DET3D.index(kind(t)); info["instances"].append(dict(bbox_label=label, bbox_label_3d=label, bbox_3d=[*_r(np.array(t["center"]) - top, 4), *t["size"], t["yaw"]], velocity=fast[i, t["id"]][:2].tolist(), num_lidar_pts=n, num_radar_pts=0, bbox_3d_isvalid=n > 0 or not lidar))
+                n = q["hits"].get(t["id"], 0); label = _DET3D.index(kind(t)); info["instances"].append(dict(bbox_label=label, bbox_label_3d=label, bbox_3d=[*_r(into(t), 4), *t["size"], round(faces(t), 4)], velocity=(L.T @ fast[i, t["id"]])[:2].tolist(), num_lidar_pts=n, num_radar_pts=0, bbox_3d_isvalid=n > 0 or not lidar))
             for c, (ch, _, file, h, w, place, R, K) in enumerate(d for d in q["data"] if d[1] == "camera"):
-                info["images"][ch] = dict(img_path=base(file), height=h, width=w, cam2img=K, sample_data_token=_token("data", q["frame"], ch), timestamp=q["stamp"] / 1e6, cam2ego=full(R, place).tolist(), lidar2cam=full(R.T, R.T @ (top - place)).tolist()); mine = info["cam_instances"][ch] = []; turn = math.atan2(R[1, 2], R[0, 2])
+                info["images"][ch] = dict(img_path=base(file), height=h, width=w, cam2img=K, sample_data_token=_token("data", q["frame"], ch), timestamp=q["stamp"] / 1e6, cam2ego=full(R, place).tolist(), lidar2cam=full(R.T @ L, R.T @ (top - place)).tolist()); mine = info["cam_instances"][ch] = []; turn = math.atan2(R[1, 2], R[0, 2])
                 for t in q["views"][c]:
-                    p = (np.array(t["center"]) - place) @ R
+                    p = (np.array(t["center"]) - q["axle"] - place) @ R
                     if kind(t) not in _DET3D or p[2] <= 0: continue
                     v = fast.get((i, t["id"]), np.full(3, np.nan)) @ R; l, b, z = t["size"]; label = _DET3D.index(kind(t)); at = np.array(K) @ p / p[2]
                     mine.append(dict(bbox=t["full"], bbox_label=label, bbox_label_3d=label, bbox_3d=[*_r(p, 4), l, z, b, round(math.remainder(-(t["yaw"] - turn) - math.pi / 2, 2 * math.pi), 4)], bbox_3d_isvalid=True, velocity=[float(v[0]), float(v[2])], center_2d=_r(at[:2], 2), depth=round(float(p[2]), 4), attr_label=_DET3D_ATTR.index(_doing(t))))

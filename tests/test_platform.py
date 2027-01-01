@@ -64,7 +64,7 @@ def server():
 def test_the_same_drive_from_afar(server):
     k = dict(K, worlds=2, scenario="cut_in", map="region"); a = streetloom.make(device="cpu", **k)
     with streetloom.connect(f"127.0.0.1:{server.port}", token="secret", **k) as b:
-        assert {"lidars", "radars", "width", "height"} <= set(vars(b)) and (b.width, len(b.lidars)) == (k.get("width", 1280), 0 if not k.get("lidar") else len(b.lidars) or 1)
+        assert (a.width, a.height, a.lidars, a.radars) == (b.width, b.height, b.lidars, b.radars)
         x, y = a.reset(seed=5), b.reset(seed=5); act = np.array([[.4, .05], [.2, 0.]], np.float32)
         for i in range(60):
             assert all(np.array_equal(x[n], y[n]) for n in x) and set(x) == set(y); (x, *p), (y, *q) = a.step(act if i % 2 else None), b.step(act if i % 2 else None)

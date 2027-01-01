@@ -99,3 +99,10 @@ def test_radar_sees_less_far_to_the_sides():
 def test_parts_can_be_changed_and_replayed(tmp_path):
     env = streetloom.make(rig="nuscenes", rig_scale=.1, lidar=None, device="cpu", vehicles=5, pedestrians=5); assert not env.lidars and len(env.radars) == 5 and len(env.camera_list) == 6; f = str(tmp_path / "a.lsr"); env.record(f); [env.step(images=False) for _ in range(5)]; env.stop_recording(); env.close()
     seen = [len(o["rgb"]) for o in streetloom.Replay(f, **streetloom.rig("waymo", .1))]; assert seen == [5] * 6
+def test_nuscenes_files_have_the_frames_of_nuscenes(tmp_path):
+    """Calibration of the written files next to that of a real car of nuScenes: the axes of the LiDAR, and the rear axle as origin. A network that learned from the real recordings needs both."""
+    import json
+    with streetloom.make(rig="nuscenes", rig_scale=.1, device="cpu", vehicles=5, pedestrians=5, outputs=("rgb", "boxes")) as env, streetloom.Dataset(str(tmp_path), env, ("nuscenes",), every=2, val=0) as d: env.reset(seed=1); [d.step() for _ in range(2)]
+    T = {n: json.load(open(next(tmp_path.rglob(n + ".json")), encoding="utf8")) for n in ("sensor", "calibrated_sensor")}; c = {s["channel"]: next(c for c in T["calibrated_sensor"] if c["sensor_token"] == s["token"]) for s in T["sensor"]}
+    for n, t, q in (("LIDAR_TOP", (.943713, 0., 1.84023), (.7077955, -.0064922, .0106462, -.7063073)), ("CAM_FRONT", (1.70079, .0159456, 1.510958), (.4998015, -.5030317, .4997799, -.4973885))):
+        assert np.allclose(c[n]["translation"], t, atol=.002) and abs(np.dot(c[n]["rotation"], q)) > .99999, n

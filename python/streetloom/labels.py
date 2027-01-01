@@ -335,19 +335,19 @@ class LISA(Writer):
             with open(self.path("Annotations", s, q, "frameAnnotationsBOX.csv"), "w", newline="") as f: csv.writer(f, delimiter=";").writerows([("Filename", "Annotation tag", "Upper left corner X", "Upper left corner Y", "Lower right corner X", "Lower right corner Y", "Origin file", "Origin frame number", "Origin track", "Origin track frame number"), *rows])
 
 class OpenLaneV2(Writer):
-    """Lanes in 3D, how they connect, and which light or sign belongs to which. Both kinds of files: `...json` with centre lines and `...-ls.json` with lane segments. Lights and signs are those of the front camera."""
+    """Lanes in 3D, how they connect, and which light or sign belongs to which. Both kinds of files: `...json` with centre lines and `...-ls.json` with lane segments. Lights and signs are those of the front camera. The origin is on the road below the rear axle, as in the recordings of the benchmark."""
     name = "openlane"; needs = ("instance",); box = (-50., 50., -25., 25.)
     def __init__(self, ds): super().__init__(ds); self.split = {"train": {}, "val": {}}; self.front = min(range(len(ds.env.camera_list)), key=lambda i: abs(math.remainder(ds.env.camera_list[i]["yaw"], 360)))
     def frame(self, f):
-        m = self.ds.env.map; v = m.around(f.world.ego, box=self.box); seg = f.scene["name"]; stamp = 1_600_000_000_000_000_000 + round(f.time * 1e9); split = f.scene["split"]; self.split[split].setdefault(seg, []).append(f"{stamp}.json"); sensor = {}
-        for p in f.pictures: file = f"{split}/{seg}/image/{p.label}/{stamp}.jpg"; self.same(file, p); c = p.camera; sensor[p.label] = dict(image_path=file, extrinsic=dict(rotation=self.ds._R[p.index].tolist(), translation=[c["x"], c["y"], c["z"]]), intrinsic=dict(K=self.ds._K[p.index], distortion=list(c["k"])))
+        from .rigs import AXLE; axle = np.array([AXLE, 0., 0.]); m = self.ds.env.map; v = m.around(f.world.ego, box=(self.box[0] + AXLE, self.box[1] + AXLE, *self.box[2:])); v = {n: [{**r, **{q: r[q] - axle for q in ("points", "outline") if q in r}} for r in v[n]] for n in ("lanes", "marks", "crossings")}; seg = f.scene["name"]; stamp = 1_600_000_000_000_000_000 + round(f.time * 1e9); split = f.scene["split"]; self.split[split].setdefault(seg, []).append(f"{stamp}.json"); sensor = {}
+        for p in f.pictures: file = f"{split}/{seg}/image/{p.label}/{stamp}.jpg"; self.same(file, p); c = p.camera; sensor[p.label] = dict(image_path=file, extrinsic=dict(rotation=self.ds._R[p.index].tolist(), translation=[c["x"] - AXLE, c["y"], c["z"]]), intrinsic=dict(K=self.ds._K[p.index], distortion=list(c["k"])))
         lanes = [l for l in v["lanes"] if len(l["points"]) > 1]; things = [t for t in f.pictures[self.front].things if t["cls"] in ("traffic light", "traffic sign") and (t.get("color") or t.get("type"))]; many = {}; ids = []
         for l in lanes: n = many[l["id"]] = many.get(l["id"], -1) + 1; ids.append(l["id"] * 10 + n)                              # a lane that leaves the area and comes back is there twice
         lclc = [[int(b["id"] in a["next"] and np.linalg.norm(a["points"][-1] - b["points"][0]) < 1.) for b in lanes] for a in lanes]; governs = []
         for t in things: k = t["id"]; k = k if k in m.lights else (m._arms or {}).get(k); governs.append(set(m.governs.get(k, ())))
         lcte = [[int(l["id"] in g) for g in governs] for l in lanes]; at = lambda p: np.round(p, 4).tolist()
         elements = [dict(id=t["id"], category=1 if t["cls"] == "traffic light" else 2, attribute=dict(red=1, green=2, yellow=3).get(t.get("color"), 0), points=[t["box"][:2], t["box"][2:]]) for t in things]
-        head = dict(version="OpenLane-V2_v2.0", segment_id=seg, meta_data=dict(source="streetloom", source_id=f"{seg} seed {f.scene['seed']}"), timestamp=stamp, sensor=sensor, pose=dict(rotation=f.turn.tolist(), translation=list(map(float, f.place)))); info = f"{split}/{seg}/info/{stamp}"
+        head = dict(version="OpenLane-V2_v2.0", segment_id=seg, meta_data=dict(source="streetloom", source_id=f"{seg} seed {f.scene['seed']}"), timestamp=stamp, sensor=sensor, pose=dict(rotation=f.turn.tolist(), translation=list(map(float, f.place + f.turn @ axle)))); info = f"{split}/{seg}/info/{stamp}"
         self.json(info + ".json", {**head, "annotation": dict(lane_centerline=[dict(id=i, points=at(l["points"])) for i, l in zip(ids, lanes)], traffic_element=elements, topology_lclc=lclc, topology_lcte=lcte)}); kind = {}
         for q in v["marks"]:
             if q["kind"] != "line" or len(q["points"]) < 2: continue
