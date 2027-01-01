@@ -32,7 +32,7 @@
 <figure class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>A message, in both directions: length of the header (4 bytes, big endian), the header (JSON, UTF-8), then the arrays one after the other (little endian, C order).
 The header has &quot;arrays&quot;: [[name, type, shape], ...] with types as in numpy (&quot;|u1&quot;, &quot;&lt;f4&quot;, &quot;&lt;i4&quot;, &quot;&lt;i8&quot;, ...). Requests have &quot;op&quot;; answers have &quot;ok&quot;, and &quot;error&quot; if it is false.
   hello      token, version                 -&gt; version, names
-  make       settings, map (array, optional: a file), map_type  -&gt; worlds, cameras, dt, cars, people, max_steps, voxels
+  make       settings, map (array, optional: a file), map_type  -&gt; worlds, cameras, lidars, radars, width, height, dt, cars, people, max_steps, voxels
   reset      seed, worlds, only             -&gt; the observations
   step       actions (array, optional), images, only  -&gt; the observations, _reward, _terminated, _truncated, _flags, _steps, _ego
   weather    values, world      order  world, what, actor, numbers -&gt; actor      actors  world -&gt; rows, about      lanes  world, radius -&gt; lines      stats -&gt; stats

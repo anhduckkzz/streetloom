@@ -38,6 +38,7 @@
 <li><code>pilot.track</code> with <code>dt</code>: points behind the car no longer count as a way to go. A car that had rolled a few centimetres past the place to stop at used to speed up again.</li>
 <li>Machines with several NVIDIA cards: the simulator draws on the card that PyTorch uses, or on the first of <code>CUDA_VISIBLE_DEVICES</code>; <code>device="cuda:1"</code> names one. Before, it always drew on the first card. A process for the second card could not use <code>device="cuda"</code>, and could not make a second simulator at all.</li>
 <li><code>streetloom.cloud(obs, env.lidars)</code> joins the scans of several LiDARs into one cloud in the frame of the car.</li>
+<li><code>connect</code> gives an environment that knows its <code>lidars</code>, <code>radars</code>, <code>width</code> and <code>height</code>, as a local one does.</li>
 <li><code>voxels=dict(own_car=True)</code> puts the car that is driven into the grid. It is still left out unless asked for.</li>
 <li><code>examples/agent.py</code> works with APIs in the style of OpenAI.</li>
 <li>Files checked with the original tools of each format, not only with our own:</li>
@@ -47,6 +48,8 @@
 <li>OpenDRIVE: lanes meet at junctions within 1 cm. Their edges were up to 13 cm apart (38 cm where roads of different width meet), which the quality checker of ASAM reports as gaps. Files are also about a sixth smaller.</li>
 <li>Lines that are solid on one side and dashed on the other: a Lanelet2 map was read with the sides swapped, and a saved OpenDRIVE file allowed a change of lanes from neither side.</li>
 <li><code>kitti_flow</code>: flow and disparity of the first picture were made from the depth of the second one, with <code>device="cpu"</code>. They were wrong; make such data again.</li>
+<li><code>nuscenes</code>, <code>mmdet3d</code>, <code>openlane</code>: the frames are those of the real recordings. The LiDAR had x forward instead of to the right, and the origin of the car lay in its middle instead of below the rear axle. The files agreed with themselves, so the official tools found nothing; but a network that learned from the real nuScenes saw our world turned by 90 degrees. Do not mix files made before and after.</li>
+<li><code>nuscenes</code>, <code>mmdet3d</code>: boxes of vehicles leave the side mirrors out, as the rules of nuScenes ask. They were 0.2 to 0.4 m too wide.</li>
 <li>Worn road paint is as worn as the number says. At .5 only a quarter of the paint used to be gone, at .35 an eighth. Pictures with <code>worn_paint</code> look different from before.</li>
 <li>Labels call nobody <code>lying</code> who has only begun to fall and still stands.</li>
 <li>The hard case <code>crowd</code> walks with more people, so that it finds crowds in the city too.</li>

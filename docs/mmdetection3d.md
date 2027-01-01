@@ -39,7 +39,9 @@ Remove `LoadPointsFromMultiSweeps`: only whole frames are written, without sweep
 
 | Part | Contents |
 |---|---|
-| Points | x, y, z, intensity and ring, in the frame of the LiDAR |
+| Points | x, y, z, intensity and ring, in the frame of the LiDAR: x to its right, y forward, z up, as in nuScenes |
+| Car | its origin is on the road below the rear axle |
+| Boxes | as the rules of nuScenes ask: side mirrors are left out of the width. `obs["boxes"]` and the other formats count them |
 | LiDAR boxes | centre, length, width, height, yaw, velocity, and the number of points inside |
 | Camera boxes | the same objects in the frame of each camera, with 2D box, depth and attribute |
 | Classes | the ten of the nuScenes detection task. Those that the simulator does not have stay empty |

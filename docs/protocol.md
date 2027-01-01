@@ -7,7 +7,7 @@ A client opens a TCP connection, port 7077 unless told otherwise, sends one requ
 A message, in both directions: length of the header (4 bytes, big endian), the header (JSON, UTF-8), then the arrays one after the other (little endian, C order).
 The header has "arrays": [[name, type, shape], ...] with types as in numpy ("|u1", "<f4", "<i4", "<i8", ...). Requests have "op"; answers have "ok", and "error" if it is false.
   hello      token, version                 -> version, names
-  make       settings, map (array, optional: a file), map_type  -> worlds, cameras, dt, cars, people, max_steps, voxels
+  make       settings, map (array, optional: a file), map_type  -> worlds, cameras, lidars, radars, width, height, dt, cars, people, max_steps, voxels
   reset      seed, worlds, only             -> the observations
   step       actions (array, optional), images, only  -> the observations, _reward, _terminated, _truncated, _flags, _steps, _ego
   weather    values, world      order  world, what, actor, numbers -> actor      actors  world -> rows, about      lanes  world, radius -> lines      stats -> stats
