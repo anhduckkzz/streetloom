@@ -39,6 +39,7 @@ env.close()
 | `default` | reward | metres of progress, less for leaving the lane, running a red light and crashing |
 | `progress` | reward | metres of progress and the price of a crash, nothing else |
 | `comfort` | reward | as default, and less for hard braking and fast bends |
+| `lawful` | reward | as default, and metres gained above the speed limit count against the car |
 | `natural`, `cityscapes`, `vistas` | network | see [Neural rendering](neural-rendering) |
 
 ![The "bev" sensor: lanes, vehicles in blue, people in red, the own car in white.](bev.webp)

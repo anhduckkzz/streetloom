@@ -48,6 +48,7 @@ scenario, reward, sensor, network = (_marks(k) for k in ("scenario", "reward", "
 
 def _progress(ego, flags): return ego[:, 11] - 20. * ((flags & 47) != 0)
 def _comfort(ego, flags): return ego[:, 11] - .05 * np.abs(ego[:, 6]) - .02 * ego[:, 4] ** 2 - .02 * (ego[:, 3] * ego[:, 12]) ** 2 - 20. * ((flags & 47) != 0) - 5. * ((flags & 16) != 0)
+def _lawful(ego, flags): return ego[:, 11] - 2. * np.maximum(ego[:, 11], 0) * np.maximum(1 - ego[:, 8] / np.maximum(ego[:, 3], .1), 0) - .05 * np.abs(ego[:, 6]) - 20. * ((flags & 47) != 0) - 5. * ((flags & 16) != 0)       # metres gained by speeding count twice against
 def _bev(env, obs):
     """Seen from above, 256 x 256 pixels and 40 m each way, forward is up: lanes, vehicles in blue, people in red, the car itself in white."""
     from .control import _fill, lane_plan
@@ -68,7 +69,7 @@ def _imu(env, obs):
 
 def _builtin(kind):
     if kind == "scenario": from . import scenario as s; return {**{f.__name__: f for f in s.ALL}, "all": s.pick(), "accidents": s.pick(*s.ACCIDENTS), "surprises": s.pick(*s.SURPRISES)}
-    if kind == "reward": return {"default": None, "progress": _progress, "comfort": _comfort}
+    if kind == "reward": return {"default": None, "progress": _progress, "comfort": _comfort, "lawful": _lawful}
     if kind == "sensor": from .sensors import Gnss, Inertial, Wheels; return {"bev": _bev, "imu": _imu, "inertial": Inertial(), "gnss": Gnss(), "wheels": Wheels()}
     if kind == "network": from .neural import WEIGHTS; return dict(WEIGHTS)
     if kind == "rig": from .rigs import RIGS; return {k: None for k in RIGS}

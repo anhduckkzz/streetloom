@@ -127,3 +127,8 @@ def test_mcp(tmp_path):
             await call("start", map="hills", width=320, height=180, vehicles=2, pedestrians=1); assert (await call("wear_road_paint", worn=.8))[1] == "done"; v, t = await call("export_map", name="m", format="opendrive"); assert os.path.getsize(t) > 1e5
             v, t = await call("find_frames", name="../../x"); assert "inside" in t
     asyncio.run(go())
+
+def test_lawful_reward_does_not_pay_for_speed():
+    """Above the limit each metre more costs as much as it brings; below it the reward is the default one."""
+    import numpy as np; from streetloom import plugins
+    e = np.zeros((3, 15), np.float32); e[:, 8] = 10; e[:, 3] = 5, 10, 20; e[:, 11] = e[:, 3] * .05; r = plugins.get("reward", "lawful")(e, np.zeros(3, int)); assert np.allclose(r, [.25, .5, 0]); assert np.allclose(plugins.get("reward", "lawful")(e, np.array([1, 16, 0])), [-19.75, -4.5, 0])

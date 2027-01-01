@@ -104,3 +104,16 @@ def test_no_crosswalk_gets_lost_on_the_way(tmp_path):
         with streetloom.make(map=m, cameras=None, vehicles=2, pedestrians=2, device="cpu") as e: f and e.map.save(f); return [np.asarray(c["outline"])[:, :2].mean(0) - e.map.origin[:2] for c in e.map.crossings]
     f = str(tmp_path / "m.xodr"); a = look("region", f); b = look(f); assert len(a) == len(b) == 46 and max(min(np.linalg.norm(p - q) for q in b) for p in a) < .2
     text = open(f, encoding="utf8").read(); assert "cornerLocal" in text and "cornerRoad" not in text
+
+def test_lines_to_be_crossed_from_one_side(tmp_path):
+    """A line that is solid on one side and dashed on the other may be crossed from the dashed side. That stays so in both formats, and in the words of both."""
+    lane = lambda i, mark: f'<lane id="{i}" type="driving"><width sOffset="0" a="3.5" b="0" c="0" d="0"/><roadMark sOffset="0" type="{mark}" color="white" width="0.12"/></lane>'; f = tmp_path / "a.xodr"
+    f.write_text(f'<OpenDRIVE><header revMajor="1" revMinor="6"/><road name="" length="400" id="1" junction="-1"><planView><geometry s="0" x="0" y="0" hdg="0.3" length="400"><line/></geometry></planView><lanes><laneSection s="0"><left>{lane(2, "solid")}{lane(1, "solid broken")}</left><center><lane id="0" type="none"><roadMark sOffset="0" type="solid solid" color="yellow" width="0.12"/></lane></center><right>{lane(-1, "broken solid")}{lane(-2, "solid")}</right></laneSection></lanes></road></OpenDRIVE>')
+    def look(p, save=()):
+        with streetloom.make(map=str(p), cameras=None, vehicles=1, pedestrians=0, device="cpu") as e:
+            for s in save: e.map.save(str(s))
+            return sorted((round(float(np.asarray(l["points"])[0, 1] - e.map.origin[1])), side, l[side]["change"]) for l in e.map.lanes.values() for side in ("left", "right") if l[side] and l[side]["same_direction"])
+    a = look(f, (tmp_path / "b.osm", tmp_path / "c.xodr")); assert len(a) == 4 and sum(x[2] for x in a) == 2 and {x[1] for x in a if x[2]} == {"left", "right"}
+    for p in ("b.osm", "c.xodr"): assert [x[1:] for x in look(tmp_path / p)] == [x[1:] for x in a], p
+    import re; said = re.findall(r'<lane id="(-?1)".*?<roadMark [^>]*type="([a-z ]+)"[^>]*laneChange="(\w+)"', (tmp_path / "c.xodr").read_text(), re.S); assert len(said) == 2
+    for i, mark, change in said: assert change == ("increase" if (mark == "broken solid") == (int(i) > 0) else "decrease"), (i, mark, change)          # the first word is the side of the middle; numbers of lanes grow to the left

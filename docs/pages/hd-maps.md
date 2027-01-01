@@ -72,5 +72,6 @@ With `real=True` paint returns more light than asphalt, as with a real LiDAR. Gi
 
 - The point cloud, `near` and saved files share one system, the metres of the map file. The rows of `env.map` itself are in metres of the city: subtract `env.map.origin` to get from one to the other.
 - A saved lanelet has one line type for each border. Where the paint changes along a lane, the longest counts.
+- Lanelet2 lets a car change lanes only where two lanes share a whole border. Lanes that run side by side for a part of their way are saved without that change.
 - In a saved OpenDRIVE file, parking bays are a strip of even width between lane and pavement. They do not get narrower before a crosswalk, so the crosswalk there reaches farther when the file is opened again.
 - Curves are sampled every half metre, straights every two.

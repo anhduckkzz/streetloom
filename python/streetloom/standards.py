@@ -258,12 +258,15 @@ def read_lanelet2(path, origin=None):
         for kind, ref, role in rel[r][0]:
             if kind == "way" and role == "refers" and ref in ways and ref not in seen: seen.add(ref); p = np.mean([at[q] for q in ways[ref][0]], 0); lights.append(dict(id=10 ** 6 + len(lights), arm=2 * 10 ** 6 + len(lights), junction=j, phase=n, yaw=a, point=[p[0], p[1], p[2] - 2.6]))
     def turn(p): h = np.unwrap(heading(p)); d = h[-1] - h[0]; return "left" if d > .5 else "right" if d < -.5 else "straight"
+    def may(w, along, n):
+        """May one cross this line from the lane beside it? `dashed_solid` is dashed on the left, seen along the line, and is crossed from left to right only."""
+        refs, t = ways[w]; kind = t.get("subtype", ""); back = refs[0] in along and refs[-1] in along and list(along).index(refs[0]) > list(along).index(refs[-1]); return kind == "dashed" or kind == ("dashed_solid" if (n == "right") != back else "solid_dashed")
     lanes = []
     for k, l in lets.items():
         s = {}
         for n, me in (("left", "L"), ("right", "R")):
             o = next(((q, z) for w in l[me][1] for q, z in use[w] if q != k), None); s[n] = None
-            if o and k not in way: same = o[1] != me; kinds = {ways[w][1].get("subtype", "") for w in l[me][1]}; s[n] = dict(lane=num[o[0]], same_direction=same, change=same and any(q in ("dashed", "solid_dashed" if n == "right" else "dashed_solid") for q in kinds))
+            if o and k not in way: same = o[1] != me; s[n] = dict(lane=num[o[0]], same_direction=same, change=same and any(may(w, l[me][0], n) for w in l[me][1]))
         ruled = [n for n in l["next"] if n in way and (n in phase or n in rule)]
         lanes.append(dict(id=num[k], junction=junction.get(k), turn=turn(l["points"]) if k in way else "none", width=l["width"], speed_limit=speed(l["tags"]), stop=max(0., length(l["points"]) - .5) if ruled else None, phase=phase.get(k), rule="light" if k in phase else rule.get(k, "free") if k in way else "free", next=[num[n] for n in l["next"]], prev=[num[n] for n in l["prev"]], left=s["left"], right=s["right"], crossings=[], points=l["points"].tolist()))
     marks = []
@@ -387,7 +390,7 @@ def write_opendrive(m, path, origin=None, signals=None):
         text = ""
         for s, q in out:
             if q is None: text += f'<roadMark sOffset="{F(s)}" type="none" material="standard" color="standard" width="0" laneChange="both"/>'; continue
-            d, g = q["dash"]; change = {"dashed": "both", "double_dashed": "both", "dots": "both"}.get(q["style"], "none"); inner = f'<type name="{_MARK[q["style"]]}" width="{F(q["width"])}"><line length="{F(d)}" space="{F(g)}" tOffset="0" sOffset="{F(g / 2)}" width="{F(q["width"])}"/></type>' if q["style"] == "dashed" else ""; text += f'<roadMark sOffset="{F(s)}" type="{_MARK[q["style"]]}" weight="standard" color="{q["color"]}" material="standard" width="{F(q["width"])}" laneChange="{change}">{inner}</roadMark>'
+            d, g = q["dash"]; change = {"dashed": "both", "double_dashed": "both", "dots": "both"}.get(q["style"]) or {"dashed_solid": "decrease", "solid_dashed": "increase"}.get(q["style"], "none"); change = {"increase": "decrease", "decrease": "increase"}.get(change, change) if left is False and where[k][1] > 0 else change; inner = f'<type name="{_MARK[q["style"]]}" width="{F(q["width"])}"><line length="{F(d)}" space="{F(g)}" tOffset="0" sOffset="{F(g / 2)}" width="{F(q["width"])}"/></type>' if q["style"] == "dashed" else ""; text += f'<roadMark sOffset="{F(s)}" type="{_MARK[q["style"]]}" weight="standard" color="{q["color"]}" material="standard" width="{F(q["width"])}" laneChange="{change}">{inner}</roadMark>'
         return text
     def link(k, forward):
         """What comes after (or before) a lane, as road, lane and which end of that road."""
