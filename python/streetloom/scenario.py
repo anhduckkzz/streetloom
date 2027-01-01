@@ -25,7 +25,7 @@ ADULTS = 8   # `type` of a person: from this number on they are children
 FIELDS = ("kind", "id", "x", "y", "z", "yaw", "slope", "bank", "speed", "acceleration", "length", "width", "height", "type", "lamps", "state", "lane", "s", "lateral", "extra")
 LIGHT_COLORS = ("green", "yellow", "red")
 BRAKE_LAMP, LEFT_LAMP, RIGHT_LAMP = 1, 2, 4; PLACED, OFF_LANE, WRECK, CHANGING, FALLEN = 1, 2, 4, 8, 16
-_PLACE, _AHEAD, _HIDE, _RELEASE, _WILL, _LANE, _SPEED, _POSE, _PERSON, _WALK, _ROUTE, _PATCH, _CLEAR, _TIME, _LOOK, _FALL, _GROUND, _LIGHT, _GEAR = range(19)
+_PLACE, _AHEAD, _HIDE, _RELEASE, _WILL, _LANE, _SPEED, _POSE, _PERSON, _WALK, _ROUTE, _PATCH, _CLEAR, _TIME, _LOOK, _FALL, _GROUND, _LIGHT, _GEAR, _HERE = range(20)
 _WILLS = dict(max_speed=0, braking=1, gap=2, room=3, offset=4, ignore_lights=5, ignore_signs=6, ignore_cars=7, ignore_people=8, change_lanes=9, briskness=10)
 
 class Actor:
@@ -64,6 +64,7 @@ class Ego(Actor):
     def brake(self, hard=6., to=0.): """The built-in driver slows down at `hard` m/s² to the speed `to` and keeps it."""; return Car.brake(self, hard, to)
     def go_on(self): return Car.go_on(self)
     def change_lane(self, to, warn=0.): """The built-in driver moves to the lane on the left (1) or right (-1) as soon as there is room. It forgets where `drive_to` was leading."""; return self._order(_LANE, to, 1. - warn)
+    def find_lane(self): """After you steered it into the next lane of its direction: it belongs to that lane from now on, in `lane`, in the observations and for the built-in driver. Forgets where `drive_to` was leading. Returns whether the lane is another one."""; return bool(self._order(_HERE))
     @property
     def reverse(self): """Whether the ego is in reverse gear: then throttle below 0 drives it backwards, up to 4 m/s, and above 0 brakes. To be set while it stands; needs tyres=True. The built-in driver never uses it."""; return bool(self.world._ask(_GEAR, None))
     @reverse.setter

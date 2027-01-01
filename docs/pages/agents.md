@@ -106,7 +106,7 @@ while True:
     messages.append({"role": "user", "content": results})
 ```
 
-`examples/agent.py` is this loop as a program. To spend fewer tokens offer only some groups, `schemas("anthropic", groups=["time", "see", "ego"])`, and let the model use `batch`.
+`examples/agent.py` is this loop as a program. With `--url` it also talks to APIs in the style of OpenAI, such as OpenRouter or a model on your own machine. To spend fewer tokens offer only some groups, `schemas("anthropic", groups=["time", "see", "ego"])`, and let the model use `batch`.
 
 ## Share a world with your own code
 

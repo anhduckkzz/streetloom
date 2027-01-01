@@ -112,6 +112,16 @@ def test_command_line(s, tmp_path):
     assert len(run("skills", "install", "k").stdout.split()) == len(skills.names()) and "all there" in run("skills", "install", "k").stdout
     with http_api.Server(port=0, session=s) as h: city(s); assert json.loads(run("call", "drive", "seconds=1", "--url", h.url).stdout)["drove_seconds"] == 1
     r = run("call", "--file", s.history(save_as="h")["file"]); assert r.returncode == 0 and '"drove_seconds": 1' in r.stdout, r.stderr
+def test_lanes_by_any_way():
+    """To the next lane with a destination, a path or an order, as language models did it. However it got there, the car knows its lane."""
+    from streetloom import tools
+    with tools.Session() as s:
+        ways = dict(lane=lambda l: s.go_to(lane=l), place=lambda l: s.go_to(ahead=40, left=3.5), order=lambda l: s.command("ego", "lane_left"), path=lambda l: s.follow_path([[12, 2], [24, 3.5], [70, 3.5]]))
+        for name, way in ways.items():
+            s.start_task("change_lane", seed=0); to = s.road()["left"]["lane"]; r = way(to)
+            if "left" in r: assert 30 < r["ahead"] < 50, (name, r)
+            s.call("drive", {"seconds": 10, "until": "arrived"}); assert s.task_status()["state"] == "achieved", name; c = s.describe()["car"]; assert c["lane"] == to and abs(c["off_lane_centre"]) < .6, name; assert [e["side"] for e in s.events()["events"] if e["event"] == "changed_lane"] == ["left"], name
+
 def test_skills_name_real_tools():
     for n in skills.names():
         t = skills.read(n); assert t.startswith(f"---\nname: {n}\ndescription: ") and len(skills.about(n)) < 1024

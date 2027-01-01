@@ -71,6 +71,7 @@ def _fits(v, s):
     if k == "number" and number and math.isfinite(v): v = float(v)
     elif k == "integer" and number and float(v).is_integer(): v = int(v)
     elif k == "string" and isinstance(v, str) or k == "boolean" and isinstance(v, (bool, np.bool_)): pass
+    elif k == "array" and isinstance(v, str) and (s.get("items") or {}).get("type") == "string": v = [_fits(v, s["items"])]      # models often leave out the brackets round a single name
     elif k == "array" and isinstance(v, (list, tuple, np.ndarray)): v = [_fits(x, s.get("items")) for x in (v.tolist() if isinstance(v, np.ndarray) else v)]
     elif k == "object" and isinstance(v, dict): m = s.get("additionalProperties"); v = {str(a): _fits(b, m if isinstance(m, dict) else None) for a, b in v.items()}
     else: raise ValueError(f"must be {' or '.join(dict(array='a list', object='an object', integer='a whole number', number='a number', string='a text', boolean='true or false', null='null')[x] for x in kinds)}, not {json.dumps(to_json(v))[:80]}")
@@ -170,6 +171,10 @@ class Session:
             if env.worn() and not env.worn_paint: env.set_paint(0.)
         else: self.close(); self.env = make(**{**dict(device="cpu", auto_reset=False, max_steps=10 ** 9), **settings})
         self._made = dict(settings); self._fresh({**settings, "seed": seed}); self.obs = self.env.reset(seed=seed); self._calm()
+    def _vectors(self):
+        """The numbers of the present, without new pictures."""
+        env = self.env
+        if hasattr(env, "_ego"): env._ok(env._lib.ls_state(env._h, env._ego.ctypes.data, env._route.ctypes.data, env._objects.ctypes.data, env._scratch.ctypes.data)); self.obs.update({n: env._cuda.torch.from_numpy(a).to(env.device) if env._cuda else a.copy() for n, a in (("ego", env._ego), ("route", env._route), ("objects", env._objects))})
     def refresh(self): self.obs = self.need()._look()
     def label(self, number): return next((n for n, k in self.names.items() if k == number), None)
     def place_of(self, x, y):
@@ -195,6 +200,11 @@ class Session:
         """One step. Returns the new events and whether the drive is over. `act`: [throttle, steering] or None for the built-in driver."""
         env, w = self.need(), self.world; before = w.actors.copy(); first = len(self.log); a = np.full((env.worlds, 2), np.nan, np.float32); a[0] = np.nan if act is None else act; self.manual = act is not None
         obs, _, crash, over, info = env.step(a, images=images); self.obs = obs; flags = int(info["flags"][0]); ego = info["ego_before_reset"][0]; self._metres += float(ego[11]); w._stale = True; rows = w.actors; new = flags & ~self._flags; self._flags = flags
+        if self.manual and (l := env.map.lanes.get(int(rows[0, 16]))) and l["junction"] is None and abs(float(ego[6])) > l["width"] / 2 and not (crash[0] or over[0]) and w.ego.find_lane():
+            w._stale = True; rows = w.actors; self._vectors(); ego = self.obs["ego"][0]
+            if self.goal and not self.goal.get("arrived"):
+                try: w.ego.drive_to(*self.goal["at"])
+                except ValueError: pass      # no way from here; the car may still get there by hand
         if flags & 3:
             e = rows[0]; d = np.where(rows[1:, 0] > 0, _gaps(e[2], e[3], e[5], e[10], e[11], rows[1:, 2], rows[1:, 3], rows[1:, 5], rows[1:, 10], rows[1:, 11]), np.inf); near = [int(i) + 1 for i in np.flatnonzero(d < .25)] or ([int(d.argmin()) + 1] if len(d) else [])
             for i in near:
@@ -400,6 +410,16 @@ def _ways(s):
         if turns: return seen, ahead, [(t["turn"], n, t["rule"]) for t in turns for n in t["next"][:1]]
         far += pilot.along(l["points"])[-1]; l = m.lanes.get(l["next"][0]) if l["next"] else None
     return seen, None, []
+def _ahead_on(s, lane):
+    """A place on a lane to drive to: 40 m ahead of the car if the lane runs beside it, else near its start."""
+    p = s.env.map.lanes[lane]["points"]; q = np.array([s.place_of(*v[:2]) for v in p]); i = int(np.hypot(*q.T).argmin())
+    if abs(q[i, 1]) > 8 or abs(q[i, 0]) > 4 or q[-1, 0] < 2: return _into(s, lane)
+    at = pilot.along(p); d = min(at[i] + 40., at[-1]); return [float(np.interp(d, at, p[:, k])) for k in (0, 1)]
+def _next_to(s, at):
+    """1 or -1 if a place ahead lies on the lane to the left or right of the car's own, in the same direction, and one may change there; else 0."""
+    m = s.env.map; l = m.lanes.get(int(s.world.ego.lane)); off = lambda k: float(np.hypot(*m._wrap(m.lanes[k]["points"][:, :2] - np.asarray(at)).T).min())
+    if l is None or s.place_of(*at)[0] < 5: return 0
+    own = off(l["id"]); return next((d for d, k in ((1, "left"), (-1, "right")) if l[k] and l[k]["same_direction"] and l[k]["change"] and off(l[k]["lane"]) < min(own, 2.5)), 0)
 def _into(s, lane, metres=20.): p = s.env.map.lanes[lane]["points"]; at = pilot.along(p); d = min(metres, at[-1] / 2); return [float(np.interp(d, at, p[:, k])) for k in (0, 1)]
 @tool("see", reads=True)
 def road(s) -> dict:
@@ -419,7 +439,7 @@ def events(s, since: float = 0.0, kind: str = "") -> dict:
 # ---- ego
 @tool("ego", ahead="metres ahead of the car; with `left`", lane="the number of a lane from `road`", x="map coordinates, as in `describe`; with `y`", turn="left, right or straight at the next junction", within="metres at which it counts as arrived")
 def go_to(s, ahead: Optional[float] = None, left: Optional[float] = None, lane: Optional[int] = None, x: Optional[float] = None, y: Optional[float] = None, turn: str = "", within: float = 6.0) -> dict:
-    """Gives the car a destination: a place, a lane, or a turn at the next junction. The built-in driver finds the way and follows it in `drive`; the event "arrived" says when it is there. It then drives on."""
+    """Gives the car a destination: a place, a lane, or a turn at the next junction. The built-in driver finds the way and follows it in `drive`; the event "arrived" says when it is there. It then drives on. A place or lane beside the car makes it change lanes."""
     env = s.need(); w = s.world; given = [ahead is not None, lane is not None, x is not None and y is not None, bool(turn)]
     if sum(given) != 1: raise ValueError("give one of: `ahead` (and `left`), `lane`, `x` and `y`, or `turn`")
     if not within > 0: raise ValueError("within is more than 0")
@@ -429,11 +449,11 @@ def go_to(s, ahead: Optional[float] = None, left: Optional[float] = None, lane: 
         lane = ways[0]
     if lane is not None:
         if lane not in env.map.lanes: raise ValueError(f"there is no lane {lane}")
-        at = _into(s, lane)
+        at = _ahead_on(s, lane)
     elif ahead is not None: at = list(w.point(ahead, left or 0.))
     else: at = [x + w.origin[0], y + w.origin[1]]
-    moved = 0.
-    try: w.ego.drive_to(*at)
+    moved = 0.; side = _next_to(s, at)
+    try: w.ego.change_lane(side) if side else w.ego.drive_to(*at)
     except ValueError as e:      # not on a lane: the nearest one will do
         if "no lane" not in str(e): raise
         m = env.map; d, near = min(((float(np.hypot(*m._wrap(l["points"][:, :2] - at).T).min()), l) for l in m.lanes.values() if l["junction"] is None), key=lambda r: r[0])
