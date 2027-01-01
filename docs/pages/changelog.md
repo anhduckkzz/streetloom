@@ -16,6 +16,7 @@ description: What changed between versions.
   - OpenDRIVE: roads with one direction keep their left pavement. Without it, 6 of the 46 crosswalks of `region` were gone when a saved map was opened again.
   - OpenDRIVE: the corners of crosswalks are given by metres from their middle (`cornerLocal`), which more tools read.
   - Lines that are solid on one side and dashed on the other: a Lanelet2 map was read with the sides swapped, and a saved OpenDRIVE file allowed a change of lanes from neither side.
+- `kitti_flow`: flow and disparity of the first picture were made from the depth of the second one, with `device="cpu"`. They were wrong; make such data again.
 - Worn road paint is as worn as the number says. At .5 only a quarter of the paint used to be gone, at .35 an eighth. Pictures with `worn_paint` look different from before.
 - Labels call nobody `lying` who has only begun to fall and still stands.
 - The hard case `crowd` walks with more people, so that it finds crowds in the city too.

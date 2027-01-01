@@ -89,3 +89,15 @@ def test_as_much_paint_is_gone_as_asked_for():
             for w in V: e.set_paint(w); I.append(np.array(e.reset(seed=seed)["rgb"][0, 0]).astype(float).mean(-1)[near])
             ok = I[0] - I[-1] > 25; gone.append([(I[0] - i)[ok].sum() / (I[0] - I[-1])[ok].sum() for i in I])
     assert np.abs(np.mean(gone, 0) - V).max() < .12, np.mean(gone, 0)
+
+def test_flow_of_kitti_leads_to_the_next_picture(tmp_path):
+    """Depth of the first picture, not of the second: that one lies in the same memory when the next step is done."""
+    import cv2
+    with streetloom.make(map="city", cameras=[dict(x=1.2, z=1.6, width=640, height=360, fov=70)], outputs=dataset.OUTPUTS, device="cpu", vehicles=40, pedestrians=10) as e, streetloom.Dataset(tmp_path, e, formats=("kitti_flow",), every=10) as d:
+        e.reset(seed=0); [d.step() for _ in range(41)]
+    d = tmp_path / "kitti_flow" / "training"; y, x = np.mgrid[:360, :640].astype(np.float32); n = 0
+    for f in sorted((d / "flow_occ").iterdir())[1:]:
+        k = f.name[:6]; a, b = (cv2.imread(str(next((d / "image_2").glob(f"{k}_1{i}.*")))).astype(np.float32) for i in "01"); occ, noc = (cv2.imread(str(d / q / f.name), -1)[..., ::-1].astype(np.float32) for q in ("flow_occ", "flow_noc")); u, v = ((occ[..., i] - 32768) / 64 for i in (0, 1)); ok = occ[..., 2] > 0; seen = noc[..., 2] > 0
+        inside = ok & (x + u >= 0) & (x + u < 640) & (y + v >= 0) & (y + v < 360); there = cv2.remap(b, x + u, y + v, 1); n += 1
+        assert seen.sum() > .7 * inside.sum() and np.median(abs(there - a)[seen]) < .5 * np.median(abs(b - a)[seen]), (k, seen.mean(), inside.mean())
+    assert n >= 2

@@ -436,7 +436,7 @@ class KittiFlow(_Pairs):
     name = "kitti_flow"; needs = ("depth", "instance", "semantic"); pinhole = True; base = .54
     def __init__(self, ds): super().__init__(ds); self.n = 0; self.rows = {"train": [], "val": []}
     def frame(self, f):
-        now = _Moved(f); now.pictures = f.pictures; now.depths = [p.depth for p in f.pictures]; was = self.last.get(f.scene["name"]); self.last[f.scene["name"]] = now; f_ = f.scene["split"]
+        now = _Moved(f); now.pictures = f.pictures; now.depths = [np.array(p.depth) for p in f.pictures]; was = self.last.get(f.scene["name"]); self.last[f.scene["name"]] = now; f_ = f.scene["split"]
         if was is None: return
         for a, b, d0, d1 in zip(was.pictures, now.pictures, was.depths, now.depths):
             c = a.camera; H, W = a.H, a.W; R = self.ds._R[a.index]; at = np.array([c["x"], c["y"], c["z"]]); (fx, fy), (cx, cy) = c["focal"], c["center"]; v, u = np.mgrid[:H, :W]; ray = np.stack([(u + .5 - cx) / fx, (v + .5 - cy) / fy, np.ones((H, W))], -1); z = np.array(d0, float); far = ~np.isfinite(z) | (z <= 0) | (a.sem == 11)
