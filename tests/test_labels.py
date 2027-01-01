@@ -108,3 +108,12 @@ def test_pictures_and_motion_data_agree_what_a_vehicle_is():
             env.reset(seed=1); env.world().clear(); env.world().car(ahead=14, kind=kind, speed=0); b = env.step()[0]["boxes"][0, 0]; b = b[(b[:, 0] >= env.first_actor) & (b[:, 6] > 100)]
             if len(b): said = streetloom.dataset.CLASSES[int(b[0, 1])]; seen.add(kind); assert said == {"van": "car"}.get(motion._CLASS.get(kind, "car"), motion._CLASS.get(kind, "car")), kind
     assert len(seen) > 50, sorted(set(motion.KINDS) - seen)
+def test_openlane_files_fit_together(tmp_path):
+    """What the official score asks: every number once, tables as large as the lists; and the car starts at its rear axle, in a lane."""
+    import json
+    with streetloom.make(map="region", cameras=[dict(x=1.5, z=1.6, label="ring_front_center")], width=480, height=270, outputs=("rgb", "boxes", "instance"), vehicles=10, pedestrians=5, device="cpu", auto_reset=False) as env, streetloom.Dataset(str(tmp_path), env, formats=("openlane",), every=20, val=0) as d: env.reset(seed=1); [d.step() for _ in range(60)]
+    files = [f for f in tmp_path.rglob("info/*.json") if not f.name.endswith("-ls.json")]; assert files
+    for f in files:
+        g = json.loads(f.read_text()); a = g["annotation"]; lanes, things = a["lane_centerline"], a["traffic_element"]; ids = [q["id"] for q in lanes + things]; assert len(set(ids)) == len(ids) and min(l["id"] for l in lanes) >= 10_000_000
+        assert np.shape(a["topology_lclc"]) == (len(lanes),) * 2 and len(a["topology_lcte"]) == len(lanes) and all(len(r) == len(things) for r in a["topology_lcte"])
+        p = np.concatenate([np.array(l["points"]) for l in lanes]); assert p[:, 0].min() < -40 and p[:, 0].max() < 51.5 and np.hypot(p[:, 0], p[:, 1]).min() < 2.; assert abs(g["sensor"]["ring_front_center"]["extrinsic"]["translation"][0] - 2.9) < 1e-6
