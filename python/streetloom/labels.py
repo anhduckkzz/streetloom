@@ -8,6 +8,7 @@ A plugin adds its own: `labels.WRITERS["mine"] = Mine`. Everything lies in a fol
 import csv, functools, json, math, os
 import numpy as np
 from . import cameras as _cam, roads
+from ._rangers import axes as _axes
 from .hdmap import beside
 
 # Our classes in the numbers of Cityscapes. `boat` is "dynamic", street furniture "static", water has no class there.
@@ -378,7 +379,7 @@ class OpenLabel(Writer):
         if n not in self.of:
             o = self.of[n] = Labels(n, comment=f"{f.scene['scenario'] or 'traffic'}, {f.scene['weather']}, seed {f.scene['seed']}"); o.system("map", "scene_cs"); o.system("ego", "local_cs", "map"); o.context("weather", f.scene["weather"]); o.seconds = []
             for p in f.pictures: c = p.camera; o.system(p.label, "sensor_cs", "ego", (self.ds._R[p.index], [c["x"], c["y"], c["z"]])); o.camera(p.label, p.W, p.H, self.ds._K[p.index], c["k"], c["lens"] or "pinhole")
-            for i, l in enumerate(self.ds.env.lidars): k = l.get("label") or f"lidar{i}"; o.system(k, "sensor_cs", "ego", (np.eye(3), [l["x"], l["y"], l["z"]])); o.lidar(k)
+            for i, l in enumerate(self.ds.env.lidars): k = l.get("label") or f"lidar{i}"; o.system(k, "sensor_cs", "ego", (_axes(l), [l["x"], l["y"], l["z"]])); o.lidar(k)
         o = self.of[n]; i = f.number; o.seconds.append(f.time); R = quaternion(f.turn); o.frame(i, f.time, {**{p.label: f"../{p.file}" for p in f.pictures}, **{(l.get("label") or f"lidar{k}"): f"../{r['file']}" for k, (l, r) in enumerate(zip(self.ds.env.lidars, f.row.get("lidar", [])))}}); o.pose(i, "map", "ego", f.place, [*R[1:], R[0]]); placed = set()
         try: import cv2  # noqa: F401
         except ImportError: cv2 = None
@@ -422,7 +423,7 @@ class SceneFlow(_Pairs):
         if not ds.env.lidars: raise ValueError("scene_flow needs a LiDAR: make(lidar=True)")
     def frame(self, f):
         from .dataset import _host
-        many = isinstance(f.obs["lidar"], list); n = len(self.ds.env.lidars); p, t = (np.concatenate([_host((f.obs[q][i] if many else f.obs[q])[f.world.index]) for i in range(n)]) for q in ("lidar", "lidar_tag")); ok = p[:, :3].any(1); now = _Moved(f); at = np.concatenate([np.tile([l["x"], l["y"], l["z"]], (len(_host(f.obs["lidar"][i] if many else f.obs["lidar"])[f.world.index]), 1)) for i, l in enumerate(self.ds.env.lidars)]); now.p, now.t = p[ok, :3].astype(float) + at[ok], t[ok]; was = self.last.get(f.scene["name"]); self.last[f.scene["name"]] = now
+        many = isinstance(f.obs["lidar"], list); n = len(self.ds.env.lidars); p, t = ([_host((f.obs[q][i] if many else f.obs[q])[f.world.index]) for i in range(n)] for q in ("lidar", "lidar_tag")); ok = [v[:, :3].any(1) for v in p]; now = _Moved(f); now.p = np.concatenate([v[k, :3].astype(float) @ _axes(l).T + [l["x"], l["y"], l["z"]] for v, k, l in zip(p, ok, self.ds.env.lidars)]); now.t = np.concatenate([v[k] for v, k in zip(t, ok)]); was = self.last.get(f.scene["name"]); self.last[f.scene["name"]] = now
         if was is None: return
         q, own, good = was.then(now, was.p, was.t[:, 1]); d = now.at - was.at; d[:2] -= np.round(d[:2] / now.size) * now.size; T = np.eye(4); T[:3, :3] = now.R.T @ was.R; T[:3, 3] = -now.R.T @ d
         np.savez_compressed(self.path(f.scene["split"], f"{f.scene['name']}_f{was.f.number:05d}.npz"), pc1=was.p.astype(np.float32), pc2=now.p.astype(np.float32), flow=(q - was.p).astype(np.float32), dynamic=own & good, valid=good, classes=was.t[:, 0].astype(np.uint8), instance=was.t[:, 1].astype(np.int32), ego=T, seconds=np.float32(f.time - was.f.time))

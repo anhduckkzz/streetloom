@@ -56,7 +56,7 @@ class Top:
 
 def build(env, seconds=60., policy=None, every=5, cell=.05, moving=False, far=60., world=0, seed=None):
     """Drives and joins the LiDAR sweeps to one map, with the exact place of the car. `every`: steps between two sweeps; `cell`: one point for each cube of this size; `moving`: also vehicles and people; `far`: metres from the sensor. Ends early when the drive ends. Cameras, if any, give the colours."""
-    from .dataset import _host, turned
+    from .dataset import _host, turned; from ._rangers import axes
     if not env.lidars: raise ValueError("a point map needs a LiDAR: make(lidar=True)")
     obs = env.reset(seed=seed) if seed is not None else None; w = env.world(world); rows = []; path = []; off = np.array([*w.origin, 0.]); last = None; first = int(env.episode[world])
     for i in range(int(seconds / env.dt)):
@@ -67,7 +67,7 @@ def build(env, seconds=60., policy=None, every=5, cell=.05, moving=False, far=60
         if last is not None: at[:2] = last[:2] + (at[:2] - last[:2] + w.size / 2) % w.size - w.size / 2      # the city repeats
         last = at; R = turned(g.yaw, g.slope, g.bank); many = isinstance(obs["lidar"], list); path.append(at - off)
         for k, l in enumerate(env.lidars):
-            p, t = (_host((obs[n][k] if many else obs[n])[world]) for n in ("lidar", "lidar_tag")); ok = p[:, :3].any(1) & (np.linalg.norm(p[:, :3], axis=1) < far)
+            p, t = (_host((obs[n][k] if many else obs[n])[world]) for n in ("lidar", "lidar_tag")); p = np.concatenate([p[:, :3].astype(float) @ axes(l).T, p[:, 3:]], 1); ok = p[:, :3].any(1) & (np.linalg.norm(p[:, :3], axis=1) < far)
             if not moving: ok &= ~np.isin(t[:, 0], MOVING)
             ok &= t[:, 1] != g.id                                                                              # nor the car itself
             ok &= ~_through(p[:, :3], (l["x"], l["y"], l["z"]), g)

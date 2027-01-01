@@ -113,3 +113,13 @@ def test_real_radar_has_ghosts_and_still_repeats():
 def test_bad_lidar_settings():
     for bad in (dict(beams=4, aside=[1.]), dict(returns=3), dict(divergence=(1, 2, 3))):
         with pytest.raises(ValueError): streetloom.make(lidar=bad, **K)
+def test_turned_lidars_land_where_the_others_see_the_street(tmp_path):
+    """A LiDAR that looks to the side and leans sees the same walls as one that stands straight: in `cloud`, in KITTI's calibration, in OpenLABEL's and in scene flow."""
+    import json
+    spot = dict(beams=64, steps=1024, x=.5, y=.2, z=2., lower=-20, upper=10); turn = dict(spot, yaw=39, pitch=4, roll=3, label="side")
+    with streetloom.make(map="city", cameras=[dict(x=1.5, z=1.6, label="front")], width=320, height=180, outputs=("rgb", "boxes", "instance", "semantic"), vehicles=20, pedestrians=5, device="cpu", auto_reset=False, lidar=[turn, spot]) as env:
+        o = env.reset(seed=3); p, _ = streetloom.cloud(o, env.lidars); n = int((o["lidar"][0][0][:, 3] > 0).sum()); a, b = p[:n, :3], p[n:, :3]; near = lambda a, b: np.median(np.sqrt(((a[:400, None] - b[None]) ** 2).sum(2)).min(1)); pick = np.random.default_rng(0).permutation(n); assert near(a[pick], b) < .25 < .5 < near(o["lidar"][0][0][o["lidar"][0][0][:, 3] > 0][pick][:, :3] + [.5, .2, 2.], b)
+        with streetloom.Dataset(str(tmp_path), env, formats=("kitti", "openlabel", "scene_flow"), every=5, val=0) as d: env.reset(seed=3); [d.step() for _ in range(10)]; o = {k: [np.array(v) for v in x] if isinstance(x, list) else np.array(x) for k, x in env._views.items() if k.startswith("lidar")}; R = d._R[0]
+        p, _ = streetloom.cloud(o, env.lidars); n = int((o["lidar"][0][0][:, 3] > 0).sum()); calib = {l.split(":")[0]: np.array(l.split()[1:], float) for l in (sorted(tmp_path.glob("kitti/training/calib/*"))[-1]).read_text().splitlines() if l}; raw = np.fromfile(sorted(tmp_path.glob("kitti/training/velodyne/*"))[-1], np.float32).reshape(-1, 4); T = calib["Tr_velo_to_cam"].reshape(3, 4); assert np.allclose(raw[:, :3] @ T[:, :3].T + T[:, 3], (p[:n, :3] - [1.5, 0, 1.6]) @ R, atol=1e-4)
+        f = np.load(sorted(tmp_path.rglob("scene_flow/**/*.npz"))[-1]); assert np.allclose(f["pc2"], p[:, :3], atol=1e-4)
+        m = next(iter(tmp_path.rglob("openlabel/**/*.json"))); m = np.array(json.loads(m.read_text())["openlabel"]["coordinate_systems"]["side"]["pose_wrt_parent"]["matrix4x4"]).reshape(4, 4); q = o["lidar"][0][0]; q = q[q[:, 3] > 0][:, :3]; assert np.allclose(q @ m[:3, :3].T + m[:3, 3], p[:n, :3], atol=1e-4)

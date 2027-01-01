@@ -31,7 +31,7 @@ import argparse, hashlib, json, math, os, shutil, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from . import WEATHER, cameras as _cam, hard, labels as _labels
-from ._rangers import layout as _layout
+from ._rangers import axes as _axes, layout as _layout
 from .scenario import ADULTS, FALLEN, KINDS as _CARS, WRECK
 
 FORMATS = ("coco", "yolo", "yolo_seg", "kitti", "nuscenes", "mmdet3d", "video", "vqa", "maps", *_labels.WRITERS); OUTPUTS = ("rgb", "depth", "semantic", "instance", "boxes")
@@ -214,7 +214,7 @@ class Dataset:
         if e.lidars:
             points, tags = obs["lidar"], obs["lidar_tag"]; many = isinstance(points, list); row["lidar"] = []
             for i, l in enumerate(e.lidars):
-                p, t = (_host((a[i] if many else a)[w]) for a in (points, tags)); hit = p[:, :3].any(1); file = f"lidar/{name}_{l.get('label') or i}.bin"; self._path(*file.split("/")); np.concatenate([p[hit], t[hit, :1].astype(np.float32)], 1).astype(np.float32).tofile(os.path.join(self.folder, file)); row["lidar"].append(dict(file=file, columns=["x", "y", "z", "intensity", "class"], place=[l["x"], l["y"], l["z"]]))
+                p, t = (_host((a[i] if many else a)[w]) for a in (points, tags)); hit = p[:, :3].any(1); file = f"lidar/{name}_{l.get('label') or i}.bin"; self._path(*file.split("/")); np.concatenate([p[hit], t[hit, :1].astype(np.float32)], 1).astype(np.float32).tofile(os.path.join(self.folder, file)); row["lidar"].append(dict(file=file, columns=["x", "y", "z", "intensity", "class"], place=[l["x"], l["y"], l["z"]], rotation=_axes(l).tolist()))
         self._out("frames.jsonl", json.dumps(row) + "\n"); shot.row = row
         for x in self._writers: x.frame(shot)
         if "nuscenes" in self.formats: s["samples"].append(self._nusc_sample(row, R, at - origin, pictures, obs, w))
@@ -265,8 +265,8 @@ class Dataset:
             cut = 1. if whole is None else max(0., 1 - inside / max((whole[2] - whole[0]) * (whole[3] - whole[1]), 1.)); hidden = 0 if t["visibility"] >= .8 else 1 if t["visibility"] >= .4 else 2; l, b, h = t["size"]
             yield t, f"{kind} {cut:.2f} {hidden} {alpha:.2f} {t['full'][0]:.2f} {t['full'][1]:.2f} {t['full'][2]:.2f} {t['full'][3]:.2f} {h:.2f} {b:.2f} {l:.2f} {p[0]:.2f} {p[1]:.2f} {p[2]:.2f} {ry:.2f}"
     def _kitti_calib(self, c):
-        k = self.env.camera_list[c]; R = self._R[c]; place = np.array([k["x"], k["y"], k["z"]]); P = " ".join(f"{v:.12e}" for v in np.concatenate([np.array(self._K[c], float), np.zeros((3, 1))], 1).reshape(-1)); lidar = self.env.lidars[0] if self.env.lidars else None; top = np.array([lidar["x"], lidar["y"], lidar["z"]]) if lidar else place; T = np.concatenate([R.T, (R.T @ (top - place))[:, None]], 1)
-        return "".join(f"P{i}: {P}\n" for i in range(4)) + "R0_rect: " + " ".join(f"{v:.12e}" for v in np.eye(3).reshape(-1)) + "\nTr_velo_to_cam: " + " ".join(f"{v:.12e}" for v in T.reshape(-1)) + "\nTr_imu_to_velo: " + " ".join(f"{v:.12e}" for v in np.concatenate([np.eye(3), -top[:, None]], 1).reshape(-1)) + "\n"
+        k = self.env.camera_list[c]; R = self._R[c]; place = np.array([k["x"], k["y"], k["z"]]); P = " ".join(f"{v:.12e}" for v in np.concatenate([np.array(self._K[c], float), np.zeros((3, 1))], 1).reshape(-1)); lidar = self.env.lidars[0] if self.env.lidars else None; top = np.array([lidar["x"], lidar["y"], lidar["z"]]) if lidar else place; A = _axes(lidar) if lidar else np.eye(3); T = np.concatenate([R.T @ A, (R.T @ (top - place))[:, None]], 1)
+        return "".join(f"P{i}: {P}\n" for i in range(4)) + "R0_rect: " + " ".join(f"{v:.12e}" for v in np.eye(3).reshape(-1)) + "\nTr_velo_to_cam: " + " ".join(f"{v:.12e}" for v in T.reshape(-1)) + "\nTr_imu_to_velo: " + " ".join(f"{v:.12e}" for v in np.concatenate([A.T, -(A.T @ top)[:, None]], 1).reshape(-1)) + "\n"
     def _to_kitti(self, s, rgb, W, H, things, c, obs, w):
         n = sum(map(len, self._kitti.values())); name = f"{n:06d}"; self._kitti[s["split"]].append(name); rows = [r for _, r in self._kitti_rows(things, c)]; self._picture(f"kitti/training/image_2/{name}.png", rgb)
         with open(self._path("kitti", "training", "label_2", name + ".txt"), "w", newline="\n") as f: f.write("\n".join(rows) + ("\n" if rows else ""))
@@ -286,8 +286,8 @@ class Dataset:
                 if _NUSC[next(q for q, v in CLASSES.items() if v == t["cls"])] and (t["id"] not in seen or t["visibility"] > seen[t["id"]]["visibility"]): seen[t["id"]] = t
         hits = {}
         for i, l in enumerate(self.env.lidars):
-            p, tag = obs["lidar"], obs["lidar_tag"]; p, tag = (_host((a[i] if isinstance(a, list) else a)[w]) for a in (p, tag)); ring = _layout(l)["ring"]; top = np.array([l["x"], l["y"], l["z"]]) - axle; L = turned(*(math.radians(l[q]) for q in ("yaw", "pitch", "roll"))) @ aside; ok = p[:, :3].any(1); ch = l.get("label") or ("LIDAR_TOP" if i == 0 else f"LIDAR_{i}"); file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.pcd.bin"
-            np.concatenate([p[ok, :3] @ L, p[ok, 3:4] * 255, ring[ok, None]], 1).astype(np.float32).tofile(self._path("nuscenes", *file.split("/"))); data.append((ch, "lidar", file, 0, 0, top.tolist(), L, []))
+            p, tag = obs["lidar"], obs["lidar_tag"]; p, tag = (_host((a[i] if isinstance(a, list) else a)[w]) for a in (p, tag)); ring = _layout(l)["ring"]; top = np.array([l["x"], l["y"], l["z"]]) - axle; L = _axes(l) @ aside; ok = p[:, :3].any(1); ch = l.get("label") or ("LIDAR_TOP" if i == 0 else f"LIDAR_{i}"); file = f"samples/{ch}/{row['frame']}__{ch}__{stamp}.pcd.bin"
+            np.concatenate([p[ok, :3] @ aside, p[ok, 3:4] * 255, ring[ok, None]], 1).astype(np.float32).tofile(self._path("nuscenes", *file.split("/"))); data.append((ch, "lidar", file, 0, 0, top.tolist(), L, []))
             for k, n in zip(*np.unique(tag[ok, 1], return_counts=True)): hits[int(k)] = hits.get(int(k), 0) + int(n)
         bare = lambda t: {**t, "size": [t["size"][0], round(t["size"][1] - self.env._mirrors(t["size"]), 2), t["size"][2]]}      # the rules of nuScenes leave the mirrors out of the box
         return dict(frame=row["frame"], stamp=stamp, R=R, at=at, pose=at + R @ axle, axle=axle, data=data, objects=[bare(t) for t in seen.values()], hits=hits, views=[[bare(t) for t in c["objects"]] for c in row["cameras"]])

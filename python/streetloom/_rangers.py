@@ -21,12 +21,20 @@ def row(r):
     return [traits, r["near"], *r.get("divergence", (0., 0.)), r.get("returns", 1), r["stray"], r["resolution"], r.get("jitter", 0.), 0.]
 def beams(rays): return [v for r in rays for v in ([*r["angles"], *r["aside"]] if "angles" in r else [q[i] for i in (0, 1) for q in r["cone"]])]
 
+def axes(sensor):
+    """Where a LiDAR or radar looks: a 3 x 3 matrix whose columns are its forward, left and up in the frame of the car. `points @ axes(sensor).T + [x, y, z]` brings its points there."""
+    import numpy as np
+    (sy, cy), (sp, cp), (sr, cr) = ((np.sin(a), np.cos(a)) for a in (np.radians(float(sensor.get(k) or 0.)) for k in ("yaw", "pitch", "roll"))); l, u = np.array([-sy, cy, 0.]), np.array([-cy * sp, -sy * sp, cp])
+    return np.stack([[cy * cp, sy * cp, sp], l * cr + u * sr, u * cr - l * sr], 1)
 def cloud(obs, lidars, world=0):
-    """What all LiDARs of one world see, as one cloud: (points, tags). Points are (n, 4): metres forward, left and up from the point of the road below the car, and the intensity; rays without an echo are left out. Tags are (n, 2): class, instance. `obs` counts from each sensor; `lidars` is `env.lidars`, which says where they sit. Tensors stay tensors."""
+    """What all LiDARs of one world see, as one cloud: (points, tags). Points are (n, 4): metres forward, left and up from the point of the road below the car, and the intensity; rays without an echo are left out. Tags are (n, 2): class, instance. `obs` counts from each sensor and in its own axes; `lidars` is `env.lidars`, which says where they sit and how they are turned. Tensors stay tensors."""
     import numpy as np
     many = isinstance(obs["lidar"], list); P, T = ([v[world] for v in (obs[k] if many else [obs[k]])] for k in ("lidar", "lidar_tag")); out, tags = [], []
     if len(P) != len(lidars): raise ValueError(f"the observation has {len(P)} LiDARs, the list {len(lidars)}")
-    for p, t, l in zip(P, T, lidars): ok = p[:, 3] > 0; q = p[ok]; q = q.copy() if isinstance(q, np.ndarray) else q.clone(); [q[:, i].__iadd__(float(l[k])) for i, k in enumerate("xyz")]; out.append(q); tags.append(t[ok])
+    for p, t, l in zip(P, T, lidars):
+        ok = p[:, 3] > 0; q = p[ok]; R, at = axes(l).T, np.array([float(l[k]) for k in "xyz"]); q = q.copy() if isinstance(q, np.ndarray) else q.clone()
+        if not isinstance(q, np.ndarray): R, at = q.new_tensor(R), q.new_tensor(at)
+        q[:, :3] = q[:, :3] @ R + at; out.append(q); tags.append(t[ok])
     if isinstance(out[0], np.ndarray): return np.concatenate(out), np.concatenate(tags)
     import torch; return torch.cat(out), torch.cat(tags)
 def layout(lidar, dt=.05):
