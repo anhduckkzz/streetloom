@@ -96,7 +96,7 @@ def begin(s, name, seed=0, map=None, weather="clear", cameras="front", **setting
     """Starts a task in a session."""
     from .plugins import get
     t = get("task", name); k = dict(map="region", weather=weather, cameras=cameras, width=960, height=540, **({"outputs": ("rgb", "depth", "semantic", "instance")} if cameras else {})); k.update(t.start); k.update({**settings, **({"map": map} if map else {})}); s.begin(seed=seed, **k); run = Run(name, t)
-    if t.setup: t.setup(s, run)
+    if t.setup: t.setup(s, run); s.refresh()                                           # the first look already knows the way to the goal
     s.log = []; s._metres = 0.; s.task = run; return run
 
 @dataclass

@@ -460,7 +460,7 @@ def go_to(s, ahead: Optional[float] = None, left: Optional[float] = None, lane: 
         m = env.map; d, near = min(((float(np.hypot(*m._wrap(l["points"][:, :2] - at).T).min()), l) for l in m.lanes.values() if l["junction"] is None), key=lambda r: r[0])
         if d > 60: raise ValueError(f"there is no road there; the nearest is {d:.0f} m away") from None
         q = near["points"]; i = int(np.hypot(*m._wrap(q[:, :2] - at).T).argmin()); at = [float(v) for v in q[min(max(i, 1), len(q) - 2), :2]]; moved = d; w.ego.drive_to(*at)
-    s.goal = dict(at=at, within=within); a, b = s.place_of(*at); return dict(ahead=round(a, 1), left=round(b, 1), straight_line_metres=round(math.hypot(a, b), 1), **({"moved_to_nearest_lane": round(moved, 1)} if moved else {}))
+    s._vectors(); s.goal = dict(at=at, within=within); a, b = s.place_of(*at); return dict(ahead=round(a, 1), left=round(b, 1), straight_line_metres=round(math.hypot(a, b), 1), **({"moved_to_nearest_lane": round(moved, 1)} if moved else {}))
 STYLES = dict(cautious=dict(briskness=.7, gap=2., room=3., change_lanes=False), normal=dict(briskness=.85, gap=1.15, room=2., change_lanes=True), aggressive=dict(briskness=1.2, gap=.6, room=1.2, change_lanes=True))
 @tool("ego", style="sets all of the following at once", max_speed="m/s; 0 stops the car", speed_share="share of the speed limit it drives at, 0.05 to 3", gap_seconds="kept to the car ahead", gap_metres="kept to the car ahead when standing", change_lanes="whether it overtakes on its own",
       choices=dict(style=("", *STYLES)))

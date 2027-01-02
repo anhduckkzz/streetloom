@@ -83,6 +83,11 @@ def test_session_in_a_simulator_of_mine():
         for n in ("start", "stop", "make_dataset"):
             with pytest.raises(ValueError, match="program"): s.call(n, {"name": "x"} if n == "make_dataset" else {})
         s.close(); env.step()
+def test_the_route_is_known_before_time_passes(s):
+    """What a policy sees first after `start_task` and `go_to` leads to the goal, not where the car would have gone."""
+    def bend(): d = np.diff(np.concatenate([[[0, 0]], s.obs["route"][0]]), axis=0); d = d[np.hypot(*d.T) > .05]; a = np.unwrap(np.arctan2(d[:, 1], d[:, 0])); return np.degrees(a[-1] - a[0])
+    for seed in (0, 2, 4): s.start_task("turn_left", seed=seed, cameras="none"); assert bend() > 60; s.start_task("turn_right", seed=seed, cameras="none"); assert bend() < -60
+    s.go_to(ahead=20.); a = np.array(s.obs["route"][0]); s.refresh(); assert np.allclose(a, s.obs["route"][0], atol=1e-3)
 def test_look_from_outside(s):
     s.start(map="region", seed=5, width=320, height=180, vehicles=5, pedestrians=0); a = s.look(); b = s.look(view="behind"); assert a.array.shape == (180, 320, 3) and np.array_equal(a.array, s.look().array) and abs(a.array.astype(int) - b.array).mean() > 3 and a.jpeg()[:2] == b"\xff\xd8"
     with pytest.raises(ValueError, match="inside"): s.history(save_as="../x")
