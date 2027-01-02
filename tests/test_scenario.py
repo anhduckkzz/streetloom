@@ -110,3 +110,17 @@ def test_motorbikes_keep_up_with_cars():
     env = streetloom.make(auto_reset=False, **K); v = {}
     for kind in ("motorbike", "scooter", "cyclist"): env.reset(seed=3); w = env.world(); w.clear(); c = w.car(ahead=40, speed=5., kind=kind); top = 0; [top := max(top, (env.step(), c.speed)[1]) for _ in range(160)]; v[kind] = top
     assert v["motorbike"] > 8 and v["scooter"] > 8 and v["cyclist"] < 6.5; env.close()
+
+def test_who_ignores_red_lights_does_not_slow_down_for_them():
+    """Red lights that do not count change nothing: the same drive as with green ones, metre for metre. Otherwise the ego stops."""
+    with streetloom.make(map="city", cameras=None, device="cpu", auto_reset=False, vehicles=0, pedestrians=0) as env:
+        ways = {}
+        for color, ignore in (("green", True), ("red", True), ("red", False)):
+            env.reset(seed=1); w = env.world(); w.ego.tune(ignore_lights=ignore); v, flags = [], 0
+            for _ in range(220):
+                n = w.light_ahead()
+                if n is not None: w.set_light(n, color)
+                o, *_, i = env.step(); v.append(float(o["ego"][0][3])); flags |= int(i["flags"][0])
+            ways[color, ignore] = v, bool(flags & streetloom.RED_LIGHT)
+        assert ways["red", True][0] == ways["green", True][0] and ways["red", True][1] and not ways["green", True][1]
+        assert not ways["red", False][1] and min(ways["red", False][0]) < 5

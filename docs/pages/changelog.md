@@ -1,6 +1,11 @@
 title: Changelog
 description: What changed between versions.
 
+## Unreleased
+
+- `ignore_lights`: a car that ignores red lights no longer slows down for them. It used to brake from 60 metres on and to drive on only shortly before the line, also the ego and the cars of `red_light_runner`, `t_boned`, `rear_ended` and `sideswiped`. These scenarios run differently from 3.2.1.
+- Traffic lights look like real ones to a camera. The lenses measure 30 cm, as their heads are made for, instead of 21 cm. Red was bleached to pink and green to mint; both now have the colours that cameras in cars record by day. The asset pack stays the same.
+
 ## 3.2.1
 
 Faults found by driving the simulator with published models and by checking its files with the official tools. Programs written for 3.2.0 run. Datasets made with 3.2.0 should not be mixed with new ones: frames, LiDAR points, vehicle classes and OpenLane-V2 files have changed as noted below. The city data stays the same.

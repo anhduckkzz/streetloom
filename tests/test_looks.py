@@ -35,3 +35,17 @@ def test_wide_lens():
 def test_wrong_settings():
     for bad in (dict(look="film"), dict(jpeg=101), dict(jpeg=.5), dict(soft=-1), dict(fringe=20), dict(sharpen=float("nan"))):
         with pytest.raises(ValueError): streetloom.make(cameras=[{**A, **bad}], **K)
+
+def test_traffic_lights_have_the_colours_of_real_ones():
+    """By day a red lens is red and not pink, and a green one has as much blue as real LEDs, which a camera sees as turquoise."""
+    import numpy as np, streetloom
+    with streetloom.make(map="city", cameras=[dict(x=1.5, z=1.5, fov=60)], width=1280, height=720, device="cpu", outputs=("rgb", "semantic"), auto_reset=False, vehicles=0, pedestrians=0) as env:
+        for color in ("red", "green"):
+            env.reset(seed=4); w = env.world(); w.ego.tune(ignore_lights=True)
+            for _ in range(300):
+                n = w.light_ahead()
+                if n is not None: w.set_light(n, color)
+                o = env.step(images=True)[0]
+                if 8 < o["ego"][0][10] < 14: break
+            p = np.asarray(o["rgb"][0][0]).astype(int)[np.asarray(o["semantic"][0][0]) == 7]; p = p[(p.max(1) > 190) & (p.max(1) - p.min(1) > 60) & (p.argmax(1) == (0 if color == "red" else 1))]; r, g, b = p.mean(0)
+            assert len(p) > 25 and (r - g > 110 and r - b > 110 if color == "red" else g - r > 70 and b - r > 50), (color, len(p), r, g, b)

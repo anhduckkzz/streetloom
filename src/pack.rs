@@ -86,6 +86,23 @@ impl Pack {
     pub fn tinted(&mut self, mesh: u32, by: [f32; 3]) -> u32 { let all: &[Material] = bytemuck::cast_slice(self.section(4)); let mut v = all.to_vec(); let mut m = v[self.material(mesh) as usize]; for k in 0..3 { m.tint[k] *= by[k] } v.push(m); self.replace(4, bytemuck::cast_slice(&v)); v.len() as u32 - 1 }
     pub fn materials(&self) -> &[Material] { bytemuck::cast_slice(self.section(4)) }
     pub fn add_materials(&mut self, more: &[Material]) -> u32 { let mut v = self.materials().to_vec(); let n = v.len() as u32; v.extend_from_slice(more); self.replace(4, bytemuck::cast_slice(&v)); n }
+    /// Traffic lights as they stand in the street: lenses of 30 cm, which is what their heads are made for, instead of 21, and colours that a camera sees in daylight instead of ones that the film bleaches to pink and mint.
+    pub fn signals(&mut self) {
+        let mut all = self.materials().to_vec(); let lens: Vec<bool> = all.iter().map(|m| m.class == 7 && (m.tint[0] - m.tint[1]).abs() + (m.tint[1] - m.tint[2]).abs() > 0.02).collect();
+        for (m, _) in all.iter_mut().zip(&lens).filter(|x| *x.1 && x.0.flags & 64 != 0) { let t = m.tint; let c = if t[1] > t[0] { [0.030, 0.681, 0.427] } else if t[1] > 0.1 { [0.572, 0.158, 0.001] } else { [0.288, 0.022, 0.014] }; (m.tint[0], m.tint[1], m.tint[2], m.pad[0]) = (c[0], c[1], c[2], 1f32.to_bits()) }
+        self.replace(4, bytemuck::cast_slice(&all));
+        let mut lets: Vec<Meshlet> = bytemuck::cast_slice(self.section(1)).to_vec(); let mut verts: Vec<Vertex> = bytemuck::cast_slice(self.section(2)).to_vec(); let mut done = std::collections::HashSet::new();
+        for m in self.meshes.iter().filter(|m| m.name.starts_with(b"tl_")) { for l in m.lods.iter().filter(|l| l.tris > 0) { for t in &mut lets[l.first as usize..][..l.count as usize] {
+            let round = lens[t.material as usize]; if !round && all[t.material as usize].class != 7 { continue } let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+            for i in t.verts as usize..t.verts as usize + (t.counts & 255) as usize { let v = &mut verts[i]; let mut p: [f32; 3] = std::array::from_fn(|k| m.lo[k] + m.ext[k] * v.p[k] as f32 / 65535.0);
+                let (y, z) = if p[1] > 2.5 { (4.9, 5.35) } else { (0.0, 3.2) }; let hood = !round && (p[0] < -0.3 || (p[0] + 0.26).abs() < 0.004);
+                if (round || hood) && done.insert(i) { let up = if hood { 0.115 } else { 0.0 }; let z = z + ((p[2] - up - z) / 0.33).round().clamp(-1.0, 1.0) * 0.33;
+                    (p[1], p[2]) = if hood { (y + (p[1] - y) * 1.3, p[2] + 0.046) } else { (y + (p[1] - y) / 0.7, z + (p[2] - z) / 0.7) }; for k in 1..3 { v.p[k] = ((p[k] - m.lo[k]) / m.ext[k] * 65535.0).round().clamp(0.0, 65535.0) as u16 } }
+                for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]) } }
+            let c: [f32; 3] = std::array::from_fn(|k| 0.5 * (lo[k] + hi[k])); t.sphere = [c[0], c[1], c[2], 0.5 * (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f32>().sqrt() + 1e-3];
+        } } }
+        self.replace(1, bytemuck::cast_slice(&lets)); self.replace(2, bytemuck::cast_slice(&verts));
+    }
     /// Gives roads their layers of worn asphalt, litter and smooth asphalt, and marks the kerb stones: see `layered` in geom.glsl.
     pub fn road_layers(&mut self) {
         let of = |p: &Pack, name: &str| p.mesh(name).ok().map(|m| p.material(m) as usize); let mut all = self.materials().to_vec();

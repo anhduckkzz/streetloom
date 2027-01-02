@@ -167,6 +167,7 @@ sign("noparking", lambda d: (d.ellipse((8, 8, 504, 504), R), d.ellipse((58, 58, 
 # ---------- traffic lights ----------
 def light(name, on):
     st = add_mat("tl_steel", "pole", 0, (.05, .055, .06), .5, .6); bk = add_mat("tl_box", "light", 0, (.02, .02, .02), .55, 0.); ps = [(st, *cyl((0, 0, 2.9), .075, 5.8, n=12)), (st, *cyl((0, 2.6, 5.6), .05, 5.2, axis=1, n=10)), (st, *cyl((0, 0, .15), .16, .3, n=12))]
+    # Pack::signals in src/pack.rs gives the lenses their real size and colours when the pack is opened.
     for y, z in ((0, 3.2), (4.9, 5.35)):
         ps.append((bk, *bx((-.17, y, z), (.2, .36, 1.05)))); ps.append((bk, *bx((-.09, y, z), (.02, .52, 1.2))))
         for c, dz in (("r", .33), ("y", 0.), ("g", -.33)):
