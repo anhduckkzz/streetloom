@@ -9,7 +9,7 @@ import csv, functools, json, math, os
 import numpy as np
 from . import cameras as _cam, roads
 from ._rangers import axes as _axes
-from .hdmap import beside
+from .hdmap import beside, resample
 
 # Our classes in the numbers of Cityscapes. `boat` is "dynamic", street furniture "static", water has no class there.
 CITY = {1: 7, 2: 8, 3: 11, 4: 12, 5: 13, 6: 17, 7: 19, 8: 20, 9: 21, 10: 22, 11: 23, 12: 24, 13: 25, 14: 26, 15: 27, 16: 28, 18: 32, 19: 33, 20: 4, 21: 5, 24: 7, 26: 15, 28: 14}
@@ -336,7 +336,7 @@ class LISA(Writer):
             with open(self.path("Annotations", s, q, "frameAnnotationsBOX.csv"), "w", newline="") as f: csv.writer(f, delimiter=";").writerows([("Filename", "Annotation tag", "Upper left corner X", "Upper left corner Y", "Lower right corner X", "Lower right corner Y", "Origin file", "Origin frame number", "Origin track", "Origin track frame number"), *rows])
 
 class OpenLaneV2(Writer):
-    """Lanes in 3D, how they connect, and which light or sign belongs to which. Both kinds of files: `...json` with centre lines and `...-ls.json` with lane segments. Lights and signs are those of the front camera. The origin is on the road below the rear axle, as in the recordings of the benchmark."""
+    """Lanes in 3D, how they connect, and which light or sign belongs to which. Both kinds of files: `...json` with centre lines and `...-ls.json` with lane segments. Lights and signs are those of the front camera. The origin is on the road below the rear axle, as in the recordings of the benchmark. Centre lines have 201 points at equal distances, of which its preparation for validation takes every twentieth."""
     name = "openlane"; needs = ("instance",); box = (-50., 50., -25., 25.)
     def __init__(self, ds): super().__init__(ds); self.split = {"train": {}, "val": {}}; self.front = min(range(len(ds.env.camera_list)), key=lambda i: abs(math.remainder(ds.env.camera_list[i]["yaw"], 360)))
     def frame(self, f):
@@ -349,7 +349,7 @@ class OpenLaneV2(Writer):
         lcte = [[int(l["id"] in g) for g in governs] for l in lanes]; at = lambda p: np.round(p, 4).tolist()
         elements = [dict(id=t["id"], category=1 if t["cls"] == "traffic light" else 2, attribute=dict(red=1, green=2, yellow=3).get(t.get("color"), 0), points=[t["box"][:2], t["box"][2:]]) for t in things]
         head = dict(version="OpenLane-V2_v2.0", segment_id=seg, meta_data=dict(source="streetloom", source_id=f"{seg} seed {f.scene['seed']}"), timestamp=stamp, sensor=sensor, pose=dict(rotation=f.turn.tolist(), translation=list(map(float, f.place + f.turn @ axle)))); info = f"{split}/{seg}/info/{stamp}"
-        self.json(info + ".json", {**head, "annotation": dict(lane_centerline=[dict(id=i, points=at(l["points"])) for i, l in zip(ids, lanes)], traffic_element=elements, topology_lclc=lclc, topology_lcte=lcte)}); kind = {}
+        self.json(info + ".json", {**head, "annotation": dict(lane_centerline=[dict(id=i, points=at(resample(l["points"], 201))) for i, l in zip(ids, lanes)], traffic_element=elements, topology_lclc=lclc, topology_lcte=lcte)}); kind = {}
         for q in v["marks"]:
             if q["kind"] != "line" or len(q["points"]) < 2: continue
             long = float(np.linalg.norm(np.diff(q["points"], axis=0), axis=1).sum()); mid = q["points"][len(q["points"]) // 2]

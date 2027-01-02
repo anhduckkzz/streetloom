@@ -99,6 +99,7 @@ def test_http(s):
         c = http_api.Client(h.url); c.start(map="region", seed=5, width=320, height=180, vehicles=5, pedestrians=0); assert c.drive(seconds=1)["drove_seconds"] == 1 and s.world.seconds == 1; assert ask(h.url + "/v1/tools/look", b"{}", Accept="image/jpeg", **J)[2][:2] == b"\xff\xd8" and c.look()["type"] == "image"
         with pytest.raises(ValueError, match="did you mean"): c.drive(second=1)
         with pytest.raises(urllib.error.HTTPError, match="405"): urllib.request.urlopen(urllib.request.Request(h.url + "/v1/tools/status", method="PUT"))
+        for path, body, code in (("status", b"x" * 300_000, 415), ("nothing", b"x" * 300_000, 404), ("status", b"x" * (http_api.BODY + 1), 413)): assert [ask(h.url + "/v1/tools/" + path, body)[0] for _ in range(5)] == [code] * 5       # refused, with all of it on the way
         other = http_api.Client(h.url, session="b"); assert other.status() == {"running": False} and json.loads(ask(h.url + "/v1/sessions")[2]) == ["", "b"]
         with pytest.raises(ValueError, match="sessions are open"): http_api.Client(h.url, session="c").status()
         assert ask(h.url + "/v1/sessions/b", method="DELETE")[0] == 200 and ask(h.url + "/v1/sessions/b", method="DELETE")[0] == 404; u = h.url + "/v1/tools/status"

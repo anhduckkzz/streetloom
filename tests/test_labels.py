@@ -116,4 +116,5 @@ def test_openlane_files_fit_together(tmp_path):
     for f in files:
         g = json.loads(f.read_text()); a = g["annotation"]; lanes, things = a["lane_centerline"], a["traffic_element"]; ids = [q["id"] for q in lanes + things]; assert len(set(ids)) == len(ids) and min(l["id"] for l in lanes) >= 10_000_000
         assert np.shape(a["topology_lclc"]) == (len(lanes),) * 2 and len(a["topology_lcte"]) == len(lanes) and all(len(r) == len(things) for r in a["topology_lcte"])
+        assert all(len(l["points"]) == 201 and np.ptp(np.linalg.norm(np.diff(l["points"], axis=0), axis=1)) < .15 for l in lanes)
         p = np.concatenate([np.array(l["points"]) for l in lanes]); assert p[:, 0].min() < -40 and p[:, 0].max() < 51.5 and np.hypot(p[:, 0], p[:, 1]).min() < 2.; assert abs(g["sensor"]["ring_front_center"]["extrinsic"]["translation"][0] - 2.9) < 1e-6

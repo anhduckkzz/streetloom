@@ -7,7 +7,7 @@
     with streetloom.http_api.Server(session=streetloom.tools.Session(env), port=0) as s: print(s.url)      # over a simulator of your own program
 
 Each name in the header `Streetloom-Session` has a world of its own; without the header all share one. Nobody but this machine can connect unless `host` says so; then set a token."""
-import hmac, json, os, re, threading
+import hmac, json, os, re, socket, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from .tools import GROUPS, INSTRUCTIONS, TOOLS, Picture, Session, chosen, schemas, to_json
@@ -63,7 +63,13 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _send(self, code, body, kind="application/json", **more):
         b = body if isinstance(body, bytes) else json.dumps(body, allow_nan=False).encode(); self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b))); self.send_header("X-Content-Type-Options", "nosniff"); [self.send_header(k.replace("_", "-"), v) for k, v in more.items()]; self.end_headers(); self.wfile.write(b)
-    def _no(self, code, text, **more): self.close_connection = True; self._send(code, dict(ok=False, error=text), **more)
+    def _no(self, code, text, **more):
+        """Refuses and hangs up, but only once the caller has sent everything: to close on data that nobody read cuts the connection, and the reason is lost."""
+        self.close_connection = True; self._send(code, dict(ok=False, error=text), Connection="close", **more)
+        try:
+            self.connection.shutdown(socket.SHUT_WR); self.connection.settimeout(2); left = 8 * BODY
+            while left > 0 and (b := self.rfile.read1(1 << 16)): left -= len(b)
+        except OSError: pass
     def _may(self):
         """Web pages in a browser of this machine must not get in: they come with a foreign Origin, or with a foreign name for this address."""
         host = re.sub(r":\d+$", "", self.headers.get("Host", "")).strip("[]"); origin = self.headers.get("Origin")
