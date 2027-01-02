@@ -71,7 +71,7 @@
 </tr>
 <tr>
 <td><code>fov</code>, <code>start</code>, <code>range</code></td>
-<td>how far round, where it starts, how far it reaches</td>
+<td>how far round, where it starts (degrees to the left), how far it reaches. Without <code>start</code> the middle column looks ahead and the seam lies behind. A <code>fov</code> below 0 turns to the left</td>
 </tr>
 <tr>
 <td><code>aside</code></td>
@@ -140,7 +140,7 @@
 </tr>
 <tr>
 <td><code>sweep</code></td>
-<td>one turn takes the whole step, so moving things are distorted</td>
+<td>one turn takes the whole step, so moving things are distorted: each point counts from where the sensor was when it was measured, as in raw recordings. At 10 m/s what stands ahead is some 0.3 m off the exact boxes, which are those of the end of the turn</td>
 </tr>
 </tbody>
 </table></div>
