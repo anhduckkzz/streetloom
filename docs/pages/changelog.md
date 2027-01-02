@@ -1,7 +1,9 @@
 title: Changelog
 description: What changed between versions.
 
-## Unreleased
+## 3.2.1
+
+Faults found by driving the simulator with published models and by checking its files with the official tools. Programs written for 3.2.0 run. Datasets made with 3.2.0 should not be mixed with new ones: frames, LiDAR points, vehicle classes and OpenLane-V2 files have changed as noted below. The city data stays the same.
 
 - Tools: a car that was steered by hand or along a path into the next lane now belongs to that lane. Before, it was reported as off its old one, and the task `change_lane` could not be achieved that way.
 - Tools: `go_to` a lane or place beside the car changes lanes and goes on ahead. Before, the destination could lie behind the car.

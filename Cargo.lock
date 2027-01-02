@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "streetloom"
-version = "3.2.0"
+version = "3.2.1"
 dependencies = [
  "ash",
  "bytemuck",
